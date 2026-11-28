@@ -32,8 +32,8 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [Storage.java:34](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Storage.java#L34) `FULL_HOLD_MS`: Feed balls one at a time. Full must appear only on the 4th.
 - [ ] [Transfer.java:21](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L21) `REVERSED`: Storage Test, Cross on: the door end must move balls toward the door.
 - [ ] [Transfer.java:24](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L24) `COLLECT_POWER`: Lower it if balls jam or bounce.
-- [ ] [Transfer.java:26](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L26) `HOLD_POWER`: Lowest power that keeps a ball seated on the closed door without the motor straining.
-- [ ] [Transfer.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L29) `REVERSE_POWER`: Storage Test, hold Circle with balls loaded: lower it (toward 0) along with Intake.REVERSE_POWER if balls fly out of the intake.
+- [ ] [Transfer.java:27](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L27) `HOLD_POWER`: Lowest power that keeps a ball seated on the closed door without the motor straining.
+- [ ] [Transfer.java:30](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L30) `REVERSE_POWER`: Storage Test, hold Circle with balls loaded: lower it (toward 0) along with Intake.REVERSE_POWER if balls fly out of the intake.
 
 ### 4. Servos
 

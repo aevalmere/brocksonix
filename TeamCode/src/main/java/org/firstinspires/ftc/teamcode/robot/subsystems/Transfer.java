@@ -22,7 +22,8 @@ public class Transfer {
     public static boolean REVERSED = false;
 
     // TODO(3): Lower it if balls jam or bounce.
-    public static double COLLECT_POWER = 1.0;
+    /** Collecting power. Feeding a shot uses ShotTables.SHOT_FEED_POWER / PASS_FEED_POWER instead (1.0). */
+    public static double COLLECT_POWER = 0.5;
     // TODO(3): Lowest power that keeps a ball seated on the closed door without the motor straining.
     /** Once a ball sits against the closed door, push gently so the motor doesn't stall. */
     public static double HOLD_POWER = 0.15;
