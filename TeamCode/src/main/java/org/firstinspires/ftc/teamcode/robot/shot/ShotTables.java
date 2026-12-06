@@ -173,36 +173,75 @@ public final class ShotTables {
             {165, 1.0},
     };
 
-    // TODO(16): Seeds from physics. On the field: if shots from a distance are too steep and slow, raise the RPM there; if too flat, lower it.
+    // TODO(16): Seeds from physics. On the field (Coax Hood Test, goal mode): balls land high at a distance = lower the RPM there; low = raise it.
     /**
      * Flywheel target RPM with the coax hood. HoodSolver then picks the angle
      * from the wheel's measured RPM. Seeded with HoodSolver.seedRpm(distance,
-     * 40, 75, 5500), SEED_RPM_WINDOW 300 and RPM_MARGIN 50: the slowest RPM
-     * where the hood still scores with the wheel 300 RPM off either way. At 20,
-     * 95 and 110 in. no RPM has that much room, so those rows are the middle of
-     * the RPMs that score. From 20 in. only about 1850 RPM scores at all.
-     * The seeds also depend on the physics numbers that are still guesses:
-     * HoodSolver.LAUNCH_HEIGHT and TARGET_BAND, and COAX_EXIT_SPEED below. After
-     * measuring those, re-seed from Coax Hood Test's init screen.
+     * 10, 34, 6000), SEED_RPM_WINDOW 300, RPM_MARGIN 50, LAUNCH_HEIGHT 11 and
+     * COAX_EXIT_SPEED 0.108: the slowest RPM where the hood still scores with
+     * the wheel 300 RPM off either way.
+     *
+     * The hood is flat (10 to 34 degrees above horizontal), and the CELL's
+     * opening is 53.5 to 65.6 in. up, so the ball must climb about 48 in. A
+     * flat ball can't climb that much in a short distance: closer than about
+     * 75 in. no RPM up to 6000 scores, and the robot shows OUT_OF_RANGE there.
+     * The rows start at 75 for that reason (closer, the wheel holds 5700 so it
+     * is ready as the robot backs out). Almost every seed uses the hood's
+     * steepest end (32 to 34 degrees).
      */
     public static double[][] COAX_RPM = {
-            {20, 1850},
-            {35, 2025},
-            {50, 2125},
-            {65, 2225},
-            {80, 2325},
-            {95, 2400},
-            {110, 2400},
+            {75, 5700},
+            {80, 4650},
+            {85, 4200},
+            {90, 3950},
+            {95, 3775},
+            {100, 3675},
+            {110, 3550},
+            {120, 3500},
+            {140, 3475},
     };
 
-    // TODO(16): Slow-motion video of a shot at a known hood angle and RPM: (forward in/s) / cos(angle) / RPM. Or in the Coax Hood Test: balls land high at an RPM = they're faster than this says, so raise it at that RPM; low = lower it.
+    /**
+     * Coax hood. False (the default, GNCE Ditto v2's way): the wheel speed comes from COAX_RPM
+     * and HoodSolver's physics picks the hood angle every loop for the RPM the wheel really has,
+     * so a dip after a shot is made up by the hood. True (fallback): the hood angle comes from
+     * COAX_HOOD_DEG, a table mapped from real shots, and the wheel must be at speed
+     * (Shooter.atSpeed) to fire, since the angle doesn't make up for RPM.
+     */
+    public static boolean COAX_USE_HOOD_TABLE = false;
+
+    // TODO(16): Coax Hood Test, angle mode: at each distance, set MAP_RPM and MAP_HOOD_DEG in Panels until shots score, then copy them here and into COAX_RPM (the screen prints both rows).
+    /**
+     * Rows are {distance in inches, launch angle in degrees}: the hood angle for each distance,
+     * with COAX_RPM's RPM at the same distance. Only used while COAX_USE_HOOD_TABLE is true. The
+     * angles are clipped to CoaxHood.MIN_LAUNCH_DEG..MAX_LAUNCH_DEG. Seeded with the physics
+     * angle at each COAX_RPM seed (HoodSolver.launchDeg), so the two tables start as one shot.
+     */
+    public static double[][] COAX_HOOD_DEG = {
+            {75, 34.0},
+            {80, 34.0},
+            {85, 34.0},
+            {90, 34.0},
+            {95, 33.9},
+            {100, 33.5},
+            {110, 32.9},
+            {120, 32.3},
+            {140, 31.4},
+    };
+
+    // TODO(16): Check it on the coax hood: slow-motion video of a shot at a known hood angle and RPM gives (forward in/s) / cos(angle) / RPM. Or in Coax Hood Test: balls land high at an RPM = they're faster than this says, so raise it at that RPM; low = lower it.
     /**
      * Rows are {flywheel RPM, ball exit speed in in/s per RPM}, keyed by RPM (not
-     * distance). About 80% of the 72 mm wheel's surface speed (0.148 in/s per RPM).
+     * distance). 0.108 is worked out from the static hood's measured shots: HEAD_ON
+     * (46.3 in., 2225 RPM), HIVE_EDGE (47.8 in., 2130) and CLOSE (32.5 in., 3787)
+     * all fit one launch angle (about 58.5 degrees) and one exit speed within 2%,
+     * for any LAUNCH_HEIGHT from 9 to 13 in. That is 73% of the 72 mm wheel's
+     * surface speed (0.148 in/s per RPM). Same flywheel, but the coax hood squeezes
+     * the ball differently, so check it.
      */
     public static double[][] COAX_EXIT_SPEED = {
-            {2000, 0.12},
-            {5000, 0.12},
+            {2000, 0.108},
+            {6000, 0.108},
     };
 
     // TODO(16): Calibrate COAX_EXIT_SPEED at one angle first. Then fire at a flat and a steep angle at the same RPM: balls land high at an angle = raise that angle's multiplier; low = lower it.
@@ -212,8 +251,8 @@ public final class ShotTables {
      * each angle, so it can leave faster or slower at the same RPM.
      */
     public static double[][] COAX_EXIT_SPEED_ANGLE = {
-            {40, 1.0},
-            {75, 1.0},
+            {10, 1.0},
+            {34, 1.0},
     };
 
     /**
@@ -296,6 +335,7 @@ public final class ShotTables {
         if (!increasing(PASS_RPM)) return "PASS_RPM distances are not increasing";
         if (!increasing(PASS_FEED_POWER)) return "PASS_FEED_POWER distances are not increasing";
         if (!increasing(COAX_RPM)) return "COAX_RPM distances are not increasing";
+        if (!increasing(COAX_HOOD_DEG)) return "COAX_HOOD_DEG distances are not increasing";
         if (!increasing(COAX_EXIT_SPEED)) return "COAX_EXIT_SPEED RPMs are not increasing";
         if (!increasing(COAX_EXIT_SPEED_ANGLE)) return "COAX_EXIT_SPEED_ANGLE angles are not increasing";
         return null;

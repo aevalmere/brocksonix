@@ -61,6 +61,11 @@ public final class RobotState {
         return savedPose;
     }
 
+    /** Seconds since lastPose() was saved. Infinity if there is none. */
+    public static double lastPoseAgeSec() {
+        return savedPose == null ? Double.POSITIVE_INFINITY : (System.nanoTime() - savedAtNanos) / 1e9;
+    }
+
     /** True if lastPose() is known to be right. */
     public static boolean lastPoseTrusted() {
         return savedPose != null && savedTrusted;

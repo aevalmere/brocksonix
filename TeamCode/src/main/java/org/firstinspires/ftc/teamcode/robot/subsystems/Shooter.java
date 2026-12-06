@@ -20,7 +20,12 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * With the coax hood, the hood angle is solved from averageRpm(), the speed the
  * wheel really has, so the wheel doesn't have to be exactly at target.
  *
- * Normal control is PID plus feedforward, scaled for battery voltage:
+ * Control is GNCE Ditto's (their final Shooter.java, linked below): a feedforward of kV x target,
+ * the power the wheel needs at that speed, plus a strong kP x error, scaled for battery voltage,
+ * and the power may go negative, so the motors brake the wheel down to a lower target or after an
+ * overshoot instead of letting it coast. Their kV and kP were per encoder tick/s; ours are per RPM
+ * (1 RPM = 28 / 60 ticks/s on these motors), so kV 0.000388 became 0.000181 and kP 0.015 became 0.007.
+ * They ran no kF, kI or kD; ours are still there, at 0, for a wheel that needs them:
  * power = kF + kV * target + kP * error + kI * integral + kD part + kA * how fast the target changes.
  * kF is the same small push at any target, to get past friction. kV * target is the
  * power the wheel usually needs at that speed (about 0.5 at 3000 RPM), given before any
@@ -43,26 +48,32 @@ public class Shooter {
     // written, so they take effect live. (The SDK's setDirection would also flip the encoder
     // reading, which is why it isn't used.)
     // TODO(6): The motors are geared together: test each alone at low power first (Shooter Test, hold Square or Circle). Both must push the shooting direction.
-    public static boolean LEFT_REVERSED = true;
-    public static boolean RIGHT_REVERSED = false;
+    public static boolean LEFT_REVERSED = false;
+    public static boolean RIGHT_REVERSED = true;
     // TODO(6): RPM must read positive while shooting. The encoder must be on the left motor's port. This flag alone sets the RPM sign, LEFT_REVERSED does not change it.
     public static boolean ENCODER_REVERSED = true;
+    // TODO(6): Shooter Test, wheel on: "Shooter RPM each" right must read about the same as left. Flip if it reads negative. Reads 0: no encoder cable on the right motor (fine, only left controls).
+    /** The right motor's encoder, for telemetry only. Mounted opposite the left, so it reads the other sign. */
+    public static boolean RIGHT_ENCODER_REVERSED = false;
 
-    // TODO(6): Shooter Test, KI and KD at 0: raise until the wheel barely starts turning at a low target, then back off a little.
-    /** Fixed friction push, the same at any target (only while the target is above 0). */
-    public static double KF = 0.002;
-    // TODO(6): KP, KI, KD at 0: raise until the wheel settles close to target at 2000, 3500 and 5000 RPM.
+    /** Fixed friction push, the same at any target (only while the target is above 0). Ditto: none. */
+    public static double KF = 0;
+    // TODO(6): Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
     /**
-     * Power per RPM of target. A bare 6000 RPM motor needs about 1 / 6000 (0.5 power at 3000 RPM).
-     * Much higher and kF + kV alone pushes the wheel past target, and only kP can pull it back.
+     * Power per RPM of target: the power the wheel needs at that speed. Ditto's 0.000388 per tick/s
+     * is 0.000181 per RPM (full power at about 5500 RPM). A bare 6000 RPM motor alone would need
+     * about 1 / 6000; the flywheel's load needs a bit more.
      */
-    public static double KV = 1.0 / 6000;
-    // TODO(6): Raise until it gets back fast after a ball without oscillating.
-    /** Power per RPM of error. 0.003 = full power at about 300 RPM of error. */
-    public static double KP = 0.003;
-    // TODO(6): Only if it still settles a little off target: raise until it reaches target without overshooting.
-    /** Power per RPM-second of built-up error. Clears what kV gets wrong, in either direction. */
-    public static double KI = 0.001;
+    public static double KV = 0.000181;
+    // TODO(6): Raise until it gets back fast after a ball; lower if the power jumps around a lot at a steady target.
+    /** Power per RPM of error. Ditto's 0.015 per tick/s = 0.007 per RPM: full power at about 140 RPM short. */
+    public static double KP = 0.007;
+    // TODO(6): Only if it still settles off target after KV and KP: raise a little until it reaches target.
+    /** Power per RPM-second of built-up error. Ditto: none. */
+    public static double KI = 0;
+    // TODO(6): If braking makes the wheel jerk or the motors whine at a steady target, raise toward 0 (0 = coast, never brake).
+    /** Least power the controller may give: below 0 brakes the wheel (Ditto: -1). */
+    public static double MIN_POWER = -1;
     // TODO(6): Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
     /**
      * Power per RPM-per-second the wheel speeds up (brakes the climb). Keep it 0 or tiny. The RPM
@@ -130,6 +141,7 @@ public class Shooter {
 
     private final CachedMotor left, right;
     private final DcMotorEx encoderMotor;
+    private final DcMotorEx rightMotor;
     private final VoltageCache voltage;
     private final ElapsedTime runawayFor = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
@@ -141,6 +153,7 @@ public class Shooter {
     private double trimRpm = 0;
     private boolean boost = false;
     private double rpm = 0;
+    private double rightRpm = 0;
     private double power = 0;
     private double lastTarget = 0;
     private double targetRate = 0;
@@ -161,6 +174,7 @@ public class Shooter {
         left = new CachedMotor(leftMotor, MIN_POWER_CHANGE);
         right = new CachedMotor(rightMotor, MIN_POWER_CHANGE);
         encoderMotor = leftMotor;
+        this.rightMotor = rightMotor;
     }
 
     private static DcMotorEx motor(HardwareMap hardwareMap, String name) {
@@ -236,6 +250,9 @@ public class Shooter {
     public void readSensors() {
         double ticksPerSecond = encoderMotor.getVelocity();
         rpm = (ENCODER_REVERSED ? -ticksPerSecond : ticksPerSecond) * 60 / TICKS_PER_REV;
+        // Telemetry only (bulk-read, so it costs nothing extra).
+        double rightTicks = rightMotor.getVelocity();
+        rightRpm = (RIGHT_ENCODER_REVERSED ? -rightTicks : rightTicks) * 60 / TICKS_PER_REV;
         recentRpm[recentNext] = rpm;
         recentNext = (recentNext + 1) % MAX_AVERAGE_SAMPLES;
         recentCount = Math.min(recentCount + 1, MAX_AVERAGE_SAMPLES);
@@ -288,9 +305,10 @@ public class Shooter {
         partP = KP * error;
         partD = -KD * acceleration;
         double rest = (partF + partP + partD + KA * targetRate) * voltage.compensation();
-        // Anti-windup: while the power is already at 0 or 1 in the direction the error pushes, don't add up more.
+        double low = Range.clip(MIN_POWER, -1, 0);
+        // Anti-windup: while the power is already at a limit in the direction the error pushes, don't add up more.
         double before = rest + KI * integral * voltage.compensation();
-        boolean atLimit = (before >= 1 && error > 0) || (before <= 0 && error < 0);
+        boolean atLimit = (before >= 1 && error > 0) || (before <= low && error < 0);
         if (!atLimit && dt > 0) integral += error * Math.min(dt, MAX_INTEGRAL_DT);
         // The I part alone stays within full power either way. It may go below 0, so it can
         // pull the wheel down when kF + kV ask for more power than the wheel needs.
@@ -301,7 +319,7 @@ public class Shooter {
         // A bad Panels value (NaN) would stay in the integral for good, and never goes to the motors.
         if (Double.isNaN(integral)) integral = 0;
         if (Double.isNaN(result)) return 0;
-        return Range.clip(result, 0, 1);
+        return Range.clip(result, low, 1);
     }
 
     /** How fast the wheel speeds up, smoothed, for the kD part. */
@@ -338,6 +356,11 @@ public class Shooter {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Shooter RPM", "%.0f / %.0f (trim %+.0f)", rpm, effectiveTargetRpm(), trimRpm);
+        telemetry.addData("Shooter RPM each", "left %.0f  right %.0f%s", rpm, rightRpm,
+                Math.abs(rightRpm) < 1 && Math.abs(rpm) > 300 ? " (right reads 0: no encoder cable?)" : "");
+        if (!openLoop && power > 0.3 && rpm < -WATCHDOG_MIN_RPM) {
+            telemetry.addLine("!! Shooter RPM reads negative while it pushes: flip ENCODER_REVERSED (Panels, Shooter).");
+        }
         if (openLoop) {
             telemetry.addData("Shooter power", "open-loop test, left %.2f right %.2f", openLeftPower, openRightPower);
         } else {

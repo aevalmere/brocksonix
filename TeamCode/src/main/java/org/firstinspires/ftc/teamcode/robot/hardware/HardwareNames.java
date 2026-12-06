@@ -26,9 +26,12 @@ public final class HardwareNames {
     public static final String DOOR_SERVO = "door";
     public static final String FLOWER_LEFT_SERVO = "flowerLeft";
     public static final String FLOWER_RIGHT_SERVO = "flowerRight";
-    // TODO(16): When the coax hood goes on, add a servo with this name to the configuration ("Full Range Servo" for goBILDA or Axon) and write its port in ROBOT.md.
-    // Only needed when the coax hood is on the robot. The robot runs without it.
-    public static final String HOOD_SERVO = "hood";
+    // TODO(16): Add a "Continuous Rotation Servo" with this name to the configuration and write its port in ROBOT.md.
+    // The coax hood: CR servo that turns the hood's coax shaft through the turret. The robot runs without it.
+    public static final String COAX_SERVO = "coax";
+    // TODO(16): Add an "Analog Input" with this name for the hood's absolute encoder and write its port in ROBOT.md.
+    // The coax hood needs this and COAX_SERVO both (CoaxHood.isConfigured).
+    public static final String HOOD_ENCODER = "hoodEncoder";
 
     public static final String BEAM_SLOT_1 = "beamSlot1";
     public static final String BEAM_SLOT_3 = "beamSlot3";

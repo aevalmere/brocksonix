@@ -34,19 +34,20 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 |---|---|
 | **LB** / **RB** | Pick the up cell: the HIVE cell on the driver's left / right. Red: LB = FAR, RB = AUDIENCE. Blue: LB = AUDIENCE, RB = FAR. Ignored without an alliance |
 | Left stick X | Turret trim while held: stick left = counter-clockwise, up to 4°/s at full stick (`MainTeleOp.TURRET_TRIM_RATE_DEG_PER_SEC`) |
-| Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`). While the coax hood shoots (`robot.usingCoaxHood()`: `Robot.HOOD` is COAX and the `hood` servo is configured; it only switches between bursts): hood trim instead, up = steeper, which mostly lands higher, up to 1°/s (`HOOD_TRIM_RATE_DEG_PER_SEC`). With the `HOOD_MISSING` warning it stays an RPM trim |
+| Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`). While the coax hood shoots (`robot.usingCoaxHood()`: `Robot.HOOD` is COAX and the coax hood (`coax` servo and `hoodEncoder`) is configured; it only switches between bursts): hood trim instead, up = steeper, which mostly lands higher, up to 1°/s (`HOOD_TRIM_RATE_DEG_PER_SEC`). With the `HOOD_MISSING` warning it stays an RPM trim |
 | D-pad down | Relocalize: **left** corner on our wall, intake facing the driver (`Corner.NEAR_LEFT`) |
 | D-pad up | Relocalize: **left** corner on the far wall, intake facing away (`Corner.FAR_LEFT`) |
 | D-pad left | Relocalize the **heading only**, intake flat on the left side wall |
 | Cross (A) | Relocalize: **right** corner on our wall, intake facing the driver (`Corner.NEAR_RIGHT`) |
 | Triangle (Y) | Relocalize: **right** corner on the far wall, intake facing away (`Corner.FAR_RIGHT`) |
 | Circle (B) | Relocalize the **heading only**, intake flat on the right side wall |
+| Square (X) | Re-zero the door, only with the CR door (`Door.USE_CR`, off for now; otherwise nothing): it runs into its open stop and back (`Robot.rezeroDoor()`), with the rail stopped and the transfer backing off. Refused during a burst |
 
 - The left hand does the left side and the right hand the right side, and the button points the way the intake faces: down is toward the driver, up is away, and D-pad left or Circle point at the side wall. In every spot the intake is flat on a wall. "Left" and "right" are as the driver sees them from the ALLIANCE AREA. The poses are in Relocalize poses, below.
 - A corner relocalize sets the pose, trusts it and resets every trim. A heading-only one keeps x, y and whether the pose is trusted (a heading doesn't make a guessed position right, but it does fix field-centric driving), and resets only the turret trim. It does nothing while the pose is NaN. Both need an alliance picked.
 - Every relocalize that happens gives both drivers one strong buzz (see Driver feedback).
 - The trims move at a rate while the stick is held, so they feel the same at any loop speed. A stick inside `MainTeleOp.TRIM_STICK_DEADBAND` (0.15) counts as centered.
-- D-pad right and Square do nothing on driver 2. In init, D-pad up on either gamepad picks the alliance; that press is thrown away at Start.
+- D-pad right does nothing on driver 2. In init, D-pad up on either gamepad picks the alliance; that press is thrown away at Start.
 
 ## Up goal, shoot or pass
 
@@ -96,8 +97,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
 | `TURRET_OFF` | The turret watchdog tripped. Restart the OpMode. (A turret held by a robot or a ball pauses and comes back on its own; this only shows after 3 failed tries, about 4 to 6 s with a dead encoder, or within about 1.5 s (about 0.3 s when the target is near) if the REVERSED flags disagree) | yes |
 | `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances (or `COAX_EXIT_SPEED`'s RPMs, or `COAX_EXIT_SPEED_ANGLE`'s angles) out of order | yes |
-| `HOOD_MISSING` | `Robot.HOOD` is COAX but the configuration has no `hood` servo, so it shoots with the static hood's numbers | yes |
-| `HOOD_AT_END` | The coax hood's servo would need a position past 0 to 1 for this angle, so the hood stops short and shots miss. The `CoaxHood` mapping numbers are off (`ANCHOR_DEG`, `SERVO_AT_ANCHOR`, `GEAR_RATIO`, `REVERSED`) | yes |
+| `HOOD_MISSING` | `Robot.HOOD` is COAX but the configuration has no `coax` servo or `hoodEncoder`, so it shoots with the static hood's numbers | yes |
 
 ## Match rules
 

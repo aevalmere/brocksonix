@@ -33,7 +33,7 @@ import org.firstinspires.ftc.teamcode.util.DriveCurve;
  *
  * Driver 2 (gamepad2) handles what is easy to watch from the side: which of our
  * HIVE's cells is up (LB = the cell on the driver's left, RB = right),
- * relocalizing, and aim trims on the sticks. For relocalizing, the left hand
+ * relocalizing, aim trims on the sticks, and re-zeroing the door (Square, CR door only). For relocalizing, the left hand
  * covers the left corners and the right hand the right ones, and the button
  * points the way the intake faces: toward the driver, away, or at the side wall.
  *
@@ -176,6 +176,8 @@ public class MainTeleOp extends LinearOpMode {
         if (pad.crossWasPressed() && robot.relocalize(Corner.NEAR_RIGHT)) feedback.relocalized();
         if (pad.triangleWasPressed() && robot.relocalize(Corner.FAR_RIGHT)) feedback.relocalized();
         if (pad.circleWasPressed() && robot.relocalizeHeading(false)) feedback.relocalized();
+        // Re-zero the door if it ever slips: it runs into its open stop and back. Only with the CR door (Door.USE_CR).
+        if (pad.squareWasPressed()) robot.rezeroDoor();
 
         // Trims: holding a stick moves the trim slowly, at a rate per second, so it is the
         // same at any loop speed. The SDK reads stick left and stick up as -1, hence the minus.

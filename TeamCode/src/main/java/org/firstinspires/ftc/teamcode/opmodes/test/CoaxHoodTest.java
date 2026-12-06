@@ -3,13 +3,20 @@ package org.firstinspires.ftc.teamcode.opmodes.test;
 import com.bylazar.configurables.annotations.Configurable;
 import com.bylazar.telemetry.JoinedTelemetry;
 import com.bylazar.telemetry.PanelsTelemetry;
+import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.field.Alliance;
+import org.firstinspires.ftc.teamcode.field.Cell;
+import org.firstinspires.ftc.teamcode.field.Field;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
 import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
 import org.firstinspires.ftc.teamcode.robot.shot.HoodSolver;
+import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
+import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
 import org.firstinspires.ftc.teamcode.robot.subsystems.CoaxHood;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
@@ -17,66 +24,58 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Storage;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
-import org.firstinspires.ftc.teamcode.util.LookupTable;
+import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Coax hood setup, then a check of the hood physics with real shots. Change
- * CoaxHood in Panels (works live). The hood moves to IDLE_LAUNCH_DEG at start.
+ * The coax turret aiming by itself: the turret and the hood always aim at the goal, from
+ * the pose (TestPose: it carries over from the last OpMode, driver 2 relocalizes). Push
+ * the robot around by hand; nothing drives. The hood is CoaxHood (CR servo "coax"
+ * through the turret, tracked by "hoodEncoder"): start with the hood fully closed.
+ * Coax Turret Test is the same hardware on the sticks, for setting it up first.
  *
- * Cross: switch between angle mode and physics mode.
+ * Cross: switch between goal mode and angle mode. The turret aims at the goal in both.
+ * D-pad left/right: goal, the cell on the driver's left/right.
  *
- * Angle mode, for finding the CoaxHood numbers. D-pad up/down: target ±1°,
- * bumpers: ±5°. Triangle: jump between MIN and MAX (time it for SPEED_DEG_PER_SEC).
- * Measure the real launch angle with a phone level on the hood's exit lip and
- * compare it with the commanded angle. The wheel stays off while you measure.
- * Hold Square to spin it at ANGLE_MODE_RPM.
- * Circle: raw servo on/off. Raw servo ignores the angle: D-pad up/down moves the
- * servo position ±0.005, bumpers ±0.05. Use it to find SERVO_AT_ANCHOR and
- * ANCHOR_DEG (the order is in CoaxHood). Back in angles, the target starts at the
- * angle the raw position maps to, so once those two are set for it the hood stays
- * put (it only moves if that angle is past MIN_LAUNCH_DEG or MAX_LAUNCH_DEG).
+ * Goal mode, what Main TeleOp does. The wheel runs at COAX_RPM for the distance to the goal
+ * plus an offset, D-pad up/down (±RPM_STEP). The hood follows COAX_HOOD_DEG for the distance
+ * (ShotTables.COAX_USE_HOOD_TABLE, the default) or HoodSolver's angle for the RPM the wheel
+ * really has. Right bumper (hold): once the hood is there and the turret is on target, the
+ * door opens and the rail feeds. While RB stays held the door stays open, and the rail
+ * pauses whenever either isn't ready. Letting go closes the door at once. Firing from one
+ * spot at two or three offsets checks ShotTables.COAX_EXIT_SPEED.
  *
- * Physics mode. Put the robot at a taped distance from the cell (turret center to
- * the center of the cell's opening, along the floor) and set the same distance
- * with D-pad left/right (±5 in.). The wheel runs at COAX_RPM for that distance
- * plus an offset, D-pad up/down (±100 RPM). The hood follows HoodSolver's angle
- * for the RPM the wheel really has. Right bumper (hold): once the hood has an angle
- * for this RPM and is there, the door opens and the rail feeds. While RB stays held
- * the door stays open, and the rail pauses whenever the hood isn't ready, so every
- * ball leaves at the angle the physics picked. Unlike a Main TeleOp burst, nothing
- * checks the wheel speed, there is no READY_HOLD_MS and no turret, and letting go
- * closes the door at once.
- * Firing from one spot at two or three offsets checks ShotTables.COAX_EXIT_SPEED:
- * the distance stays the real one while the RPM changes.
+ * Angle mode, for mapping the table: you pick the RPM and the hood angle. Set MAP_RPM and
+ * MAP_HOOD_DEG in Panels (page "CoaxHoodTest", live), like Shooter Test's TARGET_RPM.
+ * D-pad up/down: hood ±ANGLE_STEP. Triangle: fully closed / fully open. Square: wheel on/off.
+ * Right bumper (hold): fires like goal mode, once the wheel is at speed, the hood is there and
+ * the turret is on the goal. When shots score, the screen prints the rows for the distance
+ * the robot is at: copy them into ShotTables.COAX_RPM and COAX_HOOD_DEG. Fully closed and
+ * fully open also check CoaxHood.MIN_LAUNCH_DEG and MAX_LAUNCH_DEG with a phone level.
  *
  * The seed table is GNCE Ditto's LutTuningSolver idea, with our own rule for
  * picking the RPM (HoodSolver.seedRpm):
  * https://github.com/GNCE/DECODEv2-Ditto/blob/c78b5268930d55c6d5a59c23922d9a8baf9f96e6/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/LutTuningSolver.java
  *
  * In init the screen shows the physics seeds for COAX_RPM, every 10 in. from 20 to
- * 110, written so the rows can be copied into ShotTables. Init again to recompute.
+ * 130, written so the rows can be copied into ShotTables. Init again to recompute.
  */
 @Configurable
 @TeleOp(name = "Coax Hood Test", group = "Test")
 public class CoaxHoodTest extends LinearOpMode {
     /** Highest RPM the seeds in init may use. */
-    public static double SEED_MAX_RPM = 5500;
-    /** Angle mode: D-pad up/down changes the hood target by this much. */
-    public static double ANGLE_STEP_SMALL = 1;
-    /** Angle mode: bumpers change the hood target by this much. */
-    public static double ANGLE_STEP_BIG = 5;
-    /** Raw servo: D-pad up/down changes the servo position by this much. */
-    public static double RAW_STEP_SMALL = 0.005;
-    /** Raw servo: bumpers change the servo position by this much. */
-    public static double RAW_STEP_BIG = 0.05;
-    /** Angle mode: wheel speed while Square is held. */
-    public static double ANGLE_MODE_RPM = 3000;
-    /** Physics mode: D-pad left/right changes the test distance by this much (inches). */
-    public static double DISTANCE_STEP = 5;
-    /** Physics mode: D-pad up/down changes the RPM offset by this much. */
+    public static double SEED_MAX_RPM = 6000;
+    /** Which cell to aim at: true = FAR cell, false = AUDIENCE cell. */
+    public static boolean FAR_CELL = false;
+    /** Angle mode: the hood angle, degrees above horizontal. D-pad up/down changes it too. */
+    public static double MAP_HOOD_DEG = 32;
+    /** Angle mode: the wheel speed while it is on (Square). */
+    public static double MAP_RPM = 3700;
+    /** Angle mode: D-pad up/down changes MAP_HOOD_DEG by this much. */
+    public static double ANGLE_STEP = 1;
+    /** Goal mode: D-pad up/down changes the RPM offset by this much. */
     public static double RPM_STEP = 100;
     /** Rail power while feeding (right bumper). Compare with ShotTables.SHOT_FEED_POWER. */
     public static double FEED_POWER = 1.0;
@@ -91,114 +90,102 @@ public class CoaxHoodTest extends LinearOpMode {
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         Storage storage = new Storage(hardwareMap);
+        Turret turret = new Turret(hardwareMap, voltage);
         CoaxHood hood = new CoaxHood(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
+        ShotSolver solver = new ShotSolver();
 
-        boolean physics = false;
-        boolean raw = false;
-        double rawPosition = CoaxHood.SERVO_AT_ANCHOR;
-        double angleTargetDeg = CoaxHood.IDLE_LAUNCH_DEG;
-        double distance = 50;
+        boolean goalMode = true;
+        boolean mapWheelOn = false;
         double rpmOffset = 0;
         boolean doorWanted = false;
 
         screen.addLine(testPose.startDescription());
+        screen.addLine("Start with the hood fully closed.");
         screen.addLine(String.format("Physics seeds for ShotTables.COAX_RPM (hood %.0f to %.0f deg, at most %.0f RPM):",
                 CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG, SEED_MAX_RPM));
         for (String row : seedRows()) screen.addLine(row);
-        screen.addLine("Seeds only: check every distance with real shots in physics mode.");
+        screen.addLine("Seeds only: check every distance with real shots in goal mode.");
         screen.update();
 
         waitForStart();
         // "WasPressed" remembers presses made during init, which would fire on the first loop.
         gamepad1.resetEdgeDetection();
         testPose.start();
+        Alliance alliance = TestPose.alliance();
         while (opModeIsActive()) {
             bulkReads.clear();
             shooter.readSensors();
             storage.update();
-            testPose.update();
+            turret.readSensors();
+            hood.readSensors(turret.angleDeg());
+            Pose pose = testPose.update();
+            boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
 
-            if (gamepad1.crossWasPressed()) {
-                physics = !physics;
-                raw = false;
-            }
+            if (gamepad1.crossWasPressed()) goalMode = !goalMode;
             // "WasPressed" means since the last time it was asked. Ask for every button every
             // loop, in both modes, so a press in one mode doesn't show up later in the other.
             boolean up = gamepad1.dpadUpWasPressed();
             boolean down = gamepad1.dpadDownWasPressed();
             boolean left = gamepad1.dpadLeftWasPressed();
             boolean right = gamepad1.dpadRightWasPressed();
-            boolean rightBumper = gamepad1.rightBumperWasPressed();
-            boolean leftBumper = gamepad1.leftBumperWasPressed();
             boolean triangle = gamepad1.triangleWasPressed();
-            boolean circle = gamepad1.circleWasPressed();
+            boolean square = gamepad1.squareWasPressed();
+            if (left) FAR_CELL = Field.cellFromDriver(alliance, true) == Cell.FAR;
+            if (right) FAR_CELL = Field.cellFromDriver(alliance, false) == Cell.FAR;
 
-            double tableRpm = 0;
-            double solvedDeg = Double.NaN;
-            if (physics) {
-                if (right) distance += DISTANCE_STEP;
-                if (left) distance = Math.max(0, distance - DISTANCE_STEP);
+            // The goal, from the pose, at the RPM the wheel really has (the hood makes up for a dip).
+            Pose cell = Field.cellTarget(alliance, FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
+            ShotSolution shot = poseOk
+                    ? solver.solveCoaxShot(pose, new Velocity(0, 0, 0), cell, shooter.averageRpm())
+                    : null;
+
+            // Turret: at the goal in both modes. No pose: it stops where it is.
+            if (shot != null) {
+                turret.setTestPower(null);
+                turret.setTargetDeg(shot.turretDeg);
+            } else {
+                turret.setTestPower(0.0);
+            }
+
+            if (goalMode) {
                 if (up) rpmOffset += RPM_STEP;
                 if (down) rpmOffset -= RPM_STEP;
-
-                tableRpm = LookupTable.at(ShotTables.COAX_RPM, distance);
-                shooter.setTargetRpm(tableRpm + rpmOffset);
-                // From the RPM the wheel really has. NaN (no shot, or still spinning up) is
-                // ignored by setTargetDeg, so the hood keeps its last target.
-                solvedDeg = HoodSolver.launchDeg(distance, shooter.averageRpm(), CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG);
-                hood.setTargetDeg(solvedDeg);
+                shooter.setTargetRpm(shot != null ? shot.rpm + rpmOffset : 0);
+                // NaN (no angle scores at this RPM) is ignored: the hood keeps its last target.
+                if (shot != null) hood.setTargetDeg(shot.launchDeg);
             } else {
-                if (circle) {
-                    raw = !raw;
-                    if (raw) {
-                        // Start from where the servo is, so the hood doesn't jump.
-                        if (!Double.isNaN(hood.servoPosition())) rawPosition = hood.servoPosition();
-                    } else {
-                        // Back to angles from the angle the raw position maps to, so the hood
-                        // doesn't jump either (once SERVO_AT_ANCHOR and ANCHOR_DEG are set).
-                        double fromRaw = CoaxHood.launchDegAt(rawPosition);
-                        if (Double.isFinite(fromRaw)) angleTargetDeg = fromRaw;
-                    }
+                // Written into MAP_HOOD_DEG, so Panels shows the angle the D-pad picked.
+                if (up) MAP_HOOD_DEG += ANGLE_STEP;
+                if (down) MAP_HOOD_DEG -= ANGLE_STEP;
+                if (triangle) {
+                    // To whichever end is farther, so the move covers the whole travel.
+                    double middle = (CoaxHood.MIN_LAUNCH_DEG + CoaxHood.MAX_LAUNCH_DEG) / 2;
+                    MAP_HOOD_DEG = hood.commandedDeg() < middle ? CoaxHood.MAX_LAUNCH_DEG : CoaxHood.MIN_LAUNCH_DEG;
                 }
-                if (raw) {
-                    if (up) rawPosition += RAW_STEP_SMALL;
-                    if (down) rawPosition -= RAW_STEP_SMALL;
-                    if (rightBumper) rawPosition += RAW_STEP_BIG;
-                    if (leftBumper) rawPosition -= RAW_STEP_BIG;
-                    rawPosition = Math.max(0, Math.min(1, rawPosition));
-                } else {
-                    if (up) angleTargetDeg += ANGLE_STEP_SMALL;
-                    if (down) angleTargetDeg -= ANGLE_STEP_SMALL;
-                    if (rightBumper) angleTargetDeg += ANGLE_STEP_BIG;
-                    if (leftBumper) angleTargetDeg -= ANGLE_STEP_BIG;
-                    if (triangle) {
-                        // To whichever end is farther, so the move covers the whole range.
-                        double middle = (CoaxHood.MIN_LAUNCH_DEG + CoaxHood.MAX_LAUNCH_DEG) / 2;
-                        angleTargetDeg = hood.commandedDeg() < middle ? CoaxHood.MAX_LAUNCH_DEG : CoaxHood.MIN_LAUNCH_DEG;
-                    }
-                    // The target may go past MIN or MAX (the hood stops there), so raising MAX in Panels moves it live.
-                    angleTargetDeg = Math.max(0, Math.min(90, angleTargetDeg));
-                    hood.setTargetDeg(angleTargetDeg);
-                }
-                shooter.setTargetRpm(gamepad1.square ? ANGLE_MODE_RPM : 0);
+                MAP_HOOD_DEG = Math.max(CoaxHood.MIN_LAUNCH_DEG, Math.min(CoaxHood.MAX_LAUNCH_DEG, MAP_HOOD_DEG));
+                hood.setTargetDeg(MAP_HOOD_DEG);
+                if (square) mapWheelOn = !mapWheelOn;
+                shooter.setTargetRpm(mapWheelOn ? MAP_RPM : 0);
             }
-            hood.setTestPosition(raw ? (Double) rawPosition : null);
-            // Written here, before the fire check, so atTarget() counts this loop's move (like Robot).
-            hood.update();
 
-            // Physics mode: a ball only goes once the hood has an angle for this RPM and is there.
-            // Fired at the old angle instead, it would tune COAX_EXIT_SPEED from a shot the physics
-            // never aimed. The door opens the first time that is true and stays open while RB is held.
-            boolean hoodReady = !Double.isNaN(solvedDeg) && hood.atTarget();
-            if (!physics || !gamepad1.right_bumper) doorWanted = false;
-            else if (hoodReady) doorWanted = true;
+            // Turret first, so the coax follows this loop's turret power (and the hood stays put).
+            turret.update();
+            hood.update(turret.power());
+
+            // A ball only goes with the hood there and the turret on the goal. Goal mode: at the
+            // solved angle. Angle mode: at your angle, with the wheel on and at speed.
+            boolean ready = goalMode
+                    ? shot != null && shot.valid && shot.hoodCanScore() && hood.atTarget() && turret.onTarget()
+                    : shot != null && mapWheelOn && shooter.atSpeed() && hood.atTarget() && turret.onTarget();
+            if (!gamepad1.right_bumper) doorWanted = false;
+            else if (ready) doorWanted = true;
 
             shooter.setBoost(doorWanted);
             if (doorWanted) door.open();
             else door.close();
 
-            if (doorWanted && hoodReady && door.isFullyOpen()) {
+            if (doorWanted && ready && door.isFullyOpen()) {
                 intake.feed(FEED_POWER);
                 transfer.feed(FEED_POWER);
             } else if (doorWanted) {
@@ -214,43 +201,57 @@ public class CoaxHoodTest extends LinearOpMode {
 
             String tableProblem = ShotTables.orderProblem();
             if (tableProblem != null) screen.addLine("!! " + tableProblem + " (fix in Panels, ShotTables)");
-            screen.addData("Mode (Cross)", physics ? "physics" : "angle");
-            if (physics) {
-                screen.addData("Distance (D-pad left/right)", "%.0f in.", distance);
-                screen.addData("Target RPM (table + offset)", "%.0f + %.0f = %.0f (D-pad up/down)", tableRpm, rpmOffset, tableRpm + rpmOffset);
-                screen.addData("Measured RPM", "%.0f (average %.0f, what the hood solves with)", shooter.rpm(), shooter.averageRpm());
-                if (Double.isNaN(solvedDeg)) {
-                    screen.addData("Solved angle", "no shot at this RPM (hood stays at %.1f deg)", hood.commandedDeg());
-                } else {
-                    double flightTime = HoodSolver.flightTime(distance, shooter.averageRpm(), solvedDeg);
-                    screen.addData("Solved angle", "%.1f deg", solvedDeg);
-                    screen.addData("Flight time", Double.isNaN(flightTime) ? "-" : String.format("%.2f s", flightTime));
-                }
-                screen.addData("Hood at target", hood.atTarget());
-                if (gamepad1.right_bumper && !hoodReady) screen.addLine("RB: waiting for the hood (no angle at this RPM, or still moving)");
-                screen.addData("At speed", shooter.atSpeed());
-            } else if (raw) {
-                screen.addData("Raw servo (Circle)", "%.3f: copy this into SERVO_AT_ANCHOR, and the launch angle you measure here into ANCHOR_DEG", rawPosition);
-                screen.addData("Controls", "D-pad up/down ±%.3f, bumpers ±%.2f, hold Square: wheel at %.0f RPM",
-                        RAW_STEP_SMALL, RAW_STEP_BIG, ANGLE_MODE_RPM);
+            screen.addData("Mode (Cross)", goalMode ? "goal" : "angle");
+            screen.addData("Goal (D-pad left/right)", FAR_CELL ? "FAR cell" : "AUDIENCE cell");
+            if (shot == null) {
+                screen.addLine("No pose: the turret stops and the wheel is off. Relocalize (driver 2).");
             } else {
-                screen.addData("Controls", "D-pad up/down ±%.0f, bumpers ±%.0f, Triangle MIN/MAX, Circle raw servo, hold Square: wheel at %.0f RPM",
-                        ANGLE_STEP_SMALL, ANGLE_STEP_BIG, ANGLE_MODE_RPM);
-                screen.addLine("Measure the hood's launch angle and compare it with the commanded angle (the second number).");
+                screen.addData("Distance", "%.0f in.%s", shot.distance, shot.valid ? "" : " (outside COAX_RPM's range)");
+                screen.addData("Solved angle", shot.hoodCanScore()
+                        ? String.format("%.1f deg at %.0f RPM", shot.launchDeg, shooter.averageRpm())
+                        : "no shot at this RPM (hood keeps its target)");
+            }
+            if (goalMode) {
+                double tableRpm = shot != null ? shot.rpm : 0;
+                screen.addData("Target RPM (table + offset)", "%.0f + %.0f = %.0f (D-pad up/down)", tableRpm, rpmOffset, tableRpm + rpmOffset);
+                screen.addData("Hood from", ShotTables.COAX_USE_HOOD_TABLE ? "COAX_HOOD_DEG table" : "physics, at the measured RPM (Ditto's way)");
+                // The velocity row for this distance, ready to copy into COAX_RPM once the shots score.
+                if (shot != null) screen.addData("COAX_RPM row", "{%.0f, %.0f},", shot.distance, tableRpm + rpmOffset);
+                screen.addData("Ready", "hood %s, turret %s", hood.atTarget() ? "there" : "moving", turret.onTarget() ? "on target" : "turning");
+                if (gamepad1.right_bumper && !ready) screen.addLine("RB: waiting for the hood and turret");
+            } else {
+                screen.addData("Map (Panels: MAP_RPM, MAP_HOOD_DEG)", "%.0f RPM, hood %.1f deg, wheel %s (Square)",
+                        MAP_RPM, MAP_HOOD_DEG, mapWheelOn ? "on" : "off");
+                screen.addData("Controls", "D-pad up/down hood ±%.0f, Triangle closed/open, hold RB: fire", ANGLE_STEP);
+                screen.addData("Ready", "wheel %s, hood %s, turret %s", shooter.atSpeed() ? "at speed" : "not at speed",
+                        hood.atTarget() ? "there" : "moving", turret.onTarget() ? "on target" : "turning");
+                if (shot != null) {
+                    // The rows for this distance, ready to copy once the shots score.
+                    screen.addData("COAX_RPM row", "{%.0f, %.0f},", shot.distance, MAP_RPM);
+                    screen.addData("COAX_HOOD_DEG row", "{%.0f, %.1f},", shot.distance, MAP_HOOD_DEG);
+                }
             }
             hood.addTelemetry(screen);
+            turret.addTelemetry(screen);
             shooter.addTelemetry(screen);
             storage.addTelemetry(screen);
             testPose.addTelemetry(screen);
+            // Plain numbers, for the Panels graph.
+            screen.addData("hoodDeg", hood.angleDeg());
+            screen.addData("hoodTargetDeg", hood.commandedDeg());
+            screen.addData("turretDeg", turret.angleDeg());
             screen.addData("Battery", "%.2f V", voltage.get());
             screen.update();
         }
+        turret.setTestPower(0.0);
+        turret.update();
+        hood.stop();
     }
 
     /** One line per distance: "{distance, rpm},  // launch angle", ready to copy into COAX_RPM. */
     private static List<String> seedRows() {
         List<String> rows = new ArrayList<>();
-        for (int distance = 20; distance <= 110; distance += 10) {
+        for (int distance = 20; distance <= 130; distance += 10) {
             double rpm = HoodSolver.seedRpm(distance, CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG, SEED_MAX_RPM);
             if (Double.isNaN(rpm)) {
                 rows.add(String.format("%d in.: no shot under %.0f RPM", distance, SEED_MAX_RPM));

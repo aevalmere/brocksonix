@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
 import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
+import org.firstinspires.ftc.teamcode.robot.subsystems.CoaxHood;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Angles;
@@ -48,6 +49,8 @@ public class TurretTest extends LinearOpMode {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         BulkReads bulkReads = new BulkReads(hardwareMap);
         Turret turret = new Turret(hardwareMap, new VoltageCache(hardwareMap));
+        // Optional: on the coax turret the coax follows the turret, so the hood stays put while it turns.
+        CoaxHood hood = CoaxHood.isConfigured(hardwareMap) ? new CoaxHood(hardwareMap) : null;
         Door door = new Door(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         boolean manual = true;
@@ -68,6 +71,7 @@ public class TurretTest extends LinearOpMode {
             loopTimer.reset();
             bulkReads.clear();
             turret.readSensors();
+            if (hood != null) hood.readSensors(turret.angleDeg());
             testPose.update();
 
             if (gamepad1.crossWasPressed()) manual = !manual;
@@ -104,6 +108,11 @@ public class TurretTest extends LinearOpMode {
             turret.setTestPower(manual ? (Double) stick : null);
             turret.setTargetDeg(target);
             turret.update();
+            if (hood != null) {
+                // Only follow the turret: no hood move of its own here.
+                hood.setTestHoodPower(0.0);
+                hood.update(turret.power());
+            }
             door.update();
 
             String test = stepping ? "step (Square)" : sweeping ? "sweep (Triangle)" : "hold";

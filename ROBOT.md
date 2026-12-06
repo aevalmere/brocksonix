@@ -30,8 +30,9 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 | 1 | Turret | Axon servo (model TBD), CR mode | `turret` | TBD (hub servo port, 5 V) | Infinite rotation, 1:2 gearing (turret turns 2x per servo turn) |
 | 1 | Turret encoder | East Loop Components ELC Encoder V2 | `turretEncoder` | TBD (analog port) | On the turret; analog absolute output used |
 | 2 | Flower intake | SWYFT Slim servo | `flowerLeft`, `flowerRight` | TBD (hub servo port, 5 V) | Mounted opposite each other, mirrored |
-| 1 | Door | SWYFT Slim servo | `door` | TBD (hub servo port, 5 V) | End of the rail, before the shooter |
-| 1 | Coax hood (coming, optional) | Positional servo, type TBD | `hood` | TBD (hub servo port, 5 V) | Turns the hood around the flywheel axle, gear ratio TBD. The robot runs without it |
+| 1 | Door | SWYFT Slim servo | `door` | TBD (hub servo port, 5 V) | End of the rail, before the shooter. `Door.USE_CR` (off) switches the code to a CR servo run on time, for later (configure `door` as a Continuous Rotation Servo then) |
+| 1 | Coax hood drive (optional) | CR servo, type TBD | `coax` | TBD (hub servo port, 5 V) | Turns a shaft through the turret that drives the hood (`CoaxHood`). Spinning with the turret servo keeps the hood still; spinning alone moves the hood. 74° of hood encoder travel from closed to open; the drive slips at the top. The robot runs without it |
+| 1 | Hood encoder (coax turret) | Absolute encoder, analog output | `hoodEncoder` | TBD (analog port) | Tracks the hood by change (`HoodEncoder`, `CoaxHood`). Needed with `coax` |
 | 2 | Rail break beams | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamSlot1`, `beamSlot3` | TBD (digital port) | `beamSlot1` at slot 1, `beamSlot3` at slot 3. No beam at slot 2: see Ball path and storage |
 | 1 | Intake break beam | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamFull` | TBD (digital port) | Slot 4, trips only when all 4 are stored |
 | 1 | Localization | goBILDA Pinpoint V2 | `pinpoint` | Control Hub I2C 1 | goBILDA 4-bar odometry pods |
@@ -94,9 +95,9 @@ SWYFT Slim servo at the end of the rail. Closed, it stops the slot 1 ball from r
 
 ### Shooter
 - Two goBILDA 6000 RPM bare motors, mechanically coupled and mounted opposite each other, which is why they spin in opposite directions. Both have encoders.
-- One 72 mm shooter wheel, driven 1:1 (6000 RPM free, about 22.6 m/s surface speed).
+- Two 72 mm shooter wheels, driven 1:1 (6000 RPM at most, about 22.6 m/s surface speed). The ball leaves at about 73% of that (`ShotTables.COAX_EXIT_SPEED`, worked out from the measured static-hood shots).
 - 48 mm counter-roller geared off the same two motors to 9000 RPM (about 22.6 m/s surface speed, same as the wheel).
-- Fixed launch angle for now (static hood). A coax hood is coming: it pivots around the flywheel axle, turned by one servo through gearing (servo and gear ratio TBD), so the launch angle can change. The code supports both: `Robot.HOOD` picks STATIC or COAX. Passing (firing from the wrong half, see `TELEOP_PLAN.md`) works with either hood.
+- Fixed launch angle for now (static hood). The coax hood pivots around the flywheel axle and is driven through the turret by a CR servo (`coax`, see Turret and the device table), so the launch angle can change. The code supports both: `Robot.HOOD` picks STATIC or COAX. Passing (firing from the wrong half, see `TELEOP_PLAN.md`) works with either hood.
 - Full power is expected to be far more than needed, so the shooter should normally run well below its free speed.
 
 ### Turret
@@ -149,5 +150,5 @@ What three beams can tell: while collecting, balls stack from the door, so 0 bal
 - Hub and port assignment for every device
 - Exact intake gear ratio (about 4700 RPM at the wheel)
 - Pinpoint pod mounting offsets
-- Coax hood servo type and gear ratio
+- Coax hood CR servo type
 - Turret Axon servo model (its stall current and CR pulse range, see Turret)

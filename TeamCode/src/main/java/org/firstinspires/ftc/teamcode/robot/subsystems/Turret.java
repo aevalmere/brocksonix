@@ -80,9 +80,9 @@ public class Turret {
     /**
      * Raw encoder angle (volts turned into 0 to 360, before ENCODER_REVERSED) when the shooter
      * points straight out the front. It is taken off before the flip, so flipping
-     * ENCODER_REVERSED doesn't change it. Measured -40 on the robot (the same as 320).
+     * ENCODER_REVERSED doesn't change it. Measured -141.2 on the robot (the same as 218.8).
      */
-    public static double ENCODER_ZERO_DEG = -40;
+    public static double ENCODER_ZERO_DEG = -141.2;
     // The angle must increase when the turret turns counter-clockwise. It went down with false, so true.
     public static boolean ENCODER_REVERSED = true;
     // TODO(5): Turret Test, manual: stick left must turn the turret counter-clockwise (seen from above).

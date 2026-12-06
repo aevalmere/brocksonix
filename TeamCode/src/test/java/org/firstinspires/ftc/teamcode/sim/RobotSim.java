@@ -44,7 +44,7 @@ import org.horizon36596.simloop.plant.PositionalServoPlant;
  *   voltage worked out from its angle. Door and flower intake: servo plants.
  * - Storage: RailPlant moves the balls with the intake and transfer motors, lets them
  *   through the door to the wheel and drives the three beams.
- * - Not here: the coax hood (the robot runs without it, HardwareNames.HOOD_SERVO), the
+ * - Not here: the coax hood (the robot runs without it, HardwareNames.COAX_SERVO), the
  *   field and anything to bump into, and battery sag (the voltage stays at VOLTS).
  *
  * The sim takes the robot as wired the way the code says: motor directions from
@@ -92,6 +92,8 @@ public final class RobotSim {
     // TODO(4): Film the door swinging closed to open: put its speed here, servo position per second.
     /** PLACEHOLDER: door servo speed, position units per second (0.3 of travel in 0.12 s). */
     static final double DOOR_SPEED = 2.5;
+    /** PLACEHOLDER: with Door.USE_CR, door travel per second at full power, closed (0) to the open stop (1). Matches Door.OPEN_TIME_MS's 55 ms. */
+    static final double DOOR_TRAVEL_PER_SEC = 1000.0 / 55;
     /** A ball gets past the door once it is this far from closed toward open. */
     static final double DOOR_OPEN_ENOUGH = 0.8;
     // TODO(14): Film the flower intake coming up: its servo speed, position units per second.
@@ -120,8 +122,12 @@ public final class RobotSim {
     final FakeAnalogInput turretEncoder = new FakeAnalogInput(0, ANALOG_MAX_VOLTS);
     final Mechanism1DofPlant turretPlant;
 
+    // The door is a positional servo, or with Door.USE_CR a CR servo (picked when the sim is built, like Door).
     final FakeServo doorServo = new FakeServo();
     final PositionalServoPlant doorPlant;
+    final FakeCRServo doorCrServo = new FakeCRServo();
+    /** CR door travel: 0 closed, 1 on the open stop. It moves at its power until a stop. */
+    double crDoorTravel = 0;
     final FakeServo flowerLeftServo = new FakeServo();
     final FakeServo flowerRightServo = new FakeServo();
     final PositionalServoPlant flowerLeftPlant, flowerRightPlant;
@@ -188,7 +194,8 @@ public final class RobotSim {
             @Override public double maxSpeed() { return TURRET_SPEED; }
         });
 
-        hardwareMap.register(HardwareNames.DOOR_SERVO, doorServo);
+        if (Door.USE_CR) hardwareMap.register(HardwareNames.DOOR_SERVO, doorCrServo);
+        else hardwareMap.register(HardwareNames.DOOR_SERVO, doorServo);
         doorPlant = new PositionalServoPlant(doorServo, servo(DOOR_SPEED));
         doorPlant.setPosition(Door.CLOSED_POSITION);
         hardwareMap.register(HardwareNames.FLOWER_LEFT_SERVO, flowerLeftServo);
@@ -254,13 +261,17 @@ public final class RobotSim {
 
         turretPlant.update(dt);
         doorPlant.update(dt);
+        // CR door: Door.REVERSED says the servo is mounted the other way, so the power the code meant is this.
+        double doorPower = (Door.REVERSED ? -1 : 1) * doorCrServo.getPower();
+        crDoorTravel = Math.max(0, Math.min(1, crDoorTravel + doorPower * DOOR_TRAVEL_PER_SEC * dt));
+        double doorTravel = Door.USE_CR ? crDoorTravel
+                : (doorPlant.getPosition() - Door.CLOSED_POSITION) / (Door.OPEN_POSITION - Door.CLOSED_POSITION);
         flowerLeftPlant.update(dt);
         flowerRightPlant.update(dt);
 
         // The motors stay FORWARD in the code, so a REVERSED flag says the motor is mounted the other way.
         double transferSpeed = (Transfer.REVERSED ? -1 : 1) * transfer.getSpeed() * RailPlant.BALL_SPEED;
         double intakeSpeed = (Intake.REVERSED ? -1 : 1) * intake.getSpeed() * RailPlant.BALL_SPEED;
-        double doorTravel = (doorPlant.getPosition() - Door.CLOSED_POSITION) / (Door.OPEN_POSITION - Door.CLOSED_POSITION);
         int launched = rail.update(dt, transferSpeed, intakeSpeed, doorTravel >= DOOR_OPEN_ENOUGH, flywheel.canLaunch());
         flywheel.update(dt, VOLTS, launched);
 

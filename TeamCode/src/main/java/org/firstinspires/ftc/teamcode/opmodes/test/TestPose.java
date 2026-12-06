@@ -80,6 +80,34 @@ final class TestPose {
         localizer.setPose(lastGood);
     }
 
+    /**
+     * Call right after waitForStart, instead of start(): the carried pose if it was saved
+     * at most maxAgeSec ago, otherwise this relocalize corner, trusted, as if driver 2 had
+     * pressed its button. So stopping and starting again keeps the pose.
+     */
+    void startOr(Corner corner, double maxAgeSec) {
+        driver2.resetEdgeDetection();
+        Pose saved = RobotState.lastPose();
+        if (saved != null && RobotState.lastPoseAgeSec() <= maxAgeSec) {
+            lastGood = saved;
+            trusted = RobotState.lastPoseTrusted();
+            source = "last OpMode";
+        } else {
+            lastGood = Field.cornerPose(alliance(), corner);
+            trusted = true;
+            source = "no recent pose, so the " + corner + " corner";
+        }
+        localizer.setPose(lastGood);
+    }
+
+    /** One line for the init screen, for startOr(corner, maxAgeSec). */
+    String startOrDescription(Corner corner, double maxAgeSec) {
+        Pose saved = RobotState.lastPose();
+        if (saved != null && RobotState.lastPoseAgeSec() <= maxAgeSec) return startDescription();
+        return "Start pose: no pose from the last " + Math.round(maxAgeSec) + " s, so the " + corner
+                + " corner (driver 2's relocalize spot), trusted. Put the robot there now.";
+    }
+
     /** Call once per loop. The pose this loop: NaN if the Pinpoint reads NaN, never the zeros of a reset. */
     Pose update() {
         relocalizeButtons();

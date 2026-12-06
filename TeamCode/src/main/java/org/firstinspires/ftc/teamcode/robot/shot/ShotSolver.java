@@ -131,9 +131,7 @@ public class ShotSolver {
         double distance = Math.hypot(aimX - shotFrom.x(), aimY - shotFrom.y());
         // The real distance to the (shifted) goal, so telemetry can show it next to the led one.
         double targetDistance = Math.hypot(goal.x() - shotFrom.x(), goal.y() - shotFrom.y());
-        double launchDeg = coax
-                ? HoodSolver.launchDeg(distance, measuredRpm, CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG)
-                : Double.NaN;
+        double launchDeg = coax ? coaxLaunchDeg(distance, measuredRpm) : Double.NaN;
         // Static hood: the RPM comes from the angle the robot sits at around the cell (the real
         // cell, not LEAD's aim point), and the distance only decides whether it may fire.
         double rpm = coax ? LookupTable.at(ShotTables.COAX_RPM, distance)
@@ -166,9 +164,22 @@ public class ShotSolver {
      * shot won't fire then anyway, it just keeps the aim point sensible.
      */
     private static double coaxFlightTime(double distance, double measuredRpm) {
-        double launchDeg = HoodSolver.launchDeg(distance, measuredRpm, CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG);
+        double launchDeg = coaxLaunchDeg(distance, measuredRpm);
         double seconds = HoodSolver.flightTime(distance, measuredRpm, launchDeg);
         return Double.isNaN(seconds) ? LookupTable.at(ShotTables.SHOT_FLIGHT_TIME, distance) : seconds;
+    }
+
+    /**
+     * The coax hood's angle for a shot: from the mapped table (ShotTables.COAX_USE_HOOD_TABLE),
+     * clipped to the hood's range, or from the physics at the wheel's real RPM (NaN if no angle scores).
+     */
+    static double coaxLaunchDeg(double distance, double measuredRpm) {
+        double low = Math.min(CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG);
+        double high = Math.max(CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG);
+        if (ShotTables.COAX_USE_HOOD_TABLE) {
+            return Math.max(low, Math.min(high, LookupTable.at(ShotTables.COAX_HOOD_DEG, distance)));
+        }
+        return HoodSolver.launchDeg(distance, measuredRpm, CoaxHood.MIN_LAUNCH_DEG, CoaxHood.MAX_LAUNCH_DEG);
     }
 
     /**

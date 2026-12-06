@@ -149,4 +149,32 @@ public class FieldTest {
             assertEquals(alliance + " near its wall", ownSide, Math.signum(Field.passTarget(alliance, Cell.FAR).x() - center), EPS);
         }
     }
+
+    /**
+     * Every relocalize corner puts the whole robot outline (the one Panels draws) on the field,
+     * intake flat on its wall and side flat on the other: it touches exactly two walls.
+     */
+    @Test
+    public void everyCornerPoseIsFullyOnTheFieldTouchingTwoWalls() {
+        for (Alliance alliance : Alliance.values()) {
+            for (Corner corner : Corner.values()) {
+                double[][] outline = ShootingZone.robotOutline(Field.cornerPose(alliance, corner));
+                double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+                for (int i = 0; i < 4; i++) {
+                    minX = Math.min(minX, outline[0][i]);
+                    maxX = Math.max(maxX, outline[0][i]);
+                    minY = Math.min(minY, outline[1][i]);
+                    maxY = Math.max(maxY, outline[1][i]);
+                }
+                String where = alliance + " " + corner;
+                assertTrue(where + " inside", minX >= -1e-6 && minY >= -1e-6 && maxX <= Field.SIZE + 1e-6 && maxY <= Field.SIZE + 1e-6);
+                int walls = 0;
+                if (Math.abs(minX) < 1e-6) walls++;
+                if (Math.abs(minY) < 1e-6) walls++;
+                if (Math.abs(maxX - Field.SIZE) < 1e-6) walls++;
+                if (Math.abs(maxY - Field.SIZE) < 1e-6) walls++;
+                assertEquals(where + " touches two walls", 2, walls);
+            }
+        }
+    }
 }

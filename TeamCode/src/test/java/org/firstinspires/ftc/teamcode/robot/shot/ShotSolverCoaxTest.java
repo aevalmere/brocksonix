@@ -31,6 +31,7 @@ public class ShotSolverCoaxTest {
     private boolean lead, predict;
     private int leadIterations;
     private double minDeg, maxDeg, passDeg, passLandingHeight;
+    private boolean useHoodTable;
     private double[][] shotFlightTime, passRpm, passFeedPower, exitSpeed, exitSpeedAngle;
 
     @Before
@@ -38,6 +39,7 @@ public class ShotSolverCoaxTest {
         lead = ShotSolver.LEAD;
         predict = ShotSolver.PREDICT;
         leadIterations = ShotSolver.LEAD_ITERATIONS;
+        useHoodTable = ShotTables.COAX_USE_HOOD_TABLE;
         minDeg = CoaxHood.MIN_LAUNCH_DEG;
         maxDeg = CoaxHood.MAX_LAUNCH_DEG;
         passDeg = CoaxHood.PASS_LAUNCH_DEG;
@@ -52,6 +54,8 @@ public class ShotSolverCoaxTest {
         ShotSolver.LEAD = false;
         ShotSolver.PREDICT = false;
         ShotSolver.LEAD_ITERATIONS = 3;
+        // These tests check the physics solve, not the mapped table.
+        ShotTables.COAX_USE_HOOD_TABLE = false;
         CoaxHood.MIN_LAUNCH_DEG = MIN_DEG;
         CoaxHood.MAX_LAUNCH_DEG = MAX_DEG;
         CoaxHood.PASS_LAUNCH_DEG = 60;
@@ -71,6 +75,7 @@ public class ShotSolverCoaxTest {
         ShotSolver.LEAD = lead;
         ShotSolver.PREDICT = predict;
         ShotSolver.LEAD_ITERATIONS = leadIterations;
+        ShotTables.COAX_USE_HOOD_TABLE = useHoodTable;
         CoaxHood.MIN_LAUNCH_DEG = minDeg;
         CoaxHood.MAX_LAUNCH_DEG = maxDeg;
         CoaxHood.PASS_LAUNCH_DEG = passDeg;

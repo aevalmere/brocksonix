@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.firstinspires.ftc.teamcode.robot.subsystems.CoaxHood;
 import org.firstinspires.ftc.teamcode.util.LookupTable;
 import org.junit.After;
 import org.junit.Before;
@@ -17,10 +18,12 @@ import org.junit.Test;
  * ShotTables checks the coax tables' order.
  */
 public class HoodSolverTest {
-    // CoaxHood.MIN_LAUNCH_DEG and MAX_LAUNCH_DEG's defaults.
+    // A hood range for these tests (the robot's own is in CoaxHood).
     private static final double MIN_DEG = 40;
     private static final double MAX_DEG = 75;
     private static final double MAX_RPM = 5500;
+    /** The robot's flywheel tops out here (two 72 mm wheels). */
+    private static final double ROBOT_MAX_RPM = 6000;
     private static final double EPS = 1e-9;
 
     private double[][] coaxRpm, exitSpeed, exitSpeedAngle;
@@ -36,6 +39,11 @@ public class HoodSolverTest {
         seedWindow = HoodSolver.SEED_RPM_WINDOW;
         targetBand = HoodSolver.TARGET_BAND;
         rpmMargin = HoodSolver.RPM_MARGIN;
+        // The solver is tested on a fixed hood and wheel of its own (40 to 75 degrees), so retuning the
+        // robot's tables doesn't move these tests. everyCoaxRpmRowHasRoomBothWays checks the robot's own.
+        ShotTables.COAX_RPM = new double[][]{{20, 1850}, {35, 2025}, {50, 2125}, {65, 2225}, {80, 2325}, {95, 2400}, {110, 2400}};
+        ShotTables.COAX_EXIT_SPEED = new double[][]{{2000, 0.12}, {5000, 0.12}};
+        ShotTables.COAX_EXIT_SPEED_ANGLE = new double[][]{{40, 1.0}, {75, 1.0}};
     }
 
     @After
@@ -348,9 +356,10 @@ public class HoodSolverTest {
     }
 
     /**
-     * Each COAX_RPM row leaves the hood room for the wheel to be SEED_RPM_WINDOW
-     * off either way. Where no RPM has that much room (20, 95 and 110 in. with the
-     * defaults), the row is the middle of the longest run of RPMs that score.
+     * Each COAX_RPM row leaves the robot's own hood (CoaxHood.MIN_LAUNCH_DEG to
+     * MAX_LAUNCH_DEG, the wheel at most ROBOT_MAX_RPM) room for the wheel to be
+     * SEED_RPM_WINDOW off either way. Where no RPM has that much room, the row is the
+     * middle of the longest run of RPMs that score.
      *
      * This only guards the physics seeds while COAX_RPM is still seeded. It is
      * expected to fail once the rows are tuned from real shots, or LAUNCH_HEIGHT,
@@ -359,14 +368,19 @@ public class HoodSolverTest {
      */
     @Test
     public void everyCoaxRpmRowHasRoomBothWays() {
+        // The robot's own tables, not the fixture.
+        ShotTables.COAX_RPM = coaxRpm;
+        ShotTables.COAX_EXIT_SPEED = exitSpeed;
+        ShotTables.COAX_EXIT_SPEED_ANGLE = exitSpeedAngle;
         double window = HoodSolver.SEED_RPM_WINDOW;
+        double low = CoaxHood.MIN_LAUNCH_DEG, high = CoaxHood.MAX_LAUNCH_DEG;
         for (double[] row : ShotTables.COAX_RPM) {
             double distance = row[0], rpm = row[1];
-            double[] run = longestScoringRun(distance, MAX_RPM);
+            double[] run = longestScoringRun(distance, ROBOT_MAX_RPM, low, high);
             String where = "COAX_RPM no longer matches the physics seeds (fine after step 16: re-seed, or delete this test). "
                     + distance + " in. at " + rpm + " RPM, longest run " + run[0] + " to " + run[1];
             if (run[1] - run[0] >= 2 * window) {
-                assertTrue(where, scoresAcross(distance, rpm - window, rpm + window));
+                assertTrue(where, scoresAcross(distance, rpm - window, rpm + window, low, high));
             } else {
                 assertEquals(where, middle(run), rpm, 25);
             }
@@ -375,9 +389,13 @@ public class HoodSolverTest {
 
     /** The lowest and highest RPM of the longest unbroken run that scores, every 25 RPM from 500 to maxRpm. */
     private static double[] longestScoringRun(double distance, double maxRpm) {
+        return longestScoringRun(distance, maxRpm, MIN_DEG, MAX_DEG);
+    }
+
+    private static double[] longestScoringRun(double distance, double maxRpm, double minDeg, double maxDeg) {
         double bestStart = Double.NaN, bestEnd = Double.NaN, start = Double.NaN;
         for (double rpm = 500; rpm <= maxRpm; rpm += 25) {
-            boolean scores = !Double.isNaN(HoodSolver.launchDeg(distance, rpm, MIN_DEG, MAX_DEG));
+            boolean scores = !Double.isNaN(HoodSolver.launchDeg(distance, rpm, minDeg, maxDeg));
             if (!scores) {
                 start = Double.NaN;
                 continue;
@@ -398,8 +416,12 @@ public class HoodSolverTest {
     }
 
     private static boolean scoresAcross(double distance, double fromRpm, double toRpm) {
+        return scoresAcross(distance, fromRpm, toRpm, MIN_DEG, MAX_DEG);
+    }
+
+    private static boolean scoresAcross(double distance, double fromRpm, double toRpm, double minDeg, double maxDeg) {
         for (double rpm = fromRpm; rpm <= toRpm + EPS; rpm += 25) {
-            if (Double.isNaN(HoodSolver.launchDeg(distance, rpm, MIN_DEG, MAX_DEG))) return false;
+            if (Double.isNaN(HoodSolver.launchDeg(distance, rpm, minDeg, maxDeg))) return false;
         }
         return true;
     }

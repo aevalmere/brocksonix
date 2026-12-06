@@ -68,9 +68,9 @@ import java.util.Set;
  */
 @Configurable
 public class Robot {
-    // TODO(16): Switch to COAX once the coax hood is on the robot and its servo is in the configuration.
+    // The robot has the coax hood. Without it in the configuration, COAX falls back to STATIC (HOOD_MISSING).
     /** Which hood shoots. Takes effect between bursts, never in the middle of one. */
-    public static HoodType HOOD = HoodType.STATIC;
+    public static HoodType HOOD = HoodType.COAX;
     // TODO(16): Main TeleOp, hold RB with 4 balls: raise for faster bursts while the hood makes up for the dip; lower if balls fired during recovery miss.
     /**
      * Coax hood only: the wheel must be within this many RPM of its target to fire. Wider than
@@ -90,7 +90,7 @@ public class Robot {
     public final FlowerIntake flowerIntake;
     public final Shooter shooter;
     public final Turret turret;
-    /** The coax hood, or null when the robot configuration has no hood servo (HardwareNames.HOOD_SERVO). */
+    /** The coax turret's hood, or null when the configuration has no coax servo or hood encoder (CoaxHood.isConfigured). */
     public final CoaxHood coaxHood;
     /** Battery voltage, shared by the shooter and turret. Other code (like AgateFlow) can read it too. */
     public final VoltageCache voltage;
@@ -174,7 +174,7 @@ public class Robot {
         flowerIntake = new FlowerIntake(hardwareMap);
         shooter = new Shooter(hardwareMap, voltage);
         turret = new Turret(hardwareMap, voltage);
-        // Optional: a robot with the static hood has no hood servo in its configuration.
+        // Optional: a robot with the static hood has no coax servo or hood encoder in its configuration.
         coaxHood = CoaxHood.isConfigured(hardwareMap) ? new CoaxHood(hardwareMap) : null;
     }
 
@@ -222,6 +222,19 @@ public class Robot {
         if (isBad(now)) return false;
         setPose(new Pose(now.x(), now.y(), Field.sideWallHeading(RobotState.alliance, leftWall)), poseTrusted);
         turret.resetTrim();
+        return true;
+    }
+
+    /**
+     * Driver 2: runs the door into its open stop and back, to re-zero it (Door's class comment).
+     * Only with the CR door (Door.USE_CR); the positional door has nothing to re-zero.
+     * Refused during a burst. The rail stops and the transfer backs off while it runs.
+     *
+     * @return whether it started
+     */
+    public boolean rezeroDoor() {
+        if (isFiring() || !door.canRezero()) return false;
+        door.rezero();
         return true;
     }
 
@@ -305,6 +318,7 @@ public class Robot {
         // so every decision this loop uses this loop's readings, not last loop's.
         shooter.readSensors();
         turret.readSensors();
+        if (coaxHood != null) coaxHood.readSensors(turret.angleDeg());
 
         // A Panels switch takes effect between bursts only: mid-burst it would change the RPM
         // and the hood under a ball that is already being fed.
@@ -348,14 +362,17 @@ public class Robot {
         // ShotSolver.PREDICT already aims from a predicted heading, so then only the rate is added.
         if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT);
         else turret.setTargetDeg(lastTurretDeg);
+        // Written here, not at the end with the others: the coax hood has to follow this loop's
+        // turret power, or the hood moves whenever the turret turns.
+        turret.update();
         // Spin up whenever a ball is stored, so the wheel is already at speed when shoot is pressed.
         // It stays up for the whole burst too, so the wheel isn't cut while the last ball is still going through.
         shooter.setTargetRpm((isFiring() || !storage.isEmpty()) ? lastRpm : 0);
         if (coaxHood != null) {
             aimHood();
-            // Written here, not at the end with the others, so atTarget() below already counts
-            // this loop's move. The ball takes longer than a loop to reach the hood anyway.
-            coaxHood.update();
+            // Right after the turret, so the coax follows its power (CoaxHood's class comment),
+            // and before atTarget() below, so that counts this loop's move.
+            coaxHood.update(turret.power());
         }
 
         boolean aimed = aimed();
@@ -376,11 +393,15 @@ public class Robot {
         if (fireControl.doorOpen()) door.open();
         else door.close();
 
-        // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then feed.
+        // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then a door re-zero (the transfer backs off). Then feed.
         // Then stopped: while a burst waits, pauses or closes, the door is open, so the rail has to hold the balls back.
         // Collect is the default.
         if (unjamHeld) {
             intake.reverse();
+            transfer.reverse();
+        } else if (door.isRezeroing()) {
+            // The door opens for a moment: back the ball at the door away from the wheel.
+            intake.stop();
             transfer.reverse();
         } else if (fireControl.feeding()) {
             intake.feed(lastFeedPower);
@@ -397,7 +418,6 @@ public class Robot {
         door.update();
         flowerIntake.update();
         shooter.update();
-        turret.update();
 
         // A guessed pose must not be saved, or a quick restart would restore it as trusted.
         // A NaN pose must not be saved either, or TeleOp would restore it as trusted.
@@ -437,7 +457,8 @@ public class Robot {
      * https://github.com/GNCE/DECODEv2-Ditto/blob/c78b5268930d55c6d5a59c23922d9a8baf9f96e6/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/subsystems/Shooter.java).
      */
     private boolean wheelReady() {
-        return coax ? wheelNearTarget() : shooter.atSpeed();
+        // The mapped hood table doesn't make up for RPM, so then the wheel must be at speed too.
+        return coax && !ShotTables.COAX_USE_HOOD_TABLE ? wheelNearTarget() : shooter.atSpeed();
     }
 
     /**
@@ -499,7 +520,6 @@ public class Robot {
         if (turret.watchdogTripped()) active.add(Warning.TURRET_OFF);
         if (ShotTables.orderProblem() != null) active.add(Warning.SHOT_TABLE_ORDER);
         if (HOOD == HoodType.COAX && coaxHood == null) active.add(Warning.HOOD_MISSING);
-        if (coaxHood != null && coaxHood.servoAtEnd()) active.add(Warning.HOOD_AT_END);
         return active;
     }
 

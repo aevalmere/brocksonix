@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
  */
 @Configurable
 public class Intake {
-    /** Checked in Intake Test: with this on, balls move in, toward the door. */
+    /** Flipped on the robot: with this setting, balls move in, toward the door. */
     public static boolean REVERSED = true;
 
     // TODO(3): Lower it if balls jam or bounce.
