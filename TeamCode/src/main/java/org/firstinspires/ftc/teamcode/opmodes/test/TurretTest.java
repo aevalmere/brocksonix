@@ -23,6 +23,9 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *   moves it slowly, bumpers by 0.01. Use it to set the encoder first (Turret.ENCODER_*: the
  *   screen shows its raw degrees and volts), then find Turret.CENTER_POSITION (shooter straight
  *   out the front) and DEG_PER_POSITION from the measured angle, and line up the two servos.
+ * TURRET1_ON / TURRET2_ON (Panels, any mode): false makes that servo limp (no signal), so the
+ *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
+ *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
  * Aiming:
  *   TARGET_DEG (Panels) is the target. D-pad sets it to 0 (up), 90 (left), -90 (right),
  *   180 (down); bumpers nudge it ±10°.
@@ -40,6 +43,9 @@ public class TurretTest extends LinearOpMode {
     public static double TARGET_DEG = 0;
     /** Raw mode: the servo position sent to both servos. */
     public static double RAW_POSITION = 0.5;
+    /** False makes that servo go limp (no signal), so only the other one turns the turret. */
+    public static boolean TURRET1_ON = true;
+    public static boolean TURRET2_ON = true;
     /** Step test: how far the target jumps, and how long it stays at each end. */
     public static double STEP_DEG = 90;
     public static double STEP_MS = 1500;
@@ -111,6 +117,7 @@ public class TurretTest extends LinearOpMode {
                 target += STEP_DEG;
             }
 
+            turret.setTestServosOn(TURRET1_ON, TURRET2_ON);
             turret.setTestPosition(raw ? (Double) RAW_POSITION : null);
             turret.setTargetDeg(target);
             turret.update();

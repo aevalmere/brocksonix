@@ -43,16 +43,16 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 5. Turret
 
-- [ ] [Turret.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L38) `CENTER_POSITION`: Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
-- [ ] [Turret.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L41) `DEG_PER_POSITION`: Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
-- [ ] [Turret.java:44](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L44) `REVERSED`: Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
-- [ ] [Turret.java:46](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L46) `TURRET2_OFFSET`: Turret Test, raw mode: if the two servos fight (buzz, or one strains while the turret holds still), move this until they stop. Usually 0.
-- [ ] [Turret.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L49) `MIN_DEG`: Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range, and no more than 360 apart (the encoder repeats every turn).
-- [ ] [Turret.java:53](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L53) `ENCODER_FULL_TURN_VOLTS`: Turret Test, raw mode: turn slowly through the whole travel. Use the highest clean volts before it drops to 0.
-- [ ] [Turret.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L56) `ENCODER_MIN_VOLTS`: Same slow turn: the lowest clean volts just after it drops. Leave 0 if it reads 0.000 there.
-- [ ] [Turret.java:59](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L59) `ENCODER_ZERO_DEG`: Turret Test, raw mode: point the shooter straight out the front and copy "Turret raw encoder deg" here (-141.2 was the old turret's).
-- [ ] [Turret.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L66) `ENCODER_REVERSED`: Turret Test: "Turret angle" must go up when the turret turns counter-clockwise (seen from above). It was true on the old turret.
-- [ ] [Turret.java:69](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L69) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
+- [ ] [Turret.java:39](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L39) `CENTER_POSITION`: Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
+- [ ] [Turret.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L42) `DEG_PER_POSITION`: Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
+- [ ] [Turret.java:45](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L45) `REVERSED`: Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
+- [ ] [Turret.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L47) `TURRET2_OFFSET`: Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
+- [ ] [Turret.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L50) `MIN_DEG`: Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range, and no more than 360 apart (the encoder repeats every turn).
+- [ ] [Turret.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L54) `ENCODER_FULL_TURN_VOLTS`: Turret Test, raw mode: turn slowly through the whole travel. Use the highest clean volts before it drops to 0.
+- [ ] [Turret.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L57) `ENCODER_MIN_VOLTS`: Same slow turn: the lowest clean volts just after it drops. Leave 0 if it reads 0.000 there.
+- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `ENCODER_ZERO_DEG`: Turret Test, raw mode: point the shooter straight out the front and copy "Turret raw encoder deg" here (-141.2 was the old turret's).
+- [ ] [Turret.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L67) `ENCODER_REVERSED`: Turret Test: "Turret angle" must go up when the turret turns counter-clockwise (seen from above). It was true on the old turret.
+- [ ] [Turret.java:70](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L70) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
 
 ### 6. Shooter
 

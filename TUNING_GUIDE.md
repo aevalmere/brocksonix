@@ -64,11 +64,11 @@ The door positions were found in step 3.
 
 ## 5. Turret (Turret Test OpMode)
 
-The turret is two positional servos (`turret`, `turret2`) turning it together, with limited travel, and an absolute encoder on the turret (`turretEncoder`) that reads where it really is. Circle opens and closes the door in any mode (positions live in Panels, page "Door"). Raw mode first (Cross toggles; it starts in raw): both servos go to `TurretTest.RAW_POSITION`, left stick X moves it slowly and the bumpers by 0.01. The screen shows the measured angle and the encoder's raw degrees and volts.
+The turret is two positional servos (`turret`, `turret2`) turning it together, with limited travel, and an absolute encoder on the turret (`turretEncoder`) that reads where it really is. Circle opens and closes the door in any mode (positions live in Panels, page "Door"). Raw mode first (Cross toggles; it starts in raw): both servos go to `TurretTest.RAW_POSITION`, left stick X moves it slowly and the bumpers by 0.01. The screen shows the measured angle and the encoder's raw degrees and volts. `TurretTest.TURRET1_ON` / `TURRET2_ON` (Panels page "TurretTest", any mode) make one servo go limp (signal cut), so the turret turns on the other one alone; "Turret servos" on the screen says which is limp.
 
-- [ ] Before plugging in both: check each servo alone in raw mode, the same position on both must point the turret the same way. If they fight (buzz, or one strains while the turret holds still), move `Turret.TURRET2_OFFSET` until they stop.
 - [ ] Encoder first: turn slowly through the whole travel. `Turret.ENCODER_FULL_TURN_VOLTS` is the highest clean volts before it drops, `ENCODER_MIN_VOLTS` the lowest just after (0 if it reads 0.000).
 - [ ] `Turret.ENCODER_ZERO_DEG`: shooter straight out the front, copy "Turret raw encoder deg" here. Then `ENCODER_REVERSED`: the angle must go up when the turret turns counter-clockwise (seen from above).
+- [ ] `Turret.TURRET2_OFFSET`: `TURRET2_ON` false, pick a raw position and note the angle. Then `TURRET1_ON` false and `TURRET2_ON` true: move `TURRET2_OFFSET` until the angle matches. Check at a second position, then turn both on: they should hold without buzzing.
 - [ ] `Turret.CENTER_POSITION`: the raw position where the measured angle reads 0.
 - [ ] `Turret.DEG_PER_POSITION`: move the raw position by 0.1 and read how far the angle moved. Degrees / 0.1 = this.
 - [ ] `Turret.MIN_DEG`, `Turret.MAX_DEG` (placeholders, -170 and 170): the farthest the turret may turn each way without hitting a stop or pulling wires. Both must stay inside the servo's range (positions 0 to 1), and no more than 360 apart, since the encoder repeats every turn.

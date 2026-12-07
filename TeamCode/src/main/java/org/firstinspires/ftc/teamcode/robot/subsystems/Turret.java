@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.robot.subsystems;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
@@ -43,7 +44,7 @@ public class Turret {
     public static double DEG_PER_POSITION = 355;
     // TODO(5): Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
     public static boolean REVERSED = false;
-    // TODO(5): Turret Test, raw mode: if the two servos fight (buzz, or one strains while the turret holds still), move this until they stop. Usually 0.
+    // TODO(5): Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
     /** Added to turret2's position only, in servo units, so the two servos agree on the same angle. */
     public static double TURRET2_OFFSET = 0;
     // TODO(5): Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range, and no more than 360 apart (the encoder repeats every turn).
@@ -71,6 +72,9 @@ public class Turret {
 
     private final CachedServo servo1;
     private final CachedServo servo2;
+    // For cutting a servo's signal (Turret Test only); null if the servo can't.
+    private final PwmControl pwm1;
+    private final PwmControl pwm2;
     private final AnalogInput encoder;
 
     private double targetDeg = 0;
@@ -82,10 +86,20 @@ public class Turret {
     private boolean canReach = true;
     /** Test only: a raw servo position, or null to aim. */
     private Double testPosition = null;
+    /** Test only: false lets that servo go limp (no signal), so it can't fight the other one. */
+    private boolean servo1On = true;
+    private boolean servo2On = true;
+    // Whether each servo's signal is cut right now.
+    private boolean servo1Limp = false;
+    private boolean servo2Limp = false;
 
     public Turret(HardwareMap hardwareMap) {
-        servo1 = new CachedServo(hardwareMap.get(Servo.class, HardwareNames.TURRET_1));
-        servo2 = new CachedServo(hardwareMap.get(Servo.class, HardwareNames.TURRET_2));
+        Servo raw1 = hardwareMap.get(Servo.class, HardwareNames.TURRET_1);
+        Servo raw2 = hardwareMap.get(Servo.class, HardwareNames.TURRET_2);
+        servo1 = new CachedServo(raw1);
+        servo2 = new CachedServo(raw2);
+        pwm1 = raw1 instanceof PwmControl ? (PwmControl) raw1 : null;
+        pwm2 = raw2 instanceof PwmControl ? (PwmControl) raw2 : null;
         encoder = hardwareMap.get(AnalogInput.class, HardwareNames.TURRET_ENCODER);
         // Reading isn't moving: start the command where the turret is, so the first move picks
         // the way round from there.
@@ -113,6 +127,15 @@ public class Turret {
     /** The target plus trim, wrapped to -180..180: where the turret is trying to point. */
     public double aimDeg() {
         return Angles.wrapDegrees(targetDeg + trimDeg);
+    }
+
+    /**
+     * For setup only: false cuts that servo's signal, so it goes limp and the turret turns on the
+     * other one alone (Turret Test, TURRET1_ON / TURRET2_ON). Match code never calls it.
+     */
+    public void setTestServosOn(boolean one, boolean two) {
+        servo1On = one;
+        servo2On = two;
     }
 
     /** The angle sent to the servos, inside the limits. */
@@ -205,8 +228,7 @@ public class Turret {
     public void update() {
         if (testPosition != null) {
             double position = Range.clip(testPosition, 0, 1);
-            servo1.setPosition(position);
-            servo2.setPosition(Range.clip(position + TURRET2_OFFSET, 0, 1));
+            writeServos(position);
             // Pick the way round from where the turret is when aiming comes back.
             commandDeg = angleDeg;
             return;
@@ -219,14 +241,42 @@ public class Turret {
             commandDeg = canReach ? reachable : nearestLimit(aim);
         }
         double position = positionFor(commandDeg);
-        servo1.setPosition(position);
-        servo2.setPosition(Range.clip(position + TURRET2_OFFSET, 0, 1));
+        writeServos(position);
+    }
+
+    /** Writes both servos (turret2 with its offset), skipping one that is set limp. */
+    private void writeServos(double position) {
+        servo1Limp = write(servo1, pwm1, servo1On, servo1Limp, position);
+        servo2Limp = write(servo2, pwm2, servo2On, servo2Limp, Range.clip(position + TURRET2_OFFSET, 0, 1));
+    }
+
+    /**
+     * Writes one servo, or cuts its signal while it is off. The hub turns the signal back on with
+     * any new position, so a limp servo gets no writes at all. Returns whether it is limp now.
+     */
+    private static boolean write(CachedServo servo, PwmControl pwm, boolean on, boolean limp, double position) {
+        if (pwm == null) {
+            servo.setPosition(position);
+            return false;
+        }
+        if (!on) {
+            if (!limp) pwm.setPwmDisable();
+            return true;
+        }
+        if (limp) {
+            pwm.setPwmEnable();
+            servo.raw(); // clears the write cache, so the position goes out again
+        }
+        servo.setPosition(position);
+        return false;
     }
 
     public void addTelemetry(Telemetry telemetry) {
         if (testPosition != null) {
             telemetry.addData("Turret", "raw position %.3f (turret2 %+.3f), angle %.1f",
                     testPosition, TURRET2_OFFSET, angleDeg);
+            telemetry.addData("Turret servos", "turret %s, turret2 %s",
+                    servo1On ? "on" : "LIMP", servo2On ? "on" : "LIMP");
             telemetry.addData("Turret raw encoder deg", "%.1f (%.3f V)", rawEncoderDeg(), encoderVolts());
             return;
         }
