@@ -55,12 +55,9 @@ public class MainTeleOp extends LinearOpMode {
     // TODO(12): Driver 2 practice: a typical miss should take about a second of full stick to fix. Raise it if fixing takes too long, lower it if the trim is hard to stop in the right place.
     /** Driver 2's left stick, full left or right: how fast the turret trim moves, degrees per second. */
     public static double TURRET_TRIM_RATE_DEG_PER_SEC = 4;
-    // TODO(12): Same as the turret trim, for shots that land short or long (static hood).
+    // TODO(12): Same as the turret trim, for shots that land short or long.
     /** Driver 2's right stick, full up or down: how fast the RPM trim moves, RPM per second. */
     public static double RPM_TRIM_RATE_PER_SEC = 75;
-    // TODO(16): Main TeleOp, COAX: same as the turret trim, for shots that land high or low.
-    /** Coax hood: the right stick trims the hood angle instead of the RPM, since the hood re-solves for any RPM. Degrees per second. */
-    public static double HOOD_TRIM_RATE_DEG_PER_SEC = 1;
     // TODO(12): Raise it if a resting stick still moves a trim; lower it if a small push does nothing.
     /** Driver 2's trim sticks count as 0 under this, so a resting stick never moves a trim. */
     public static double TRIM_STICK_DEADBAND = 0.15;
@@ -184,14 +181,9 @@ public class MainTeleOp extends LinearOpMode {
         // Left stick left: turret counter-clockwise (positive).
         double turretStick = DriveCurve.shape(-pad.left_stick_x, TRIM_STICK_DEADBAND, 0);
         robot.turret.addTrim(turretStick * TURRET_TRIM_RATE_DEG_PER_SEC * loopSec);
-        // Right stick up: more RPM. With the coax hood an RPM trim does nothing useful (the hood
-        // just re-solves for the new speed), so it trims the hood there. Steeper mostly means higher at the cell.
+        // Right stick up: more RPM.
         double upStick = DriveCurve.shape(-pad.right_stick_y, TRIM_STICK_DEADBAND, 0);
-        if (robot.usingCoaxHood()) {
-            robot.coaxHood.addTrim(upStick * HOOD_TRIM_RATE_DEG_PER_SEC * loopSec);
-        } else {
-            robot.shooter.addTrim(upStick * RPM_TRIM_RATE_PER_SEC * loopSec);
-        }
+        robot.shooter.addTrim(upStick * RPM_TRIM_RATE_PER_SEC * loopSec);
     }
 
     /**

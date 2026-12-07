@@ -228,7 +228,7 @@ public class FireControlTest {
 
     @Test
     public void aSharpDipCountsWhereverTheWheelStarts() {
-        // At its target (static hood), and 300 above it (the coax hood's ready window).
+        // At its target, and 300 above it (a wheel that overshot).
         for (double start : new double[]{TARGET, TARGET + 300}) {
             fresh();
             startFeeding(start);

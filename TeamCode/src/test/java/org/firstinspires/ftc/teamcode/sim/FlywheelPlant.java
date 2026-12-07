@@ -3,11 +3,10 @@ package org.firstinspires.ftc.teamcode.sim;
 import org.horizon36596.simloop.fakehardware.FakeMotor;
 
 /**
- * The shooter wheel: two motors on one flywheel, mounted opposite each other, so
- * one spins its shaft backward to push the wheel forward. The wheel's speed
- * follows the motors' average push with a first-order lag, faster on a fuller
- * battery, and every ball it launches takes a dip out of it. Both motors' encoders
- * are then told how fast the wheel really turns, so Shooter reads this speed, and
+ * The shooter wheel: one motor on the flywheel. The wheel's speed follows the
+ * motor's push with a first-order lag, faster on a fuller battery, and every ball
+ * it launches takes a dip out of it. The motor's encoder is then told how fast the
+ * wheel really turns, so Shooter reads this speed, and
  * FireControl's shot counter sees each dip.
  */
 final class FlywheelPlant {
@@ -25,29 +24,26 @@ final class FlywheelPlant {
     /** PLACEHOLDER: below this RPM a ball at the wheel stays there. */
     static final double MIN_LAUNCH_RPM = 1000;
 
-    private final FakeMotor left, right;
-    /** +1 or -1: which way each motor's shaft turns when the wheel turns forward. */
-    private final double leftMount, rightMount;
+    private final FakeMotor motor;
+    /** +1 or -1: which way the motor's shaft turns when the wheel turns forward. */
+    private final double mount;
     private double rpm = 0;
 
-    FlywheelPlant(FakeMotor left, double leftMount, FakeMotor right, double rightMount) {
-        this.left = left;
-        this.right = right;
-        this.leftMount = leftMount;
-        this.rightMount = rightMount;
+    FlywheelPlant(FakeMotor motor, double mount) {
+        this.motor = motor;
+        this.mount = mount;
     }
 
-    /** One tick: spin toward what the motors push for, then lose a dip for each ball launched this tick. */
+    /** One tick: spin toward what the motor pushes for, then lose a dip for each ball launched this tick. */
     void update(double dt, double batteryVolts, int ballsLaunched) {
-        double push = (left.getAppliedPhysicalPower() * leftMount + right.getAppliedPhysicalPower() * rightMount) / 2;
+        double push = motor.getAppliedPhysicalPower() * mount;
         double target = push * batteryVolts / RATED_VOLTS * FREE_RPM;
         rpm += (target - rpm) * (1 - StrictMath.exp(-dt / TIME_CONSTANT));
         for (int i = 0; i < ballsLaunched; i++) rpm = Math.max(rpm - DIP_PER_BALL_RPM, 0);
 
-        // What each encoder counts: the wheel's speed, in that motor's own direction.
+        // What the encoder counts: the wheel's speed, in the motor's own direction.
         double fraction = Math.max(-1, Math.min(1, rpm / FREE_RPM));
-        left.setMeasuredShaftSpeedFraction(fraction * leftMount);
-        right.setMeasuredShaftSpeedFraction(fraction * rightMount);
+        motor.setMeasuredShaftSpeedFraction(fraction * mount);
     }
 
     boolean canLaunch() {

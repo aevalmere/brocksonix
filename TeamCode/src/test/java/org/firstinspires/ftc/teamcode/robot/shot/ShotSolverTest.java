@@ -29,9 +29,8 @@ public class ShotSolverTest {
     private boolean lead, predict, useAccel;
     private double turretLatency, releaseLatency, velocityLatency, accelFilter, maxAccel, maxAngularAccel;
     private int leadIterations;
-    private double[][] shotFlightTime, shotFeedPower, distanceScale;
-    private double[] spots;
-    private double minDistance, maxDistance, aimShift, distanceFullDeg, distanceNoneDeg;
+    private double[][] shotFlightTime, shotFeedPower, shotRpm;
+    private double minDistance, maxDistance, aimShift;
 
     @Before
     public void remember() {
@@ -47,47 +46,13 @@ public class ShotSolverTest {
         leadIterations = ShotSolver.LEAD_ITERATIONS;
         shotFlightTime = ShotTables.SHOT_FLIGHT_TIME;
         shotFeedPower = ShotTables.SHOT_FEED_POWER;
-        spots = new double[]{ShotTables.HEAD_ON_X, ShotTables.HEAD_ON_Y, ShotTables.HEAD_ON_RPM,
-                ShotTables.CORNER_X, ShotTables.CORNER_Y, ShotTables.CORNER_RPM,
-                ShotTables.BEHIND_X, ShotTables.BEHIND_Y, ShotTables.BEHIND_RPM,
-                ShotTables.HIVE_EDGE_X, ShotTables.HIVE_EDGE_Y, ShotTables.HIVE_EDGE_RPM,
-                ShotTables.CLOSE_X, ShotTables.CLOSE_Y, ShotTables.CLOSE_RPM,
-                ShotTables.FLOWER_X, ShotTables.FLOWER_Y, ShotTables.FLOWER_RPM,
-                ShotTables.GARDEN_WALL_X, ShotTables.GARDEN_WALL_Y, ShotTables.GARDEN_WALL_RPM};
-        distanceScale = ShotTables.SHOT_DISTANCE_SCALE;
-        distanceFullDeg = ShotTables.DISTANCE_FULL_DEG;
-        distanceNoneDeg = ShotTables.DISTANCE_NONE_DEG;
+        shotRpm = ShotTables.SHOT_RPM;
         minDistance = ShotTables.SHOT_MIN_DISTANCE;
         maxDistance = ShotTables.SHOT_MAX_DISTANCE;
         aimShift = ShotTables.AIM_SHIFT_IN;
 
         // Our own numbers, so these tests don't change when ShotTables is tuned.
-        ShotTables.HEAD_ON_X = 58;
-        ShotTables.HEAD_ON_Y = 7.99;
-        ShotTables.HEAD_ON_RPM = 2225;
-        ShotTables.CORNER_X = 23.58;
-        ShotTables.CORNER_Y = 23.58;
-        ShotTables.CORNER_RPM = 2083;
-        ShotTables.GARDEN_WALL_X = 5.72;
-        ShotTables.GARDEN_WALL_Y = 5.87;
-        ShotTables.GARDEN_WALL_RPM = 2200;
-        ShotTables.BEHIND_X = 70.75;
-        ShotTables.BEHIND_Y = 74.75;
-        ShotTables.BEHIND_RPM = 2438;
-        ShotTables.HIVE_EDGE_X = 46.02;
-        ShotTables.HIVE_EDGE_Y = 7.99;
-        ShotTables.HIVE_EDGE_RPM = 2130;
-        ShotTables.CLOSE_X = 47.17;
-        ShotTables.CLOSE_Y = 23.58;
-        ShotTables.CLOSE_RPM = 3787;
-        ShotTables.FLOWER_X = 13.34;
-        ShotTables.FLOWER_Y = 47.3;
-        ShotTables.FLOWER_RPM = 2272;
-        ShotTables.SHOT_DISTANCE_SCALE = new double[][]{
-                {32, 1.928}, {33, 1.636}, {34, 1.465}, {36, 1.272}, {38, 1.165},
-                {40, 1.098}, {43, 1.036}, {46, 1.0}, {50, 0.987}, {56, 0.991}, {62, 1.010}, {72, 1.060}};
-        ShotTables.DISTANCE_FULL_DEG = 90;
-        ShotTables.DISTANCE_NONE_DEG = 145;
+        ShotTables.SHOT_RPM = new double[][]{{20, 2000}, {60, 2800}, {120, 4000}};
         ShotTables.SHOT_MIN_DISTANCE = 20;
         ShotTables.SHOT_MAX_DISTANCE = 120;
         // Off, so the aim math below is plain; aimShiftsTowardTheFarWallFromTheSide turns it on.
@@ -121,81 +86,29 @@ public class ShotSolverTest {
         ShotSolver.LEAD_ITERATIONS = leadIterations;
         ShotTables.SHOT_FLIGHT_TIME = shotFlightTime;
         ShotTables.SHOT_FEED_POWER = shotFeedPower;
-        ShotTables.HEAD_ON_X = spots[0];
-        ShotTables.HEAD_ON_Y = spots[1];
-        ShotTables.HEAD_ON_RPM = spots[2];
-        ShotTables.CORNER_X = spots[3];
-        ShotTables.CORNER_Y = spots[4];
-        ShotTables.CORNER_RPM = spots[5];
-        ShotTables.BEHIND_X = spots[6];
-        ShotTables.BEHIND_Y = spots[7];
-        ShotTables.BEHIND_RPM = spots[8];
-        ShotTables.HIVE_EDGE_X = spots[9];
-        ShotTables.HIVE_EDGE_Y = spots[10];
-        ShotTables.HIVE_EDGE_RPM = spots[11];
-        ShotTables.CLOSE_X = spots[12];
-        ShotTables.CLOSE_Y = spots[13];
-        ShotTables.CLOSE_RPM = spots[14];
-        ShotTables.FLOWER_X = spots[15];
-        ShotTables.FLOWER_Y = spots[16];
-        ShotTables.FLOWER_RPM = spots[17];
-        ShotTables.GARDEN_WALL_X = spots[18];
-        ShotTables.GARDEN_WALL_Y = spots[19];
-        ShotTables.GARDEN_WALL_RPM = spots[20];
-        ShotTables.SHOT_DISTANCE_SCALE = distanceScale;
-        ShotTables.DISTANCE_FULL_DEG = distanceFullDeg;
-        ShotTables.DISTANCE_NONE_DEG = distanceNoneDeg;
+        ShotTables.SHOT_RPM = shotRpm;
         ShotTables.SHOT_MIN_DISTANCE = minDistance;
         ShotTables.SHOT_MAX_DISTANCE = maxDistance;
         ShotTables.AIM_SHIFT_IN = aimShift;
     }
 
     @Test
-    public void eachMeasuredSpotGetsItsOwnRpmOnEitherCellAndAlliance() {
-        Pose redAudience = Field.cellTarget(Alliance.RED, Cell.AUDIENCE);
-        assertEquals(2225, ShotTables.staticShotRpm(58, 7.99, redAudience), EPS);
-        assertEquals(2083, ShotTables.staticShotRpm(23.58, 23.58, redAudience), EPS);
-        assertEquals(2438, ShotTables.staticShotRpm(70.75, 74.75, redAudience), EPS);
-        assertEquals(2130, ShotTables.staticShotRpm(46.02, 7.99, redAudience), EPS);
-        assertEquals(3787, ShotTables.staticShotRpm(47.17, 23.58, redAudience), EPS);
-        assertEquals(2272, ShotTables.staticShotRpm(13.34, 47.3, redAudience), EPS);
-        assertEquals(2200, ShotTables.staticShotRpm(5.72, 5.87, redAudience), EPS);
+    public void rpmComesFromTheDistanceToTheAimPoint() {
+        // Interpolated between rows, and the end rows past either end.
+        assertEquals(2400, ShotTables.shotRpm(40), EPS);
+        assertEquals(2000, ShotTables.shotRpm(5), EPS);
+        assertEquals(4000, ShotTables.shotRpm(200), EPS);
 
-        // Head-on is 0 deg, and the corner is about 48: the two ~46 in. shots differ only by angle.
-        assertEquals(0, ShotTables.angleOffFront(58, 7.99, redAudience), EPS);
-        assertEquals(48.3, ShotTables.angleOffFront(23.58, 23.58, redAudience), 0.1);
-
-        // The same spots mirrored to the FAR cell (across the center line) and to blue (180 deg spin).
-        Pose redFar = Field.cellTarget(Alliance.RED, Cell.FAR);
-        Pose blueFar = Field.cellTarget(Alliance.BLUE, Cell.FAR);
-        double s = Field.SIZE;
-        assertEquals(2225, ShotTables.staticShotRpm(58, s - 7.99, redFar), EPS);
-        assertEquals(2083, ShotTables.staticShotRpm(23.58, s - 23.58, redFar), EPS);
-        assertEquals(2083, ShotTables.staticShotRpm(s - 23.58, s - 23.58, blueFar), EPS);
-        assertEquals(3787, ShotTables.staticShotRpm(47.17, s - 23.58, redFar), EPS);
-        assertEquals(3787, ShotTables.staticShotRpm(s - 47.17, s - 23.58, blueFar), EPS);
-    }
-
-    @Test
-    public void closerInFrontNeedsMoreRpmButNotFromBehind() {
-        Pose redAudience = Field.cellTarget(Alliance.RED, Cell.AUDIENCE);
-        // Head-on, 46 in. away the scale is 1, so it is HEAD_ON_RPM scaled back from its 46.26 in.
-        double at46 = ShotTables.staticShotRpm(58, 54.25 - 46, redAudience);
-        double at36 = ShotTables.staticShotRpm(58, 54.25 - 36, redAudience);
-        double at55 = ShotTables.staticShotRpm(58, 54.25 - 52, redAudience);
-        assertEquals(1.272, at36 / at46, 1e-6);
-        assertTrue(at55 < at46);
-        // Under the table's first row it stays at that row's scale.
-        assertEquals(ShotTables.staticShotRpm(58, 54.25 - 32, redAudience),
-                ShotTables.staticShotRpm(58, 54.25 - 25, redAudience), EPS);
-
-        // Straight behind (past the BEHIND spot's angle) the RPM is BEHIND_RPM at any distance.
-        assertEquals(2438, ShotTables.staticShotRpm(58, 54.25 + 30, redAudience), EPS);
-        assertEquals(2438, ShotTables.staticShotRpm(58, 54.25 + 50, redAudience), EPS);
-        // Halfway through the fade, half the scale is left.
-        double angle = Math.toRadians((ShotTables.DISTANCE_FULL_DEG + ShotTables.DISTANCE_NONE_DEG) / 2);
-        double fade = ShotTables.distanceScale(58 - 36 * Math.sin(angle), 54.25 - 36 * Math.cos(angle), redAudience);
-        assertEquals(1 + (1.272 - 1) / 2, fade, 1e-6);
+        // The solver looks it up at the distance it aims at: LEAD's aim point with LEAD on.
+        Pose robot = new Pose(30, 40, 0);
+        Velocity velocity = new Velocity(20, -10, 0);
+        Pose target = new Pose(110, 100, 0);
+        ShotSolution still = new ShotSolver().solveShot(robot, velocity, target);
+        assertEquals(ShotTables.shotRpm(100), still.rpm, EPS);
+        ShotSolver.LEAD = true;
+        ShotSolution led = new ShotSolver().solveShot(robot, velocity, target);
+        assertEquals(ShotTables.shotRpm(led.distance), led.rpm, EPS);
+        assertTrue(led.rpm < still.rpm);
     }
 
     @Test
@@ -262,13 +175,8 @@ public class ShotSolverTest {
         assertEquals(100, still.distance, EPS);
         assertEquals(100, still.targetDistance, EPS);
         assertEquals(Math.toDegrees(Math.atan2(60, 80)) - 30, still.turretDeg, EPS);
-        assertEquals(ShotTables.staticShotRpm(30, 40, target), still.rpm, EPS);
+        assertEquals(ShotTables.shotRpm(100), still.rpm, EPS);
         assertTrue(still.valid);
-
-        // The coax hood aims the same way.
-        ShotSolution coax = solver.solveCoaxShot(robot, velocity, target, 2300);
-        assertEquals(100, coax.distance, EPS);
-        assertEquals(still.turretDeg, coax.turretDeg, EPS);
 
         // LEAD: aim at target - velocity * flight time = (110 - 10, 100 + 5), still from right here.
         ShotSolver.LEAD = true;
@@ -281,7 +189,7 @@ public class ShotSolverTest {
         // off nothing uses it: every shot is still from right here, with the velocity as read.
         for (int i = 0; i < 20; i++) {
             double vx = 60 - 3 * i;
-            ShotSolution s = solver.solve(robot, new Velocity(vx, 0, 0), target, false, 0, i * DT);
+            ShotSolution s = solver.solve(robot, new Velocity(vx, 0, 0), target, i * DT);
             double aimX = 110 - vx * FLIGHT_TIME;
             assertEquals("loop " + i, Math.hypot(aimX - 30, 60), s.distance, EPS);
             assertEquals("loop " + i, turretDeg(30, 40, Math.toRadians(30), aimX, 100), s.turretDeg, EPS);
@@ -303,7 +211,7 @@ public class ShotSolverTest {
         for (int i = 0; i < 40; i++) {
             double measured = Math.max(0, Math.min(60, 60 - 4 * (i - 10)));
             double real = Math.max(0, Math.min(60, 60 - 4 * (i + 3 - 10)));
-            ShotSolution s = solver.solve(robot, new Velocity(measured, 0, 0), target, false, 0, i * DT);
+            ShotSolution s = solver.solve(robot, new Velocity(measured, 0, 0), target, i * DT);
             double leadInches = s.targetDistance - s.distance;
             String when = "loop " + i + ", measured " + measured + " in/s, really " + real + ": lead " + leadInches;
 
@@ -318,7 +226,7 @@ public class ShotSolverTest {
 
         // Loop 23: really stopped, measured still 8 in/s. Without PREDICT that is a 4 in. lead.
         ShotSolver.PREDICT = false;
-        ShotSolution stale = new ShotSolver().solve(robot, new Velocity(8, 0, 0), target, false, 0, 0);
+        ShotSolution stale = new ShotSolver().solve(robot, new Velocity(8, 0, 0), target, 0);
         assertEquals(8 * FLIGHT_TIME, stale.targetDistance - stale.distance, EPS);
     }
 
@@ -331,7 +239,7 @@ public class ShotSolverTest {
         Pose robot = new Pose(20, 30, 0);
         Velocity velocity = new Velocity(40, 0, 2);
         Pose target = new Pose(100, 90, 0);
-        ShotSolution s = solver.solve(robot, velocity, target, false, 0, 0);
+        ShotSolution s = solver.solve(robot, velocity, target, 0);
 
         // The ball leaves 0.03 s from now, 1.2 in. further along x.
         assertEquals(Math.hypot(100 - 21.2, 60), s.distance, EPS);
@@ -352,12 +260,12 @@ public class ShotSolverTest {
 
         // Speeding up along y at 100 in/s² (2 in/s more every 20 ms) for a second, PREDICT off.
         for (int i = 0; i <= 50; i++) {
-            solver.solve(robot, new Velocity(0, 10 + 2 * i, 0), target, false, 0, i * DT);
+            solver.solve(robot, new Velocity(0, 10 + 2 * i, 0), target, i * DT);
         }
 
         // Turned on: measured 112 in/s, really 112 + 100 * 0.06 = 118 now.
         ShotSolver.PREDICT = true;
-        ShotSolution s = solver.solve(robot, new Velocity(0, 112, 0), target, false, 0, 51 * DT);
+        ShotSolution s = solver.solve(robot, new Velocity(0, 112, 0), target, 51 * DT);
         // At release (0.03 s): y = 30 + 118 * 0.03 + 50 * 0.03², going 118 + 100 * 0.03 = 121 in/s.
         double releaseY = 30 + 118 * 0.03 + 50 * 0.03 * 0.03;
         // LEAD with the velocity at release.

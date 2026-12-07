@@ -21,8 +21,8 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 | **LB** | **Flower intake** down/up |
 | **LT (hold)** | **Unjam**: run the rail backwards |
 
-- **Shooting is continuous.** Hold RB with 2 or more balls stored. Once the turret is on target and the wheel is at speed (with the coax hood: the hood at a scoring angle and the wheel within 300 RPM of target) for 40 ms (`FireControl.READY_HOLD_MS`), the door opens and the rail feeds the balls one after another for as long as RB is held.
-- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses, with the door left open, while the turret (or coax hood) is off target, or while the wheel is more than 600 RPM under its target (`FireControl.BURST_RPM_FLOOR`). It goes on by itself when both are back.
+- **Shooting is continuous.** Hold RB with 2 or more balls stored. Once the turret is on target and the wheel is at speed for 40 ms (`FireControl.READY_HOLD_MS`), the door opens and the rail feeds the balls one after another for as long as RB is held.
+- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses, with the door left open, while the turret is off target (or past its limits), or while the wheel is more than 600 RPM under its target (`FireControl.BURST_RPM_FLOOR`). It goes on by itself when both are back.
 - Let go of RB and the rail stops at once. The door closes 100 ms later (`FireControl.DOOR_CLOSE_DELAY_MS`), so it doesn't close on a ball that is already past it. With zone fire on, leaving the zone does the same when RB is not held.
 - The rail intakes on its own. The flower intake goes up at Start, then moves only when you press LB: it stays down when storage fills (the soft rumble says full), so raise it yourself.
 - Whether RB shoots or passes, and at which cell, depends on driver 2's up cell and the half of the field the robot is on (see Up goal, shoot or pass, below).
@@ -34,7 +34,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 |---|---|
 | **LB** / **RB** | Pick the up cell: the HIVE cell on the driver's left / right. Red: LB = FAR, RB = AUDIENCE. Blue: LB = AUDIENCE, RB = FAR. Ignored without an alliance |
 | Left stick X | Turret trim while held: stick left = counter-clockwise, up to 4°/s at full stick (`MainTeleOp.TURRET_TRIM_RATE_DEG_PER_SEC`) |
-| Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`). While the coax hood shoots (`robot.usingCoaxHood()`: `Robot.HOOD` is COAX and the coax hood (`coax` servo and `hoodEncoder`) is configured; it only switches between bursts): hood trim instead, up = steeper, which mostly lands higher, up to 1°/s (`HOOD_TRIM_RATE_DEG_PER_SEC`). With the `HOOD_MISSING` warning it stays an RPM trim |
+| Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`) |
 | D-pad down | Relocalize: **left** corner on our wall, intake facing the driver (`Corner.NEAR_LEFT`) |
 | D-pad up | Relocalize: **left** corner on the far wall, intake facing away (`Corner.FAR_LEFT`) |
 | D-pad left | Relocalize the **heading only**, intake flat on the left side wall |
@@ -63,7 +63,7 @@ The HIVE tips during the match, so one of our two cells is up. Its opening faces
 - "Firing" is RB, or zone fire while in the zone. Nothing fires without an alliance and a trusted pose.
 - The robot decides this every loop, fire held or not, so the wheel is already at the speed of the shot or the pass when you press RB.
 - Driving across the half line mid-burst closes the burst, since the wheel needs a different speed. The next burst starts when its own shot is ready.
-- The static hood passes from `ShotTables.PASS_RPM` and `PASS_FEED_POWER`, which are placeholders (`TUNING_GUIDE.md`, step 7). A ball that leaves the field is a MAJOR FOUL (G405), so check them before relying on passes, or set `PASS_ENABLED` false. With the coax hood, passes are worked out from the physics. A pass outside the table's distances is out of range and doesn't fire.
+- Passes use `ShotTables.PASS_RPM` and `PASS_FEED_POWER`, which are placeholders (`TUNING_GUIDE.md`, step 7). A ball that leaves the field is a MAJOR FOUL (G405), so check them before relying on passes, or set `PASS_ENABLED` false. A pass outside the table's distances is out of range and doesn't fire.
 - The Driver Station shows one Goal line, also with `FULL_TELEMETRY` off:
   - `Goal : not picked (D2 LB/RB) | own half (FAR)`: no up cell yet, so firing shoots at the cell on the robot's half (named at the end).
   - `Goal : FAR up | shooting`: the robot is on the up cell's half.
@@ -79,7 +79,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 - Leaving the zone stops the rail at once, unless RB is held. The door closes 100 ms later, as after letting go of RB.
 - Parked in the zone, the rail keeps feeding, so balls picked up there go straight through. That is on purpose.
 - The corners are `ShootingZone.RED_FAR_CORNERS` (Panels page "ShootingZone"), written for red with the FAR cell up: (48, 104), (68, 104), (90, 135), (26, 135). They are a placeholder (`TUNING_GUIDE.md`, step 12). The AUDIENCE cell's zone is the same shape mirrored across the center line (y), and blue's is mirrored across x. It is a mirror, not the 180° spin, since the cells keep their y for both alliances.
-- With the placeholder, near the short side the shot can be closer than `ShotTables.SHOT_MIN_DISTANCE` (20 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses static hood shots outside 20 to 72 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
+- With the placeholder, near the short side the shot can be closer than `ShotTables.SHOT_MIN_DISTANCE` (20 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses shots outside 20 to 72 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
 - The Driver Station shows `Zone fire : OFF`, `Zone fire : ON, in zone` or `Zone fire : ON, out of zone`, also with `FULL_TELEMETRY` off. With `FULL_TELEMETRY` on, Panels' field page also draws the zone in yellow and the robot's outline, green in the zone and red outside it. The drawing is for practice only.
 
 ## Driver feedback
@@ -93,18 +93,17 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 | `NO_ALLIANCE` | No alliance was picked in init. Restart the OpMode and pick one | yes |
 | `POSE_UNKNOWN` | The pose isn't trusted. Relocalize in a corner. Until then, driving assumes the intake faced you at Start | yes |
 | `POSE_NAN` | Odometry glitch. Nothing is aimed or saved until it clears | yes |
-| `OUT_OF_RANGE` | The target is outside the shot table's distances. With the coax hood, also when the wheel is within 300 RPM of its target (`Robot.COAX_RPM_TOLERANCE`) but no hood angle scores from here | no |
+| `OUT_OF_RANGE` | The target is outside the shot table's distances | no |
+| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.MIN_DEG` to `MAX_DEG`): turn the robot toward it. The turret waits at the nearest limit | no |
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
-| `TURRET_OFF` | The turret watchdog tripped. Restart the OpMode. (A turret held by a robot or a ball pauses and comes back on its own; this only shows after 3 failed tries, about 4 to 6 s with a dead encoder, or within about 1.5 s (about 0.3 s when the target is near) if the REVERSED flags disagree) | yes |
-| `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances (or `COAX_EXIT_SPEED`'s RPMs, or `COAX_EXIT_SPEED_ANGLE`'s angles) out of order | yes |
-| `HOOD_MISSING` | `Robot.HOOD` is COAX but the configuration has no `coax` servo or `hoodEncoder`, so it shoots with the static hood's numbers | yes |
+| `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances out of order | yes |
 
 ## Match rules
 
 From the 2026-27 Competition Manual (TU04). The code is built around them:
 
 - **Wired gamepads only.** Both plug into the Driver Hub by USB cable (R901). Wireless and Bluetooth gamepads are not allowed (R904). Any wired gamepad works, but the light only shows on PlayStation-style ones.
-- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: the door closes, the flower intake goes up, the turret turns to its target, the coax hood (if fitted) moves to its angle, the rail starts collecting, and the shooter spins up if balls are stored and an alliance is picked.
+- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: the door closes, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored and an alliance is picked.
 - **If INIT ever moves something** (R103 allows setting servos to a still position in INIT), it must be done before INIT ends, and after auto the drive team must wait until TELEOP has started before pressing INIT (G403). Check on the robot: `TUNING_GUIDE.md`, step 10.
 - **No endgame.** TELEOP is 2:00 with no named ENDGAME, and the code has no match timer. Watch the field clock for the 1:00 cue.
 - **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal and Zone fire lines and the loop time. The shooting zone drawing is Panels only, for practice.

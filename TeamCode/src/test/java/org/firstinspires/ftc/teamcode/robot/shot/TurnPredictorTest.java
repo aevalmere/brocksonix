@@ -18,12 +18,9 @@ public class TurnPredictorTest {
     private double maxRate;
     private double tau;
     private double lead;
-    private double response;
 
     @Before
     public void setUp() {
-        response = TurnPredictor.TURRET_RESPONSE_SEC;
-        TurnPredictor.TURRET_RESPONSE_SEC = 0.08;
         enabled = TurnPredictor.ENABLED;
         maxRate = TurnPredictor.MAX_TURN_RATE_DEG_PER_SEC;
         tau = TurnPredictor.TURN_TIME_CONSTANT_SEC;
@@ -40,7 +37,6 @@ public class TurnPredictorTest {
         TurnPredictor.MAX_TURN_RATE_DEG_PER_SEC = maxRate;
         TurnPredictor.TURN_TIME_CONSTANT_SEC = tau;
         TurnPredictor.LEAD_SEC = lead;
-        TurnPredictor.TURRET_RESPONSE_SEC = response;
     }
 
     @Test
@@ -72,22 +68,6 @@ public class TurnPredictorTest {
         assertTrue(p.rateAheadDegPerSec() < p.rateDegPerSec());
         assertTrue(p.headingAheadDeg() > 0);
         assertTrue(p.headingAheadDeg() < p.rateDegPerSec() * 0.05);
-    }
-
-    @Test
-    public void pushesExtraWhileTheTurnStartsAndNothingExtraOnceSteady() {
-        TurnPredictor p = new TurnPredictor();
-        p.update(new DrivePowers(0, 0, 1), DT);
-        assertTrue("extra push at the start", p.feedforwardRateDegPerSec() > p.rateAheadDegPerSec() + 100);
-        // A smaller stick jump gives a smaller extra push.
-        TurnPredictor gentle = new TurnPredictor();
-        gentle.update(new DrivePowers(0, 0, 0.3), DT);
-        assertTrue(gentle.feedforwardRateDegPerSec() < p.feedforwardRateDegPerSec());
-        for (int i = 0; i < 300; i++) p.update(new DrivePowers(0, 0, 1), DT);
-        assertEquals("steady: just the robot's rate", 360, p.feedforwardRateDegPerSec(), EPS);
-        // Letting go brakes the turret ahead of the robot too.
-        p.update(new DrivePowers(0, 0, 0), DT);
-        assertTrue(p.feedforwardRateDegPerSec() < p.rateAheadDegPerSec());
     }
 
     @Test

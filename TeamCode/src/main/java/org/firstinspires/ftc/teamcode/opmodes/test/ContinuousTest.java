@@ -25,9 +25,6 @@ import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
 import org.firstinspires.ftc.teamcode.robot.shot.TurnPredictor;
-import org.firstinspires.ftc.teamcode.robot.HoodType;
-import org.firstinspires.ftc.teamcode.robot.Robot;
-import org.firstinspires.ftc.teamcode.robot.subsystems.CoaxHood;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
@@ -66,27 +63,22 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * stopped (so balls only move up while RB feeds).
  * The "Intake" and "Transfer" lines say what each motor is doing and why.
  *
- * Coax hood (optional, like in Robot: needs the coax servo and hood encoder; start with the
- * hood closed). It always follows the turret, so turning doesn't move it. With Robot.HOOD =
- * COAX the wheel runs at COAX_RPM and the hood takes the angle solved for the wheel's real
- * RPM, as in Main TeleOp; with STATIC it holds CoaxHood.STATIC_LAUNCH_DEG and the rest is as below.
- *
- * Wheel: Cross turns it on and off. It runs closed loop at the static hood's RPM for the angle
- * and distance the robot sits at from the cell (ShotTables.staticShotRpm, through ShotSolver), with the
+ * Wheel: Cross turns it on and off. It runs closed loop at the RPM for the distance
+ * the robot sits at from the cell (ShotTables.SHOT_RPM, through ShotSolver), with the
  * boost while firing, like Shooter Test. The turret aims at the cell shifted toward the HIVE
  * wall that faces the robot (ShotTables.AIM_SHIFT_IN). Outside SHOT_MIN_DISTANCE to
  * SHOT_MAX_DISTANCE the distance line says so (Main TeleOp would not fire there). D-pad up/down
  * trims by ShooterTest.RPM_STEP_BIG on top, to check a spot: stand on it, trim until it scores,
- * and put the pose and RPM + trim into the nearest of ShotTables' seven spots.
- * Check each shooter motor alone at low power in Shooter Test before the first run.
+ * and put the distance and RPM + trim into ShotTables.SHOT_RPM.
+ * Check the shooter motor at low power in Shooter Test before the first run.
  *
  * Turret tracking: the pose comes from TestPose. It carries over from the last OpMode, and
  * driver 2 relocalizes with Main TeleOp's buttons. Tracking is on from Start (Square turns it off and on): the
  * turret keeps pointing at the cell (FAR_CELL; D-pad left/right picks the cell on the
- * driver's left or right) as the robot drives and turns. Off, the turret servo stops.
+ * driver's left or right) as the robot drives and turns. Off, the turret holds its last angle.
+ * Past Turret.MIN_DEG / MAX_DEG it waits at the nearest limit until the robot turns.
  * Tracking is predictive through the same TurnPredictor.aim() Main TeleOp uses (Triangle
- * turns the prediction off and on): the turret leads the turn the stick asks for, and the
- * predicted turn rate goes in as its feedforward (Turret.KV). Compare "Yaw rate predicted /
+ * turns the prediction off and on): the turret leads the turn the stick asks for. Compare "Yaw rate predicted /
  * measured" to tune TurnPredictor (Panels page "TurnPredictor"). Tune the turret in Turret
  * Test first (step 5).
  *
@@ -119,7 +111,7 @@ public class ContinuousTest extends LinearOpMode {
         BulkReads bulkReads = new BulkReads(hardwareMap);
         VoltageCache voltage = new VoltageCache(hardwareMap);
         // Moves nothing in init: Mecanum only sets directions and float mode, the Pinpoint and
-        // the turret only read, and the other subsystems write only when told to.
+        // and the other subsystems write only when told to.
         Mecanum drivetrain = new Mecanum(hardwareMap, Constants.drivetrainConfig);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         Intake intake = new Intake(hardwareMap);
@@ -127,9 +119,7 @@ public class ContinuousTest extends LinearOpMode {
         Shooter shooter = new Shooter(hardwareMap, voltage);
         // Null while ShooterTest.USE_DOOR is off: the door servo isn't even looked up.
         Door door = ShooterTest.USE_DOOR ? new Door(hardwareMap) : null;
-        Turret turret = new Turret(hardwareMap, voltage);
-        // Optional, like in Robot: null without the coax servo and hood encoder.
-        CoaxHood hood = CoaxHood.isConfigured(hardwareMap) ? new CoaxHood(hardwareMap) : null;
+        Turret turret = new Turret(hardwareMap);
         // The same driver object the localizer uses, only for its status and Share's reset.
         GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, Constants.localizerConfig.name.get());
         int pinpointFirmware = pinpoint.getDeviceVersion();
@@ -152,7 +142,7 @@ public class ContinuousTest extends LinearOpMode {
         testPose.start();
         Alliance alliance = TestPose.alliance();
         boolean wheelOn = false;
-        // On from Start: the turret and hood follow the goal without a button.
+        // On from Start: the turret follows the goal without a button.
         boolean tracking = true;
         boolean fieldCentric = true;
         ShotSolver solver = new ShotSolver();
@@ -173,7 +163,6 @@ public class ContinuousTest extends LinearOpMode {
             if (storage != null) storage.update();
             shooter.readSensors();
             turret.readSensors();
-            if (hood != null) hood.readSensors(turret.angleDeg());
             // Robot must be still: the Pinpoint zeroes its gyro while it calibrates.
             if (gamepad1.shareWasPressed()) testPose.resetPinpoint(pinpoint, PINPOINT_RESET_WAIT_SEC);
             Pose pose = testPose.update();
@@ -210,23 +199,15 @@ public class ContinuousTest extends LinearOpMode {
             }
             hadHeading = poseOk;
 
-            // Aim and RPM from ShotSolver, as in Main TeleOp: the coax hood when it is picked and on the robot.
-            boolean coax = hood != null && Robot.HOOD == HoodType.COAX;
+            // Aim and RPM from ShotSolver, as in Main TeleOp.
             Pose cell = Field.cellTarget(alliance, FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
             // Zero velocity is how "no shooting on the move" is done: LEAD and PREDICT have nothing to act on.
-            ShotSolution shot = !poseOk ? null
-                    : coax ? solver.solveCoaxShot(pose, new Velocity(0, 0, 0), cell, shooter.averageRpm())
-                    : solver.solveShot(pose, new Velocity(0, 0, 0), cell);
+            ShotSolution shot = poseOk ? solver.solveShot(pose, new Velocity(0, 0, 0), cell) : null;
             if (shot != null) tableRpm = shot.rpm;
 
             // Turret: the solved aim, led by the predicted turn, the same way Robot aims in Main TeleOp.
-            if (tracking && shot != null) {
-                turret.setTestPower(null);
-                turnPredictor.aim(turret, shot.turretDeg, true);
-            } else {
-                // Tracking off, or no pose to aim from: the servo stops where it is.
-                turret.setTestPower(0.0);
-            }
+            // Tracking off, or no pose to aim from: the target stays, so the turret holds its last angle.
+            if (tracking && shot != null) turnPredictor.aim(turret, shot.turretDeg, true);
 
             // Wheel: closed loop, so its watchdog runs too.
             shooter.setTargetRpm(wheelOn ? tableRpm : 0);
@@ -285,16 +266,10 @@ public class ContinuousTest extends LinearOpMode {
                 }
             }
 
-            // Write. The hood right after the turret, so the coax follows this loop's turret power.
+            // Write.
             shooter.update();
             if (door != null) door.update();
             turret.update();
-            if (hood != null) {
-                // NaN (no angle scores at this RPM) is ignored: the hood keeps its last target.
-                if (!coax) hood.setTargetDeg(CoaxHood.STATIC_LAUNCH_DEG);
-                else if (shot != null) hood.setTargetDeg(shot.launchDeg);
-                hood.update(turret.power());
-            }
 
             // Panels field: robot, goal, the line to it (yellow) and where the turret points (orange).
             ShooterTest.drawField(poseOk ? pose : null, cell,
@@ -321,13 +296,13 @@ public class ContinuousTest extends LinearOpMode {
                     : poseOk ? "field-centric" : "field-centric, no heading: robot-centric for now");
             screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
             screen.addData("Turn prediction (Triangle)", TurnPredictor.ENABLED
-                    ? String.format("on, lead %.1f deg, feedforward %.0f deg/s",
-                            turnPredictor.headingAheadDeg(), turnPredictor.feedforwardRateDegPerSec()) : "off");
+                    ? String.format("on, lead %.1f deg", turnPredictor.headingAheadDeg()) : "off");
             screen.addData("Yaw rate predicted / measured", "%.0f / %.0f deg/s",
                     turnPredictor.rateDegPerSec(), measuredYawRate);
             screen.addData("Goal (D-pad left/right)", FAR_CELL ? "FAR cell" : "AUDIENCE cell");
             screen.addData("Turret tracking (Square)", tracking
-                    ? (turret.onTarget() ? "on, on target" : "on, turning") : "off, servo stopped");
+                    ? (turret.onTarget() ? "on, on target" : turret.canReach() ? "on, turning" : "on, past the limits")
+                    : "off, holding");
             testPose.addTelemetry(screen);
             if (shot != null) {
                 screen.addData("Pose", "x %.1f  y %.1f  heading %.0f deg",
@@ -350,10 +325,6 @@ public class ContinuousTest extends LinearOpMode {
             }
             shooter.addTelemetry(screen);
             turret.addTelemetry(screen);
-            if (hood != null) {
-                screen.addData("Hood (Robot.HOOD)", coax ? "coax, aiming" : "static, holding STATIC_LAUNCH_DEG");
-                hood.addTelemetry(screen);
-            }
             screen.addLine("Sticks: drive. Circle: field/robot-centric. RT: slow. Cross: wheel on/off (RPM from the table). D-pad up/down: RPM trim. RB (hold, wheel on): fire. LT: reverse rail. Square: turret tracking. Triangle: turn prediction. D-pad left/right: goal. Share: reset Pinpoint, keeps the pose. Driver 2: relocalize.");
             screen.update();
         }
@@ -367,8 +338,5 @@ public class ContinuousTest extends LinearOpMode {
             door.close();
             door.update();
         }
-        turret.setTestPower(0.0);
-        turret.update();
-        if (hood != null) hood.stop();
     }
 }

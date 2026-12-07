@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.robot;
 
-import com.bylazar.configurables.annotations.Configurable;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
@@ -20,7 +19,6 @@ import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
 import org.firstinspires.ftc.teamcode.robot.shot.TurnPredictor;
-import org.firstinspires.ftc.teamcode.robot.subsystems.CoaxHood;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
@@ -59,28 +57,14 @@ import java.util.Set;
  * unless RB is held. Parked in the zone the rail keeps feeding, so balls picked up
  * there go straight through: that's on purpose.
  *
- * Two hoods are supported, and HOOD picks which one is used, live in Panels:
- * STATIC (fixed launch angle, RPM from ShotTables' shot spots by angle, then distance) or COAX (the coax hood:
- * COAX_RPM for the wheel, and HoodSolver picks the angle from the wheel's real
- * speed). The coax hood servo is optional in the robot configuration. With it on
- * the robot and STATIC picked, the hood holds the static hood's angle, so the
- * static tables still fit and the two can be swapped at any time.
+ * The hood is fixed (topspin undershooter): the RPM sets the range, from ShotTables.SHOT_RPM by distance.
+ * The turret turns only between Turret.MIN_DEG and MAX_DEG; a target past them is not aimed
+ * (the TURRET_LIMIT warning) until the robot turns.
  */
-@Configurable
 public class Robot {
-    // The robot has the coax hood. Without it in the configuration, COAX falls back to STATIC (HOOD_MISSING).
-    /** Which hood shoots. Takes effect between bursts, never in the middle of one. */
-    public static HoodType HOOD = HoodType.COAX;
-    // TODO(16): Main TeleOp, hold RB with 4 balls: raise for faster bursts while the hood makes up for the dip; lower if balls fired during recovery miss.
-    /**
-     * Coax hood only: the wheel must be within this many RPM of its target to fire. Wider than
-     * Shooter.RPM_TOLERANCE on purpose: the hood angle is solved for the real RPM.
-     */
-    public static double COAX_RPM_TOLERANCE = 300;
-
-    // OpModes may call these directly: drive, the flower intake, the aim trims (turret, shooter and coax hood),
-    // and setPose/relocalize/relocalizeHeading. update() decides everything else (the intake and transfer, the door, and the shooter,
-    // turret and coax hood targets) from scratch every loop, so a direct call there is overwritten on the next update().
+    // OpModes may call these directly: drive, the flower intake, the aim trims (turret and shooter),
+    // and setPose/relocalize/relocalizeHeading. update() decides everything else (the intake and transfer, the door, and the shooter
+    // and turret targets) from scratch every loop, so a direct call there is overwritten on the next update().
     // To change those, set shootHeld, zoneFire, upCell, unjamHeld, singleBallBursts or stopAfterOneShot instead.
     public final Drive drive;
     public final Storage storage;
@@ -90,9 +74,7 @@ public class Robot {
     public final FlowerIntake flowerIntake;
     public final Shooter shooter;
     public final Turret turret;
-    /** The coax turret's hood, or null when the configuration has no coax servo or hood encoder (CoaxHood.isConfigured). */
-    public final CoaxHood coaxHood;
-    /** Battery voltage, shared by the shooter and turret. Other code (like AgateFlow) can read it too. */
+    /** Battery voltage, used by the shooter. Other code (like AgateFlow) can read it too. */
     public final VoltageCache voltage;
 
     /** Fire: shoot at the HIVE, or pass from the wrong half (see the class comment). */
@@ -134,10 +116,6 @@ public class Robot {
     private boolean poseIsNaN = false;
     /** The shot is ready this loop: aimed, and the wheel at speed. Starts a burst. */
     private boolean ready = false;
-    /** The coax hood shoots this loop (HOOD is COAX and the hood servo is configured). */
-    private boolean coax = false;
-    /** Coax hood: the wheel is near its target but no hood angle scores from here (too close or too far for the hood). */
-    private boolean hoodOutOfReach = false;
     /** False until the pose is known: a recent saved pose, or a relocalize. Nothing fires while false. */
     private boolean poseTrusted = false;
     /**
@@ -173,9 +151,7 @@ public class Robot {
         door = new Door(hardwareMap);
         flowerIntake = new FlowerIntake(hardwareMap);
         shooter = new Shooter(hardwareMap, voltage);
-        turret = new Turret(hardwareMap, voltage);
-        // Optional: a robot with the static hood has no coax servo or hood encoder in its configuration.
-        coaxHood = CoaxHood.isConfigured(hardwareMap) ? new CoaxHood(hardwareMap) : null;
+        turret = new Turret(hardwareMap);
     }
 
     /** @param trusted true if this pose is known to be right (fresh from auto, or just relocalized) */
@@ -204,7 +180,6 @@ public class Robot {
         setPose(Field.cornerPose(RobotState.alliance, corner), true);
         turret.resetTrim();
         shooter.resetTrim();
-        if (coaxHood != null) coaxHood.resetTrim();
         return true;
     }
 
@@ -250,11 +225,6 @@ public class Robot {
     /** Aiming needs the alliance and a trusted pose. Without them, nothing fires. */
     public boolean canFire() {
         return RobotState.alliance != null && poseTrusted;
-    }
-
-    /** True when the coax hood shoots: HOOD is COAX and its servo is configured. Changes only between bursts. */
-    public boolean usingCoaxHood() {
-        return coax;
     }
 
     /** Any part of the robot overlaps the shooting zone, as of the last update(). False with no alliance; a NaN pose keeps the last answer. */
@@ -318,19 +288,6 @@ public class Robot {
         // so every decision this loop uses this loop's readings, not last loop's.
         shooter.readSensors();
         turret.readSensors();
-        if (coaxHood != null) coaxHood.readSensors(turret.angleDeg());
-
-        // A Panels switch takes effect between bursts only: mid-burst it would change the RPM
-        // and the hood under a ball that is already being fed.
-        if (!isFiring()) {
-            boolean nowCoax = HOOD == HoodType.COAX && coaxHood != null;
-            if (nowCoax != coax) {
-                // Each trim was set for the other hood (in COAX, driver 2 trims the hood, not the RPM).
-                shooter.resetTrim();
-                if (coaxHood != null) coaxHood.resetTrim();
-            }
-            coax = nowCoax;
-        }
 
         Pose pose = drive.pose();
         poseIsNaN = isBad(pose) || isBad(drive.velocity());
@@ -359,25 +316,15 @@ public class Robot {
         // (not aimed), but cutting the wheel would send a ball already past the door into a slowing wheel.
         // TeleOp, with an aim: the turret leads the turn the driver just asked for (TurnPredictor),
         // like Continuous Test. In auto, or at the turret's idle 0, it just goes to the angle.
-        // ShotSolver.PREDICT already aims from a predicted heading, so then only the rate is added.
+        // ShotSolver.PREDICT already aims from a predicted heading, so then the turn is not led again.
         if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT);
         else turret.setTargetDeg(lastTurretDeg);
-        // Written here, not at the end with the others: the coax hood has to follow this loop's
-        // turret power, or the hood moves whenever the turret turns.
-        turret.update();
         // Spin up whenever a ball is stored, so the wheel is already at speed when shoot is pressed.
         // It stays up for the whole burst too, so the wheel isn't cut while the last ball is still going through.
         shooter.setTargetRpm((isFiring() || !storage.isEmpty()) ? lastRpm : 0);
-        if (coaxHood != null) {
-            aimHood();
-            // Right after the turret, so the coax follows its power (CoaxHood's class comment),
-            // and before atTarget() below, so that counts this loop's move.
-            coaxHood.update(turret.power());
-        }
 
         boolean aimed = aimed();
-        ready = aimed && wheelReady();
-        hoodOutOfReach = coax && aim != null && aim.valid && !aim.hoodCanScore() && wheelNearTarget();
+        ready = aimed && shooter.atSpeed();
         // Nobody lets go of zone fire, and a burst that waits stops the intake. So zone fire starts
         // a burst only once the shot is ready, and keeps one only while the shot can come back.
         boolean zoneShot = zoneFire && inZone && (isFiring() ? shotCanComeBack() : ready);
@@ -418,6 +365,7 @@ public class Robot {
         door.update();
         flowerIntake.update();
         shooter.update();
+        turret.update();
 
         // A guessed pose must not be saved, or a quick restart would restore it as trusted.
         // A NaN pose must not be saved either, or TeleOp would restore it as trusted.
@@ -425,60 +373,26 @@ public class Robot {
     }
 
     /**
-     * Where the coax hood goes. With STATIC picked it holds the static hood's angle. Otherwise
-     * it follows the angle solved for the wheel's real RPM, for shots and passes alike. No angle
-     * at this RPM (the wheel is still spinning up) or no aim in the middle of a burst (NaN pose):
-     * it stays where it is, like the turret.
-     */
-    private void aimHood() {
-        if (!coax) coaxHood.setTargetDeg(CoaxHood.STATIC_LAUNCH_DEG);
-        else if (aim != null && aim.hoodCanScore()) coaxHood.setTargetDeg(aim.launchDeg);
-        else if (aim == null && !isFiring()) coaxHood.setTargetDeg(CoaxHood.IDLE_LAUNCH_DEG);
-    }
-
-    /**
      * The aim is good: an alliance and a trusted pose, a target in range, and the turret on it.
-     * Static hood: a coax hood on the robot must have reached the static angle. Coax hood, shots
-     * and passes alike: the hood must have an angle that scores at the wheel's real RPM, and be
-     * there. The wheel's speed is left out on purpose: mid-burst it sags with every ball, and
+     * The wheel's speed is left out on purpose: mid-burst it sags with every ball, and
      * FireControl checks it against BURST_RPM_FLOOR instead.
      */
     private boolean aimed() {
-        if (aim == null || !aim.valid || !canFire() || !turret.onTarget()) return false;
-        if (!coax) return coaxHood == null || coaxHood.atTarget();
-        return aim.hoodCanScore() && coaxHood.atTarget();
-    }
-
-    /**
-     * Static hood: the wheel must be at speed (Shooter.RPM_TOLERANCE). Coax hood: it only needs
-     * to be within COAX_RPM_TOLERANCE, since the hood angle is solved for its real RPM. That is
-     * what lets a coax burst start sooner. GNCE Ditto went further and ignored the RPM entirely
-     * once an angle existed (readyToShoot in
-     * https://github.com/GNCE/DECODEv2-Ditto/blob/c78b5268930d55c6d5a59c23922d9a8baf9f96e6/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/subsystems/Shooter.java).
-     */
-    private boolean wheelReady() {
-        // The mapped hood table doesn't make up for RPM, so then the wheel must be at speed too.
-        return coax && !ShotTables.COAX_USE_HOOD_TABLE ? wheelNearTarget() : shooter.atSpeed();
+        return aim != null && aim.valid && canFire() && turret.onTarget();
     }
 
     /**
      * Zone fire, during a burst: true while the shot is only off for a moment, which
      * FireControl rides out by pausing the rail (the turret settling, the wheel sagging,
-     * a NaN pose). False when it can't come back from here: no trusted pose, out of range
-     * (the OUT_OF_RANGE warning, the coax hood's included), or a watchdog has turned the
-     * shooter or turret off. The coax hood uses hoodOutOfReach, not hoodCanScore(): while
-     * the wheel sags no angle may score for a moment, and that must only pause the rail.
+     * a NaN pose, the turret at its limit while the robot turns). False when it can't come
+     * back from here: no trusted pose, out of range (the OUT_OF_RANGE warning), or the
+     * shooter's watchdog has turned it off.
      */
     private boolean shotCanComeBack() {
-        if (!canFire() || shooter.watchdogTripped() || turret.watchdogTripped()) return false;
+        if (!canFire() || shooter.watchdogTripped()) return false;
         // No aim to check while the pose is NaN. The last good aim holds and the rail pauses.
         if (poseIsNaN) return true;
-        return aim != null && aim.valid && !hoodOutOfReach;
-    }
-
-    private boolean wheelNearTarget() {
-        double target = shooter.effectiveTargetRpm();
-        return target > 0 && Math.abs(shooter.rpm() - target) < COAX_RPM_TOLERANCE;
+        return aim != null && aim.valid;
     }
 
     private static boolean isBad(Pose pose) {
@@ -495,18 +409,14 @@ public class Robot {
         if (poseIsNaN) return null;
         // Wrong half with passing off: nothing to aim at.
         if (mode == FireControl.Mode.NONE) return null;
-        // The coax hood solves with the averaged RPM: steadier, so the hood servo doesn't shake.
         if (mode == FireControl.Mode.PASS) {
-            Pose passTarget = Field.passTarget(RobotState.alliance, half);
-            return coax ? solver.solveCoaxPass(pose, passTarget, shooter.averageRpm())
-                    : solver.solvePass(pose, passTarget);
+            return solver.solvePass(pose, Field.passTarget(RobotState.alliance, half));
         }
         // SHOOT only happens on the up cell's own half, or with no up cell picked,
         // so the cell to aim at is always the one on the robot's half.
         RobotState.targetCell = half;
         Pose cell = Field.cellTarget(RobotState.alliance, half);
-        return coax ? solver.solveCoaxShot(pose, drive.velocity(), cell, shooter.averageRpm())
-                : solver.solveShot(pose, drive.velocity(), cell);
+        return solver.solveShot(pose, drive.velocity(), cell);
     }
 
     /** The problems active as of the last update(). It is a new set each call, so the caller may keep it. */
@@ -515,11 +425,10 @@ public class Robot {
         if (RobotState.alliance == null) active.add(Warning.NO_ALLIANCE);
         else if (!poseTrusted) active.add(Warning.POSE_UNKNOWN);
         if (poseIsNaN) active.add(Warning.POSE_NAN);
-        if ((aim != null && !aim.valid) || hoodOutOfReach) active.add(Warning.OUT_OF_RANGE);
+        if (aim != null && !aim.valid) active.add(Warning.OUT_OF_RANGE);
+        if (aim != null && !turret.canReach()) active.add(Warning.TURRET_LIMIT);
         if (shooter.watchdogTripped()) active.add(Warning.SHOOTER_OFF);
-        if (turret.watchdogTripped()) active.add(Warning.TURRET_OFF);
         if (ShotTables.orderProblem() != null) active.add(Warning.SHOT_TABLE_ORDER);
-        if (HOOD == HoodType.COAX && coaxHood == null) active.add(Warning.HOOD_MISSING);
         return active;
     }
 
@@ -541,16 +450,8 @@ public class Robot {
         }
         if (ShotSolver.LEAD || ShotSolver.PREDICT) solver.addTelemetry(telemetry, drive.velocity());
         telemetry.addData("Turn prediction", TurnPredictor.ENABLED
-                ? String.format("on, lead %.1f deg, feedforward %.0f deg/s",
-                        turnPredictor.headingAheadDeg(), turnPredictor.feedforwardRateDegPerSec())
+                ? String.format("on, lead %.1f deg", turnPredictor.headingAheadDeg())
                 : "off");
-        if (!coax) {
-            telemetry.addData("Hood", coaxHood == null ? "static" : "static (coax hood holding the static angle)");
-        } else if (aim != null && aim.hoodCanScore()) {
-            telemetry.addData("Hood", "coax, %.1f deg at %.0f rpm", aim.launchDeg, shooter.averageRpm());
-        } else {
-            telemetry.addData("Hood", "coax, no angle scores at %.0f rpm", shooter.averageRpm());
-        }
         drive.addTelemetry(telemetry);
         storage.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
@@ -559,6 +460,5 @@ public class Robot {
         flowerIntake.addTelemetry(telemetry);
         shooter.addTelemetry(telemetry);
         turret.addTelemetry(telemetry);
-        if (coaxHood != null) coaxHood.addTelemetry(telemetry);
     }
 }

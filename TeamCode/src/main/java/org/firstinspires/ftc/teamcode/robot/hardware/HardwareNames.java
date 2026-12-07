@@ -18,20 +18,18 @@ public final class HardwareNames {
 
     public static final String INTAKE_MOTOR = "intake";
     public static final String TRANSFER_MOTOR = "transfer";
-    public static final String SHOOTER_LEFT = "shooterLeft";
-    public static final String SHOOTER_RIGHT = "shooterRight";
+    // The second transfer motor: same rail, runs with "transfer" at the same power.
+    public static final String TRANSFER_2_MOTOR = "transfer2";
+    public static final String SHOOTER_MOTOR = "shooter";
 
-    public static final String TURRET_SERVO = "turret";
+    // Two positional servos that turn the turret together, the same direction.
+    public static final String TURRET_1 = "turret";
+    public static final String TURRET_2 = "turret2";
+    /** The turret's absolute encoder (analog input), on the turret itself. */
     public static final String TURRET_ENCODER = "turretEncoder";
     public static final String DOOR_SERVO = "door";
     public static final String FLOWER_LEFT_SERVO = "flowerLeft";
     public static final String FLOWER_RIGHT_SERVO = "flowerRight";
-    // TODO(16): Add a "Continuous Rotation Servo" with this name to the configuration and write its port in ROBOT.md.
-    // The coax hood: CR servo that turns the hood's coax shaft through the turret. The robot runs without it.
-    public static final String COAX_SERVO = "coax";
-    // TODO(16): Add an "Analog Input" with this name for the hood's absolute encoder and write its port in ROBOT.md.
-    // The coax hood needs this and COAX_SERVO both (CoaxHood.isConfigured).
-    public static final String HOOD_ENCODER = "hoodEncoder";
 
     public static final String BEAM_SLOT_1 = "beamSlot1";
     public static final String BEAM_SLOT_3 = "beamSlot3";

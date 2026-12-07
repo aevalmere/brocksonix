@@ -13,8 +13,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  *
  * 1. WAIT: a burst only starts when the caller says enough balls are stored
  *    (TeleOp needs 2, auto can allow 1). The shot must be ready (Robot decides:
- *    the aim is good, and the wheel is at speed, or with the coax hood shooting,
- *    within Robot.COAX_RPM_TOLERANCE) and stay ready for READY_HOLD_MS, so one
+ *    the aim is good, and the wheel is at speed) and stay ready for READY_HOLD_MS, so one
  *    lucky reading can't start it. Then the door opens, and the rail starts once
  *    the door is fully open.
  * 2. FIRE: the rail runs. The wheel slows as balls go through, and that's
@@ -31,7 +30,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  *
  * Shots are counted from the RPM: a ball hitting the wheel takes it down fast, in
  * tens of ms. A shot counts when the RPM falls SHOT_DIP_RPM below the highest reading
- * of the last DIP_WINDOW_MS, the same for both hoods, wherever the wheel was against
+ * of the last DIP_WINDOW_MS, wherever the wheel was against
  * its target. A wheel coasting down to a lower target (it can't brake) takes far
  * longer than DIP_WINDOW_MS to lose that much, and a wheel still speeding up has its
  * highest reading right now, so neither counts. After a shot, the next one can only
@@ -52,9 +51,8 @@ public class FireControl {
     // TODO(7): ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
     /**
      * Passing. With an up cell picked (Robot.upCell), firing from the other half passes to
-     * the pass target on the robot's own half instead of shooting. The static hood uses the
-     * PASS_RPM table; with Robot.HOOD = COAX, a pass is worked out from the physics
-     * (ShotSolver.solveCoaxPass). The kill switch: false makes firing from the wrong half do nothing.
+     * the pass target on the robot's own half instead of shooting, with the RPM from
+     * ShotTables.PASS_RPM. The kill switch: false makes firing from the wrong half do nothing.
      */
     public static boolean PASS_ENABLED = true;
 
@@ -68,7 +66,6 @@ public class FireControl {
     /** After the rail stops, the door stays open this long, so it doesn't close on a ball already past it. */
     public static double DOOR_CLOSE_DELAY_MS = 100;
     // TODO(6): Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
-    // TODO(16): Coax Hood Test, physics mode: check it again with the wheel anywhere in the 300 RPM ready window (Robot.COAX_RPM_TOLERANCE).
     /**
      * A shot counts when the RPM falls this far below the highest reading of the last
      * DIP_WINDOW_MS. Keep it well above the reading's noise (it moves in steps of about
@@ -119,7 +116,7 @@ public class FireControl {
      * @param enoughBalls      enough balls are stored to start a burst (only checked when a burst starts)
      * @param stopAfterOneShot the burst closes by itself after the first shot is counted (auto's shoot())
      * @param ready            the shot is ready right now: the aim is good and the wheel is at speed. Only starts a burst.
-     * @param aimed            the aim is good right now (turret, and coax hood if used), without the wheel.
+     * @param aimed            the aim is good right now (the turret on target), without the wheel.
      *                         Mid-burst, the rail pauses while it is false.
      * @param rpm              flywheel speed now
      * @param targetRpm        what the flywheel is aiming for, for BURST_RPM_FLOOR

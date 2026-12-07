@@ -15,16 +15,14 @@ import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
 import org.firstinspires.ftc.teamcode.util.PIDF;
 
 /**
- * Two coupled motors on one flywheel. Speed comes from the left motor's encoder.
- * With the static hood, RPM is the only thing that changes how far a ball goes.
- * With the coax hood, the hood angle is solved from averageRpm(), the speed the
- * wheel really has, so the wheel doesn't have to be exactly at target.
+ * One motor ("shooter") on the flywheel, with its encoder for the speed. The hood
+ * is fixed, so RPM is the only thing that changes how far a ball goes.
  *
  * Control is GNCE Ditto's (their final Shooter.java, linked below): a feedforward of kV x target,
  * the power the wheel needs at that speed, plus a strong kP x error, scaled for battery voltage,
- * and the power may go negative, so the motors brake the wheel down to a lower target or after an
+ * and the power may go negative, so the motor brakes the wheel down to a lower target or after an
  * overshoot instead of letting it coast. Their kV and kP were per encoder tick/s; ours are per RPM
- * (1 RPM = 28 / 60 ticks/s on these motors), so kV 0.000388 became 0.000181 and kP 0.015 became 0.007.
+ * (1 RPM = 28 / 60 ticks/s on this motor), so kV 0.000388 became 0.000181 and kP 0.015 became 0.007.
  * They ran no kF, kI or kD; ours are still there, at 0, for a wheel that needs them:
  * power = kF + kV * target + kP * error + kI * integral + kD part + kA * how fast the target changes.
  * kF is the same small push at any target, to get past friction. kV * target is the
@@ -44,17 +42,12 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  */
 @Configurable
 public class Shooter {
-    // Both motors stay FORWARD in the SDK. The two REVERSED flags flip the sign when power is
-    // written, so they take effect live. (The SDK's setDirection would also flip the encoder
-    // reading, which is why it isn't used.)
-    // TODO(6): The motors are geared together: test each alone at low power first (Shooter Test, hold Square or Circle). Both must push the shooting direction.
-    public static boolean LEFT_REVERSED = false;
-    public static boolean RIGHT_REVERSED = true;
-    // TODO(6): RPM must read positive while shooting. The encoder must be on the left motor's port. This flag alone sets the RPM sign, LEFT_REVERSED does not change it.
+    // The motor stays FORWARD in the SDK. REVERSED flips the sign when power is written, so it
+    // takes effect live. (The SDK's setDirection would also flip the encoder reading, which is why it isn't used.)
+    // TODO(6): Shooter Test, hold Square at low power: the wheel must turn the shooting direction. true is a guess for the new shooter.
+    public static boolean REVERSED = true;
+    // TODO(6): RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
     public static boolean ENCODER_REVERSED = true;
-    // TODO(6): Shooter Test, wheel on: "Shooter RPM each" right must read about the same as left. Flip if it reads negative. Reads 0: no encoder cable on the right motor (fine, only left controls).
-    /** The right motor's encoder, for telemetry only. Mounted opposite the left, so it reads the other sign. */
-    public static boolean RIGHT_ENCODER_REVERSED = false;
 
     /** Fixed friction push, the same at any target (only while the target is above 0). Ditto: none. */
     public static double KF = 0;
@@ -71,14 +64,14 @@ public class Shooter {
     // TODO(6): Only if it still settles off target after KV and KP: raise a little until it reaches target.
     /** Power per RPM-second of built-up error. Ditto: none. */
     public static double KI = 0;
-    // TODO(6): If braking makes the wheel jerk or the motors whine at a steady target, raise toward 0 (0 = coast, never brake).
+    // TODO(6): If braking makes the wheel jerk or the motor whines at a steady target, raise toward 0 (0 = coast, never brake).
     /** Least power the controller may give: below 0 brakes the wheel (Ditto: -1). */
     public static double MIN_POWER = -1;
     // TODO(6): Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
     /**
      * Power per RPM-per-second the wheel speeds up (brakes the climb). Keep it 0 or tiny. The RPM
      * reading moves in steps of 43, so one step in one loop reads as thousands of RPM per second.
-     * With 0.008, every step down gave the wheel full power, but the motors can't brake (power
+     * With 0.008, every step down gave the wheel full power, but the motor can't brake (power
      * stops at 0), so each step up only let it coast. The wheel climbed until kP was big enough to
      * drown those kicks: it sat about 400 RPM above target.
      */
@@ -95,10 +88,6 @@ public class Shooter {
     // TODO(11): With KA on, drive full speed straight at the HIVE and watch "target changing" in telemetry. Set this a little above the biggest number you see.
     /** Limit on the target-change estimate, in RPM per second. */
     public static double MAX_TARGET_RATE = 8000;
-
-    // TODO(16): Coax hood: if the hood shakes with the wheel's speed reading, raise it. Each sample is one loop; more = steadier but later.
-    /** Loops averaged for averageRpm(), the speed the coax hood solves with. The average runs about half that many loops late. */
-    public static int AVERAGE_SAMPLES = 3;
 
     // TODO(6): Largest RPM error that still scores at mid range. Not under 90: the RPM reading moves in steps of about 43.
     /**
@@ -134,26 +123,19 @@ public class Shooter {
     // A target change bigger than this in one loop is a jump (spin-up from 0, shoot to pass),
     // not the robot driving, so it doesn't feed the kA estimate. Trim changes are left out too.
     private static final double TARGET_JUMP_RPM = 200;
-    // Room for AVERAGE_SAMPLES; Panels values above this are capped.
-    private static final int MAX_AVERAGE_SAMPLES = 20;
     // A long loop (a hiccup) would add a big chunk to the integral at once.
     private static final double MAX_INTEGRAL_DT = 0.1;
 
-    private final CachedMotor left, right;
+    private final CachedMotor motor;
     private final DcMotorEx encoderMotor;
-    private final DcMotorEx rightMotor;
     private final VoltageCache voltage;
     private final ElapsedTime runawayFor = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
-    private final double[] recentRpm = new double[MAX_AVERAGE_SAMPLES];
-    private int recentCount = 0;
-    private int recentNext = 0;
 
     private double targetRpm = 0;
     private double trimRpm = 0;
     private boolean boost = false;
     private double rpm = 0;
-    private double rightRpm = 0;
     private double power = 0;
     private double lastTarget = 0;
     private double targetRate = 0;
@@ -162,28 +144,18 @@ public class Shooter {
     private double acceleration = 0;
     private double partF = 0, partP = 0, partI = 0, partD = 0;
     private boolean openLoop = false;
-    private double openLeftPower = 0;
-    private double openRightPower = 0;
+    private double openPower = 0;
     private boolean wasRunaway = false;
     private boolean watchdogTripped = false;
 
     public Shooter(HardwareMap hardwareMap, VoltageCache voltage) {
         this.voltage = voltage;
-        DcMotorEx leftMotor = motor(hardwareMap, HardwareNames.SHOOTER_LEFT);
-        DcMotorEx rightMotor = motor(hardwareMap, HardwareNames.SHOOTER_RIGHT);
-        left = new CachedMotor(leftMotor, MIN_POWER_CHANGE);
-        right = new CachedMotor(rightMotor, MIN_POWER_CHANGE);
-        encoderMotor = leftMotor;
-        this.rightMotor = rightMotor;
-    }
-
-    private static DcMotorEx motor(HardwareMap hardwareMap, String name) {
-        DcMotorEx motor = hardwareMap.get(DcMotorEx.class, name);
-        motor.setDirection(DcMotorSimple.Direction.FORWARD);
+        encoderMotor = hardwareMap.get(DcMotorEx.class, HardwareNames.SHOOTER_MOTOR);
+        encoderMotor.setDirection(DcMotorSimple.Direction.FORWARD);
         // TODO(6): Shooter Test, wheel on: D-pad down once or twice and time the 100 to 200 RPM coast-down. Driving toward the HIVE and trimming down both lower the target, and atSpeed() holds off a burst until the wheel gets there. If that takes too long, tell the programmers to add braking or a small reverse power.
-        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        return motor;
+        encoderMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        encoderMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        motor = new CachedMotor(encoderMotor, MIN_POWER_CHANGE);
     }
 
     /** 0 stops the wheel. Trim is added on top of any non-zero target. Also ends an open-loop test. */
@@ -193,13 +165,12 @@ public class Shooter {
     }
 
     /**
-     * Test only: drives each motor directly, -1 to 1, with no closed loop. Positive pushes the
-     * shooting direction once the REVERSED flags are right. Stays in effect until setTargetRpm is called.
+     * Test only: drives the motor directly, -1 to 1, with no closed loop. Positive pushes the
+     * shooting direction once REVERSED is right. Stays in effect until setTargetRpm is called.
      */
-    public void setTestPowers(double leftPower, double rightPower) {
+    public void setTestPower(double power) {
         openLoop = true;
-        openLeftPower = Range.clip(leftPower, -1, 1);
-        openRightPower = Range.clip(rightPower, -1, 1);
+        openPower = Range.clip(power, -1, 1);
     }
 
     public void setBoost(boolean boost) {
@@ -222,20 +193,6 @@ public class Shooter {
         return rpm;
     }
 
-    /**
-     * The average of the last AVERAGE_SAMPLES readings: steadier than rpm(), a loop or so later.
-     * The coax hood solves with it, like GNCE Ditto's ShotPlanner.addRpmSample (they averaged 8).
-     */
-    public double averageRpm() {
-        int samples = Math.min(Math.max(AVERAGE_SAMPLES, 1), Math.min(recentCount, MAX_AVERAGE_SAMPLES));
-        if (samples == 0) return rpm;
-        double sum = 0;
-        for (int i = 1; i <= samples; i++) {
-            sum += recentRpm[(recentNext - i + MAX_AVERAGE_SAMPLES) % MAX_AVERAGE_SAMPLES];
-        }
-        return sum / samples;
-    }
-
     public boolean atSpeed() {
         double target = effectiveTargetRpm();
         return target > 0 && Math.abs(rpm - target) < RPM_TOLERANCE;
@@ -250,12 +207,6 @@ public class Shooter {
     public void readSensors() {
         double ticksPerSecond = encoderMotor.getVelocity();
         rpm = (ENCODER_REVERSED ? -ticksPerSecond : ticksPerSecond) * 60 / TICKS_PER_REV;
-        // Telemetry only (bulk-read, so it costs nothing extra).
-        double rightTicks = rightMotor.getVelocity();
-        rightRpm = (RIGHT_ENCODER_REVERSED ? -rightTicks : rightTicks) * 60 / TICKS_PER_REV;
-        recentRpm[recentNext] = rpm;
-        recentNext = (recentNext + 1) % MAX_AVERAGE_SAMPLES;
-        recentCount = Math.min(recentCount + 1, MAX_AVERAGE_SAMPLES);
     }
 
     /** Works out the motor power from the rpm that readSensors() read, and writes it. Call it at the end of the loop. */
@@ -265,11 +216,9 @@ public class Shooter {
         updateTargetRate(dt);
         updateAcceleration(dt);
 
-        double leftPower;
-        double rightPower;
+        double output;
         if (openLoop) {
-            leftPower = openLeftPower;
-            rightPower = openRightPower;
+            output = openPower;
             wasRunaway = false;
             integral = 0;
         } else {
@@ -284,18 +233,15 @@ public class Shooter {
                 power = pidPower(target, dt);
             }
             checkWatchdog();
-            leftPower = power;
-            rightPower = power;
+            output = power;
         }
 
         if (watchdogTripped) {
             integral = 0;
             power = 0;
-            leftPower = 0;
-            rightPower = 0;
+            output = 0;
         }
-        left.setPower(LEFT_REVERSED ? -leftPower : leftPower);
-        right.setPower(RIGHT_REVERSED ? -rightPower : rightPower);
+        motor.setPower(REVERSED ? -output : output);
     }
 
     /** PID plus the feedforward (kF, kV) and kA, times voltage compensation, 0 to 1. Adds to the integral unless the power is already at a limit. */
@@ -316,7 +262,7 @@ public class Shooter {
         else integral = 0;
         partI = KI * integral;
         double result = rest + partI * voltage.compensation();
-        // A bad Panels value (NaN) would stay in the integral for good, and never goes to the motors.
+        // A bad Panels value (NaN) would stay in the integral for good, and never goes to the motor.
         if (Double.isNaN(integral)) integral = 0;
         if (Double.isNaN(result)) return 0;
         return Range.clip(result, low, 1);
@@ -356,13 +302,11 @@ public class Shooter {
 
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Shooter RPM", "%.0f / %.0f (trim %+.0f)", rpm, effectiveTargetRpm(), trimRpm);
-        telemetry.addData("Shooter RPM each", "left %.0f  right %.0f%s", rpm, rightRpm,
-                Math.abs(rightRpm) < 1 && Math.abs(rpm) > 300 ? " (right reads 0: no encoder cable?)" : "");
         if (!openLoop && power > 0.3 && rpm < -WATCHDOG_MIN_RPM) {
             telemetry.addLine("!! Shooter RPM reads negative while it pushes: flip ENCODER_REVERSED (Panels, Shooter).");
         }
         if (openLoop) {
-            telemetry.addData("Shooter power", "open-loop test, left %.2f right %.2f", openLeftPower, openRightPower);
+            telemetry.addData("Shooter power", "open-loop test, %.2f", openPower);
         } else {
             telemetry.addData("Shooter power", "%.2f%s (target changing %+.0f rpm/s)", power, boost ? " boost" : "", targetRate);
             telemetry.addData("Shooter parts", "F %.2f  P %.2f  I %.2f  D %.2f", partF, partP, partI, partD);

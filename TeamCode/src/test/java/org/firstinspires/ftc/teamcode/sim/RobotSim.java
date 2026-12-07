@@ -17,7 +17,6 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Storage;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Angles;
-import org.horizon36596.simloop.config.ContinuousRotationSimConfig;
 import org.horizon36596.simloop.config.DrivetrainSimConfig;
 import org.horizon36596.simloop.config.PositionalServoSimConfig;
 import org.horizon36596.simloop.fakehardware.FakeAnalogInput;
@@ -29,7 +28,6 @@ import org.horizon36596.simloop.fakehardware.FakeMotor;
 import org.horizon36596.simloop.fakehardware.FakeServo;
 import org.horizon36596.simloop.fakehardware.FakeVoltageSensor;
 import org.horizon36596.simloop.plant.MecanumDrivePlant;
-import org.horizon36596.simloop.plant.Mechanism1DofPlant;
 import org.horizon36596.simloop.plant.PositionalServoPlant;
 
 /**
@@ -40,12 +38,12 @@ import org.horizon36596.simloop.plant.PositionalServoPlant;
  * - Drive: the four motors under Pedro's real Mecanum, a MecanumDrivePlant, and a
  *   Pinpoint fed from where the plant really is. Speeds, lag and grip are TestRobot's
  *   (DriveModel's guesses), the same robot the AgateFlow tests drive.
- * - Shooter: FlywheelPlant. Turret: a continuous-rotation plant with the ELC encoder's
- *   voltage worked out from its angle. Door and flower intake: servo plants.
- * - Storage: RailPlant moves the balls with the intake and transfer motors, lets them
- *   through the door to the wheel and drives the three beams.
- * - Not here: the coax hood (the robot runs without it, HardwareNames.COAX_SERVO), the
- *   field and anything to bump into, and battery sag (the voltage stays at VOLTS).
+ * - Shooter: FlywheelPlant. Turret: its two positional servos, as servo plants, with the
+ *   encoder's voltage worked out from the first servo's angle. Door and flower intake: servo plants.
+ * - Storage: RailPlant moves the balls with the intake and transfer motors (transfer and
+ *   transfer2 run at the same power, so the rail follows transfer), lets them through the
+ *   door to the wheel and drives the three beams.
+ * - Not here: the field and anything to bump into, and battery sag (the voltage stays at VOLTS).
  *
  * The sim takes the robot as wired the way the code says: motor directions from
  * Constants, the REVERSED flags, the beam polarity and the turret encoder settings.
@@ -78,13 +76,12 @@ public final class RobotSim {
     /** SPEC: a bare goBILDA 6000 RPM motor (shooter, intake, transfer) at free speed, 28 counts per turn. */
     static final double BARE_MOTOR_FREE_TICKS_PER_SECOND = 6000 * 28 / 60.0;
 
-    // ---- Turret (ROBOT.md: an Axon in CR mode, turret turns twice per servo turn) ----
-    // TODO(5): Turret Test, manual mode, full stick: time a few turns and put the turret's speed here, deg/s.
-    /** PLACEHOLDER: turret speed at full servo power, deg/s. */
-    static final double TURRET_SPEED = 720;
-    // TODO(5): Same test, film a start from rest: seconds to reach 63% of full speed.
-    /** PLACEHOLDER: seconds for the turret to close 63% of the gap to a new speed. */
-    static final double TURRET_TIME_CONSTANT = 0.08;
+    // ---- Turret (ROBOT.md: two positional servos, turret and turret2) ----
+    // TODO(5): Turret Test, step test: put the turret's real speed here, deg/s.
+    /** PLACEHOLDER: how fast the turret servos turn it, deg/s. */
+    static final double TURRET_SPEED_DEG_PER_SEC = 300;
+    /** Turret servo speed in position units per second. */
+    static final double TURRET_SERVO_SPEED = TURRET_SPEED_DEG_PER_SEC / Turret.DEG_PER_POSITION;
     /** SPEC: the hub's analog port full scale, volts. */
     static final double ANALOG_MAX_VOLTS = 3.3;
 
@@ -113,14 +110,14 @@ public final class RobotSim {
     final LockstepPinpoint pinpoint = new LockstepPinpoint();
     final MecanumDrivePlant drivePlant;
 
-    // The motors' own lag (50/s) goes unused: FlywheelPlant tells them how fast the wheel turns.
-    final FakeMotor shooterLeft = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 50, 28);
-    final FakeMotor shooterRight = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 50, 28);
+    // The motor's own lag (50/s) goes unused: FlywheelPlant tells it how fast the wheel turns.
+    final FakeMotor shooter = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 50, 28);
     final FlywheelPlant flywheel;
 
-    final FakeCRServo turretServo = new FakeCRServo();
+    final FakeServo turret1 = new FakeServo();
+    final FakeServo turret2 = new FakeServo();
+    final PositionalServoPlant turret1Plant, turret2Plant;
     final FakeAnalogInput turretEncoder = new FakeAnalogInput(0, ANALOG_MAX_VOLTS);
-    final Mechanism1DofPlant turretPlant;
 
     // The door is a positional servo, or with Door.USE_CR a CR servo (picked when the sim is built, like Door).
     final FakeServo doorServo = new FakeServo();
@@ -134,6 +131,7 @@ public final class RobotSim {
 
     final FakeMotor intake = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 1 / RAIL_MOTOR_TIME_CONSTANT, 28);
     final FakeMotor transfer = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 1 / RAIL_MOTOR_TIME_CONSTANT, 28);
+    final FakeMotor transfer2 = new FakeMotor(BARE_MOTOR_FREE_TICKS_PER_SECOND, 1 / RAIL_MOTOR_TIME_CONSTANT, 28);
     final FakeDigitalChannel beamSlot1 = new FakeDigitalChannel();
     final FakeDigitalChannel beamSlot3 = new FakeDigitalChannel();
     final FakeDigitalChannel beamFull = new FakeDigitalChannel();
@@ -182,17 +180,16 @@ public final class RobotSim {
                 FakeGoBildaPinpoint.DEFAULT_TICKS_PER_MM);
         hardwareMap.register(odometry.name.get(), pinpoint);
 
-        hardwareMap.register(HardwareNames.SHOOTER_LEFT, shooterLeft);
-        hardwareMap.register(HardwareNames.SHOOTER_RIGHT, shooterRight);
-        flywheel = new FlywheelPlant(shooterLeft, Shooter.LEFT_REVERSED ? -1 : 1,
-                shooterRight, Shooter.RIGHT_REVERSED ? -1 : 1);
+        hardwareMap.register(HardwareNames.SHOOTER_MOTOR, shooter);
+        flywheel = new FlywheelPlant(shooter, Shooter.REVERSED ? -1 : 1);
 
-        hardwareMap.register(HardwareNames.TURRET_SERVO, turretServo);
+        hardwareMap.register(HardwareNames.TURRET_1, turret1);
+        hardwareMap.register(HardwareNames.TURRET_2, turret2);
         hardwareMap.register(HardwareNames.TURRET_ENCODER, turretEncoder);
-        turretPlant = new Mechanism1DofPlant(turretServo, new ContinuousRotationSimConfig() {
-            @Override public double timeConstant() { return TURRET_TIME_CONSTANT; }
-            @Override public double maxSpeed() { return TURRET_SPEED; }
-        });
+        turret1Plant = new PositionalServoPlant(turret1, servo(TURRET_SERVO_SPEED));
+        turret2Plant = new PositionalServoPlant(turret2, servo(TURRET_SERVO_SPEED));
+        turret1Plant.setPosition(Turret.CENTER_POSITION);
+        turret2Plant.setPosition(Turret.CENTER_POSITION);
 
         if (Door.USE_CR) hardwareMap.register(HardwareNames.DOOR_SERVO, doorCrServo);
         else hardwareMap.register(HardwareNames.DOOR_SERVO, doorServo);
@@ -207,6 +204,7 @@ public final class RobotSim {
 
         hardwareMap.register(HardwareNames.INTAKE_MOTOR, intake);
         hardwareMap.register(HardwareNames.TRANSFER_MOTOR, transfer);
+        hardwareMap.register(HardwareNames.TRANSFER_2_MOTOR, transfer2);
         hardwareMap.register(HardwareNames.BEAM_SLOT_1, beamSlot1);
         hardwareMap.register(HardwareNames.BEAM_SLOT_3, beamSlot3);
         hardwareMap.register(HardwareNames.BEAM_FULL, beamFull);
@@ -259,7 +257,8 @@ public final class RobotSim {
         pinpoint.moveChassisTo(drivePlant.getX() * 25.4, drivePlant.getY() * 25.4, drivePlant.getHeading());
         pinpoint.advance(dt);
 
-        turretPlant.update(dt);
+        turret1Plant.update(dt);
+        turret2Plant.update(dt);
         doorPlant.update(dt);
         // CR door: Door.REVERSED says the servo is mounted the other way, so the power the code meant is this.
         double doorPower = (Door.REVERSED ? -1 : 1) * doorCrServo.getPower();
@@ -280,14 +279,14 @@ public final class RobotSim {
 
     /** Sets what the turret encoder and the beams read, and truth, from the plants. */
     private void readSensors() {
-        // The plant turns with the servo's own power. The sim turret is wired so that the flags
-        // are right: Turret's power (positive = counter-clockwise) reaches it through
-        // SERVO_REVERSED, so undo that to get the turret's real angle.
-        double angle = Turret.SERVO_REVERSED ? -turretPlant.getPosition() : turretPlant.getPosition();
-        // The inverse of Turret.readAngle(): flip first, then add the zero back.
+        // The inverse of Turret.positionFor() and its encoder reading: angle from the first servo's
+        // position, then flip and add the zero back.
+        double turn = (turret1Plant.getPosition() - Turret.CENTER_POSITION) * Turret.DEG_PER_POSITION;
+        double angle = Turret.REVERSED ? -turn : turn;
         double raw = (Turret.ENCODER_REVERSED ? -angle : angle) + Turret.ENCODER_ZERO_DEG;
-        double turn = ((raw % 360) + 360) % 360 / 360;
-        turretEncoder.setVoltage(Turret.ENCODER_MIN_VOLTS + turn * (Turret.ENCODER_FULL_TURN_VOLTS - Turret.ENCODER_MIN_VOLTS));
+        double fraction = ((raw % 360) + 360) % 360 / 360;
+        turretEncoder.setVoltage(Turret.ENCODER_MIN_VOLTS
+                + fraction * (Turret.ENCODER_FULL_TURN_VOLTS - Turret.ENCODER_MIN_VOLTS));
 
         beam(beamSlot1, RailPlant.SLOT_1);
         beam(beamSlot3, RailPlant.SLOT_3);

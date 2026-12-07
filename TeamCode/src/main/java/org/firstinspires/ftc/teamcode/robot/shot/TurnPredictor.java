@@ -16,25 +16,21 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * TURN_TIME_CONSTANT_SEC (it has to speed up and slow down, so it doesn't follow the stick
  * at once). Let go of the stick and the model keeps turning for a moment, like the robot.
  *
- * Two outputs, both for LEAD_SEC ahead (the turret's own delay: loop time, servo reaction):
- *   - headingAheadDeg(): how far the robot will have turned by then. Aim at the goal from
- *     the heading plus this, and the turret is already there when the robot is.
- *   - feedforwardRateDegPerSec(): how fast the robot will be turning then, plus extra
- *     while it speeds up or slows down (TURRET_RESPONSE_SEC), because the turret needs
- *     time to speed up too. The turret's target moves at minus this, so it goes to
- *     Turret.setTargetRateDegPerSec as -rate, where KV turns it into a push with no lag.
+ * The output is headingAheadDeg(): how far the robot will have turned LEAD_SEC from now
+ * (the turret's own delay: loop time, servo travel). Aim at the goal from the heading plus
+ * this, and the turret is already there when the robot is.
  *
- * Only the lead and the feedforward come from the model. The aim itself is still worked out
+ * Only the lead comes from the model. The aim itself is still worked out
  * every loop from the real Pinpoint pose, so a wrong model number makes it lag or lead a
  * little while turning, never aim at the wrong spot when still. Being shoved isn't in the
- * model: the PID catches that, as before.
+ * model: the next loop's aim catches that.
  *
  * Pedro's Mecanum scales all four wheel powers down together when one would go past 1, so
  * turning while driving at full stick turns slower. effectiveTurn() does the same.
  */
 @Configurable
 public class TurnPredictor {
-    /** Off: no lead and no feedforward from the stick (the turret works as before). */
+    /** Off: no lead from the stick (the turret just goes to the aim). */
     public static boolean ENABLED = true;
     // TODO(11): Continuous Test, robot on the field: hold the turn stick fully (no drive stick, slow mode off) and read "Yaw rate measured" once it is steady.
     /** How fast the robot turns at full turn power, deg/s. */
@@ -43,18 +39,8 @@ public class TurnPredictor {
     /** Seconds for the robot to close 63% of the gap to a new turn rate. */
     public static double TURN_TIME_CONSTANT_SEC = 0.15;
     // TODO(11): Continuous Test, tracking on: turn in place. Raise until the orange turret line stops trailing the yellow line, lower if it runs ahead.
-    /** How far ahead to predict, seconds: the turret's own delay. */
-    public static double LEAD_SEC = 0.05;
-    // TODO(11): Continuous Test, tracking and prediction on: snap the turn stick from 0 to full. Raise until the orange turret line no longer falls behind the yellow one at the start of the turn; lower if it jumps ahead of it.
-    /**
-     * The turret needs time to speed up too. While the robot speeds up (or slows down), the
-     * turret is asked for this many seconds' worth of the robot's acceleration on top of the
-     * robot's speed, so it is already turning fast enough when the robot is. A harder stick
-     * jump means more acceleration, so more extra push; at a steady turn it adds nothing.
-     * 0 = off.
-     */
-    public static double TURRET_RESPONSE_SEC = 0.08;
-
+    /** How far ahead to predict, seconds: the turret's own delay (servo travel included). */
+    public static double LEAD_SEC = 0.08;
     // Guards against dividing by 0 if Panels sets the time constant to 0.
     private static final double MIN_TIME_CONSTANT = 1e-3;
 
@@ -81,22 +67,6 @@ public class TurnPredictor {
         return commandedDegPerSec + (rateDegPerSec - commandedDegPerSec) * Math.exp(-Math.max(LEAD_SEC, 0) / tau);
     }
 
-    /** How fast the robot's turn rate will be changing LEAD_SEC from now, deg/s². 0 while off. */
-    public double accelAheadDegPerSec2() {
-        if (!ENABLED) return 0;
-        double tau = Math.max(TURN_TIME_CONSTANT_SEC, MIN_TIME_CONSTANT);
-        return (commandedDegPerSec - rateAheadDegPerSec()) / tau;
-    }
-
-    /**
-     * The robot turn rate the turret should be fed, deg/s: the rate LEAD_SEC ahead plus
-     * TURRET_RESPONSE_SEC of the acceleration then, so the turret speeds up in time.
-     * The turret's target turns at minus this. 0 while off.
-     */
-    public double feedforwardRateDegPerSec() {
-        return rateAheadDegPerSec() + Math.max(TURRET_RESPONSE_SEC, 0) * accelAheadDegPerSec2();
-    }
-
     /** How many degrees the robot will turn in the next LEAD_SEC (the rate above, added up over that time). 0 while off. */
     public double headingAheadDeg() {
         if (!ENABLED) return 0;
@@ -107,18 +77,16 @@ public class TurnPredictor {
 
     /**
      * Points the turret at turretDeg (the aim worked out from the real pose, robot-relative)
-     * with the stick's prediction on top: the target leads by headingAheadDeg(), and the
-     * predicted turn goes to the turret as its known target rate, so KV pushes the moment the
-     * stick moves. Main TeleOp (through Robot) and Continuous Test both aim through here.
+     * with the stick's prediction on top: the target leads by headingAheadDeg(). Main TeleOp
+     * (through Robot) and Continuous Test both aim through here.
      *
      * @param leadHeading false when the aim already came from a predicted heading
-     *                    (ShotSolver.PREDICT), so the turn isn't led twice. The rate still goes in.
+     *                    (ShotSolver.PREDICT), so the turn isn't led twice.
      */
     public void aim(Turret turret, double turretDeg, boolean leadHeading) {
+        // The robot turns one way, so the target (robot-relative) turns the other.
         double lead = leadHeading ? headingAheadDeg() : 0;
         turret.setTargetDeg(Angles.wrapDegrees(turretDeg - lead));
-        // The robot turns one way, so the target (robot-relative) turns the other.
-        if (ENABLED) turret.setTargetRateDegPerSec(-feedforwardRateDegPerSec());
     }
 
     /** The turn power the wheels really get: Pedro's Mecanum scales every wheel down together so none goes past 1. */

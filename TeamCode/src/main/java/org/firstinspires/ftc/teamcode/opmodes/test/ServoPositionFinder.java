@@ -9,8 +9,8 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
 
 /**
  * Finds servo positions (door open/closed, flower intake up/down). Move one
- * servo at a time and copy the number into Door or FlowerIntake. The coax hood
- * servo isn't here: Coax Hood Test finds its numbers (raw servo, Circle).
+ * servo at a time and copy the number into Door or FlowerIntake. The turret
+ * servos aren't here: Turret Test's raw mode finds their numbers.
  *
  * D-pad left/right: pick a servo. D-pad up/down: ±0.01. Bumpers: ±0.05.
  * Servos don't move until you press something, so nothing jumps at start.
