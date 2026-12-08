@@ -14,6 +14,7 @@ import org.firstinspires.ftc.teamcode.field.Corner;
 import org.firstinspires.ftc.teamcode.field.Field;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
+import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 
 /**
  * The robot's pose in the test OpModes. One pose follows the robot from test to
@@ -29,9 +30,15 @@ import org.firstinspires.ftc.teamcode.robot.RobotState;
  *
  * Build it before waitForStart, call start() right after it, and update() once
  * per loop.
+ *
+ * With a Drive (Locked Drive Test), Pedro's Follower owns the Pinpoint: the pose is
+ * read from and set through the Drive, and drive.update() reads the Pinpoint, so
+ * update() doesn't read it a second time.
  */
 final class TestPose {
+    /** Exactly one of these two is set: our own localizer, or the Drive whose Follower owns it. */
     private final PinpointLocalizer localizer;
+    private final Drive drive;
     private final Gamepad driver1, driver2;
     private final ElapsedTime resetTimer = new ElapsedTime();
 
@@ -43,8 +50,28 @@ final class TestPose {
 
     TestPose(HardwareMap hardwareMap, Gamepad driver1, Gamepad driver2) {
         localizer = new PinpointLocalizer(hardwareMap, Constants.localizerConfig);
+        drive = null;
         this.driver1 = driver1;
         this.driver2 = driver2;
+    }
+
+    /** For an OpMode that drives with Pedro's Follower: the pose goes through the Drive. */
+    TestPose(Drive drive, Gamepad driver1, Gamepad driver2) {
+        localizer = null;
+        this.drive = drive;
+        this.driver1 = driver1;
+        this.driver2 = driver2;
+    }
+
+    private void setPose(Pose pose) {
+        if (drive != null) drive.setPose(pose);
+        else localizer.setPose(pose);
+    }
+
+    private Pose readPose() {
+        if (drive != null) return drive.pose();
+        localizer.update();
+        return localizer.pose();
     }
 
     /** The alliance last picked in a match OpMode, or red if there is none. Tests never write RobotState.alliance. */
@@ -77,7 +104,7 @@ final class TestPose {
             trusted = false;
             source = "guess, NEAR_RIGHT corner";
         }
-        localizer.setPose(lastGood);
+        setPose(lastGood);
     }
 
     /**
@@ -97,7 +124,7 @@ final class TestPose {
             trusted = true;
             source = "no recent pose, so the " + corner + " corner";
         }
-        localizer.setPose(lastGood);
+        setPose(lastGood);
     }
 
     /** One line for the init screen, for startOr(corner, maxAgeSec). */
@@ -113,12 +140,11 @@ final class TestPose {
         relocalizeButtons();
 
         if (resetting && resetTimer.seconds() >= resetWaitSec) {
-            localizer.setPose(lastGood);
+            setPose(lastGood);
             resetting = false;
         }
 
-        localizer.update();
-        Pose pose = localizer.pose();
+        Pose pose = readPose();
         // Mid-reset it reads zeros, which must not reach the turret or RobotState.
         if (resetting) return lastGood;
         if (!isNaN(pose)) {
@@ -162,13 +188,13 @@ final class TestPose {
 
     /** Heading only: x, y and trust stay, like Robot.relocalizeHeading. Refused while the pose is NaN. */
     private void toWallHeading(boolean leftWall) {
-        Pose now = resetting ? lastGood : localizer.pose();
+        Pose now = resetting ? lastGood : (drive != null ? drive.pose() : localizer.pose());
         if (isNaN(now)) return;
         relocalized(new Pose(now.x(), now.y(), Field.sideWallHeading(alliance(), leftWall)), trusted, "heading from a side wall");
     }
 
     private void relocalized(Pose pose, boolean nowTrusted, String from) {
-        localizer.setPose(pose);
+        setPose(pose);
         lastGood = pose; // so a relocalize during a Pinpoint reset is the pose it comes back to
         trusted = nowTrusted;
         source = from;

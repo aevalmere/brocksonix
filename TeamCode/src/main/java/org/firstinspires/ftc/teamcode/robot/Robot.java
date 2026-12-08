@@ -19,7 +19,6 @@ import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
 import org.firstinspires.ftc.teamcode.robot.shot.TurnPredictor;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
@@ -63,14 +62,13 @@ import java.util.Set;
  */
 public class Robot {
     // OpModes may call these directly: drive, the flower intake, the aim trims (turret and shooter),
-    // and setPose/relocalize/relocalizeHeading. update() decides everything else (the intake and transfer, the door, and the shooter
+    // and setPose/relocalize/relocalizeHeading. update() decides everything else (the intake and transfer, and the shooter
     // and turret targets) from scratch every loop, so a direct call there is overwritten on the next update().
     // To change those, set shootHeld, zoneFire, upCell, unjamHeld, singleBallBursts or stopAfterOneShot instead.
     public final Drive drive;
     public final Storage storage;
     public final Intake intake;
     public final Transfer transfer;
-    public final Door door;
     public final FlowerIntake flowerIntake;
     public final Shooter shooter;
     public final Turret turret;
@@ -89,8 +87,8 @@ public class Robot {
     /** Runs the rail and intake backwards to clear a jam or spit balls out. */
     public boolean unjamHeld = false;
     /**
-     * Auto only: lets a burst start with any ball seen, even one not yet at the door. TeleOp leaves
-     * this off, so a burst needs a ball at the door (Storage.slot1Occupied()).
+     * Auto only: lets a burst start with any ball seen, even one not yet at slot 1. TeleOp leaves
+     * this off, so a burst needs a ball at slot 1 (Storage.slot1Occupied()).
      */
     public boolean singleBallBursts = false;
     /** Auto only: the burst ends by itself after the first shot is counted (RobotCommands.shoot()). */
@@ -107,7 +105,7 @@ public class Robot {
     /**
      * Feed power, flywheel RPM and turret angle from the last good aim. aim can go null
      * in the middle of a burst (NaN pose). The rail pauses then, but a ball already past
-     * the door still needs a wheel and turret that stay where they were.
+     * transfer2 still needs a wheel and turret that stay where they were.
      */
     private double lastFeedPower = 0;
     private double lastRpm = 0;
@@ -148,7 +146,6 @@ public class Robot {
         storage = new Storage(hardwareMap);
         intake = new Intake(hardwareMap);
         transfer = new Transfer(hardwareMap);
-        door = new Door(hardwareMap);
         flowerIntake = new FlowerIntake(hardwareMap);
         shooter = new Shooter(hardwareMap, voltage);
         turret = new Turret(hardwareMap);
@@ -197,19 +194,6 @@ public class Robot {
         if (isBad(now)) return false;
         setPose(new Pose(now.x(), now.y(), Field.sideWallHeading(RobotState.alliance, leftWall)), poseTrusted);
         turret.resetTrim();
-        return true;
-    }
-
-    /**
-     * Driver 2: runs the door into its open stop and back, to re-zero it (Door's class comment).
-     * Only with the CR door (Door.USE_CR); the positional door has nothing to re-zero.
-     * Refused during a burst. The rail stops and the transfer backs off while it runs.
-     *
-     * @return whether it started
-     */
-    public boolean rezeroDoor() {
-        if (isFiring() || !door.canRezero()) return false;
-        door.rezero();
         return true;
     }
 
@@ -269,9 +253,12 @@ public class Robot {
      * Call once, right after the OpMode's loop ends. Pedro writes a path's speed limit into
      * the Foresight settings and only puts the old value back when the path is let go.
      * Stopping the follower lets it go, so the limit isn't left behind for later OpModes.
+     * The intake and both transfer motors go to 0 too (transfer2 otherwise idles backward).
      */
     public void stop() {
         drive.stop();
+        intake.stop();
+        transfer.off();
     }
 
     public void update() {
@@ -313,7 +300,7 @@ public class Robot {
             lastTurretDeg = 0;
         }
         // No aim in the middle of a burst (NaN pose) keeps the last good aim. The rail pauses then
-        // (not aimed), but cutting the wheel would send a ball already past the door into a slowing wheel.
+        // (not aimed), but cutting the wheel would send a ball already past transfer2 into a slowing wheel.
         // TeleOp, with an aim: the turret leads the turn the driver just asked for (TurnPredictor),
         // like Continuous Test. In auto, or at the turret's idle 0, it just goes to the angle.
         // ShotSolver.PREDICT already aims from a predicted heading, so then the turn is not led again.
@@ -329,32 +316,23 @@ public class Robot {
         // a burst only once the shot is ready, and keeps one only while the shot can come back.
         boolean zoneShot = zoneFire && inZone && (isFiring() ? shotCanComeBack() : ready);
         FireControl.Mode wanted = (shootHeld || zoneShot) ? aimMode : FireControl.Mode.NONE;
-        // TeleOp: a ball at the door. The beams (slots 1, 3, 4) can't tell 1 stacked ball from 2,
+        // TeleOp: a ball at slot 1. The beams (slots 1, 3, 4) can't tell 1 stacked ball from 2,
         // so waiting for 2 would mean waiting for 3. Auto (singleBallBursts): any ball seen.
         boolean enoughBalls = singleBallBursts ? !storage.isEmpty() : storage.slot1Occupied();
         fireControl.update(wanted, enoughBalls, stopAfterOneShot,
-                ready, aimed, shooter.rpm(), shooter.effectiveTargetRpm(), door.isFullyOpen());
+                ready, aimed, shooter.rpm(), shooter.effectiveTargetRpm());
         shooter.setBoost(isFiring());
 
-        // Open for the whole burst: the rail feeds without stopping, and the door never closes on a ball (see FireControl).
-        if (fireControl.doorOpen()) door.open();
-        else door.close();
-
-        // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then a door re-zero (the transfer backs off). Then feed.
-        // Then stopped: while a burst waits, pauses or closes, the door is open, so the rail has to hold the balls back.
-        // Collect is the default.
+        // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then feed
+        // (transfer2 forward into the shooter). Then stopped while a burst waits or pauses, so balls stay
+        // put for the shot. Collect is the default. Every branch but feed runs transfer2 backward (see Transfer).
         if (unjamHeld) {
             intake.reverse();
-            transfer.reverse();
-        } else if (door.isRezeroing()) {
-            // The door opens for a moment: back the ball at the door away from the wheel.
-            intake.stop();
             transfer.reverse();
         } else if (fireControl.feeding()) {
             intake.feed(lastFeedPower);
             transfer.feed(lastFeedPower);
-        } else if (isFiring() || !door.isFullyClosed()) {
-            // After a burst, stay stopped until the door is closed, or the next ball reaches it half open.
+        } else if (isFiring()) {
             intake.stop();
             transfer.stop();
         } else {
@@ -362,7 +340,6 @@ public class Robot {
             transfer.collect(storage.slot1Occupied());
         }
 
-        door.update();
         flowerIntake.update();
         shooter.update();
         turret.update();
@@ -456,7 +433,6 @@ public class Robot {
         storage.addTelemetry(telemetry);
         intake.addTelemetry(telemetry);
         transfer.addTelemetry(telemetry);
-        door.addTelemetry(telemetry);
         flowerIntake.addTelemetry(telemetry);
         shooter.addTelemetry(telemetry);
         turret.addTelemetry(telemetry);

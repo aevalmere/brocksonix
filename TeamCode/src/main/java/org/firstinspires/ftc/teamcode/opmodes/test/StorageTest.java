@@ -7,15 +7,14 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Storage;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
 
 /**
  * Checks the break beams and the ball count. Block each beam by hand first,
- * then run the rail and feed real balls in. The door stays closed the whole
- * time, so balls stack up against it like in a match (find Door.CLOSED_POSITION first).
+ * then run the rail and feed real balls in. From Start transfer2 runs backward
+ * (Transfer.TRANSFER2_IDLE_POWER) the whole time, so balls stack up at slot 1 like in a match.
  *
  * Cross: rail collect on/off. Circle (hold): reverse.
  */
@@ -28,7 +27,6 @@ public class StorageTest extends LinearOpMode {
         Storage storage = new Storage(hardwareMap);
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
-        Door door = new Door(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         boolean collecting = false;
 
@@ -53,15 +51,10 @@ public class StorageTest extends LinearOpMode {
                 transfer.stop();
             }
 
-            // Written every loop, so a Panels edit to CLOSED_POSITION shows up right away.
-            door.close();
-            door.update();
-
             screen.addData("Collecting (Cross)", collecting);
             storage.addTelemetry(screen);
             intake.addTelemetry(screen);
             transfer.addTelemetry(screen);
-            door.addTelemetry(screen);
             testPose.addTelemetry(screen);
             screen.update();
         }

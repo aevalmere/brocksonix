@@ -29,7 +29,7 @@ import org.firstinspires.ftc.teamcode.util.Debouncer;
  * times DriveTest.SLOW_SCALE (Panels page "DriveTest").
  *
  * From Start the intake runs at Intake.COLLECT_POWER with no button. Balls must
- * move in, toward the door. If they go out, flip Intake.REVERSED (Panels
+ * move in, toward the shooter. If they go out, flip Intake.REVERSED (Panels
  * page "Intake").
  *
  * Left trigger (hold): reverse at Intake.REVERSE_POWER, to back balls out, even

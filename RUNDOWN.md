@@ -4,7 +4,7 @@ How the robot code runs. Part 2 follows Main TeleOp one loop at a time. Part 3 l
 
 ## 1. Overview
 
-OpModes don't decide anything. Main TeleOp turns buttons into requests on `Robot`, like `robot.shootHeld = pad.right_bumper`. An auto schedules Ivy commands that set the same requests and wait on what `Robot` reports. `Robot.update()` runs once per loop and decides the rest: where the turret points, how fast the wheel spins, when the door opens, what the rail does. TeleOp and auto share one brain, so a fix to aiming or firing helps both.
+OpModes don't decide anything. Main TeleOp turns buttons into requests on `Robot`, like `robot.shootHeld = pad.right_bumper`. An auto schedules Ivy commands that set the same requests and wait on what `Robot` reports. `Robot.update()` runs once per loop and decides the rest: where the turret points, how fast the wheel spins, what the rail does and when `transfer2` feeds a ball into the shooter. TeleOp and auto share one brain, so a fix to aiming or firing helps both.
 
 ## 2. How TeleOp runs
 
@@ -34,7 +34,7 @@ The `while (opModeIsActive())` loop in `runOpMode()`, in code order. Which butto
 | # | Code | What it does |
 |---|---|---|
 | 1 | `driverOne(gamepad1)` | Sticks go to `robot.drive.drive(...)`, field-centric (as red until an alliance is picked). The sticks are negated first, since a stick pushed up reads -1. Every loop it sets `robot.shootHeld` (RB) and `robot.unjamHeld` (LT, past `TRIGGER_THRESHOLD`) from the buttons. An LB press calls `robot.flowerIntake.toggle()`, the only thing that moves the flower intake in TeleOp. A Triangle press flips `robot.zoneFire`. Those are all of driver 1's buttons. |
-| 2 | `driverTwo(gamepad2, loopSec)` | LB and RB set `robot.upCell` to `Field.cellFromDriver(alliance, left)` (ignored without an alliance). Four buttons call `robot.relocalize(Corner)` (D-pad down `NEAR_LEFT`, D-pad up `FAR_LEFT`, Cross `NEAR_RIGHT`, Triangle `FAR_RIGHT`) and two call `robot.relocalizeHeading(leftWall)` (D-pad left, Circle). Each one that ran calls `feedback.relocalized()`. The trims are rates: the stick (zero inside `TRIM_STICK_DEADBAND`) times the rate times the loop time, counted as at most 0.1 s. Square: `robot.rezeroDoor()` (CR door only). Left stick X: `robot.turret.addTrim` at `TURRET_TRIM_RATE_DEG_PER_SEC`. Right stick Y: `robot.shooter.addTrim` at `RPM_TRIM_RATE_PER_SEC`. |
+| 2 | `driverTwo(gamepad2, loopSec)` | LB and RB set `robot.upCell` to `Field.cellFromDriver(alliance, left)` (ignored without an alliance). Four buttons call `robot.relocalize(Corner)` (D-pad down `NEAR_LEFT`, D-pad up `FAR_LEFT`, Cross `NEAR_RIGHT`, Triangle `FAR_RIGHT`) and two call `robot.relocalizeHeading(leftWall)` (D-pad left, Circle). Each one that ran calls `feedback.relocalized()`. The trims are rates: the stick (zero inside `TRIM_STICK_DEADBAND`) times the rate times the loop time, counted as at most 0.1 s. Left stick X: `robot.turret.addTrim` at `TURRET_TRIM_RATE_DEG_PER_SEC`. Right stick Y: `robot.shooter.addTrim` at `RPM_TRIM_RATE_PER_SEC`. |
 | 3 | `Scheduler.execute()` | Runs Ivy commands. TeleOp schedules none yet; the call is there so one-button macros can be added. A macro that sets `shootHeld` or `unjamHeld` must be OR-ed into `driverOne`, or the button overwrites it next loop. |
 | 4 | `robot.update()` | Reads sensors, decides, writes hardware. See 2c. |
 | 5 | `feedback.update(robot.storage, robot.warnings())` | Rumble for new warnings and full storage, light for the ball count, and the relocalize pulse on driver 1 (once no warning buzz is playing). |
@@ -42,13 +42,13 @@ The `while (opModeIsActive())` loop in `runOpMode()`, in code order. Which butto
 
 Not in this list: the bulk-read clear and the battery reading. `Robot.update()` clears the bulk cache at its top, and `VoltageCache` re-reads the battery at most every 250 ms, when the shooter asks for `compensation()`.
 
-Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual`, or hold). `Drive.drive` turns the driver's view into the field's with `Drive.driverToField`, the same rotation Drive Test uses in field-centric mode. The `Follower` writes the drive motors in `drive.update()`, inside `robot.update()`. With the sticks let go, `Drive.drive` calls `ManualDrive.driveOrHold`, which holds position once the robot is under `HOLD_BELOW_SPEED` (2 in/s), so a defender can't push it off a shot. A robot that drives the wrong way gets its motor directions fixed in `Constants.drivetrainConfig`, never its stick signs: Main TeleOp, Drive Test and Intake Test all negate the sticks the same way.
+Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual`, or hold). `Drive.drive` turns the driver's view into the field's with `Drive.driverToField`, the same rotation Drive Test uses in field-centric mode. The `Follower` writes the drive motors in `drive.update()`, inside `robot.update()`. With the sticks let go, `Drive.drive` calls Pedro's `ManualDrive.driveOrHold`, which holds position once the robot is under `HOLD_BELOW_SPEED`, so a defender can't push it off a shot. `PREDICTIVE_HOLD` (off) would instead lock at once onto the pose plus Foresight's braking prediction (`getBrakeDisplacement`), at most `MAX_PREDICTED_STOP_IN` away; on the robot it lurched back, since the brake numbers mispredict the stop. While driving with the turn stick centered, `Drive.drive` holds the heading instead of passing a zero turn: once the robot turns slower than `HOLD_HEADING_BELOW_DEG_PER_SEC` it remembers the heading and steers back to it (`Drive.headingHoldTurn`, a PD on the heading error, the short way round). Touching the turn stick, letting go of every stick (the pose hold takes over) or relocalizing drops it. A robot that drives the wrong way gets its motor directions fixed in `Constants.drivetrainConfig`, never its stick signs: Main TeleOp, Drive Test and Intake Test all negate the sticks the same way.
 
 ### 2c. Inside `Robot.update()`
 
 `Robot.update()` in `robot/Robot.java`, top to bottom. Read first, decide, write last, so every decision uses this loop's readings.
 
-1. **Read**: `bulkReads.clear()`, `drive.update()` (odometry in, drive motors out), `storage.update()` (beams), `shooter.readSensors()` (wheel RPM), `turret.readSensors()` (turret angle, from its encoder).
+1. **Read**: `bulkReads.clear()`, `drive.update()` (odometry in, drive motors out), `storage.update()` (beams), `shooter.readSensors()` (wheel RPM), `turret.readSensors()` (moves the turret's angle estimate toward where the servos were sent, at `TURRET_DEG_PER_SEC`; there is no turret sensor).
 2. **Half and aim mode**: the robot's half is `Field.cellForSide(pose.y(), half)`, with a 6 in. band so it doesn't flicker. A NaN pose keeps the last half, and the first one is the cell the last OpMode aimed at (`RobotState.targetCell`). Then `Robot.decideAimMode(upCell, half, FireControl.PASS_ENABLED)`: SHOOT with no up cell or on the up cell's half, PASS on the other half, NONE there with passing off. This runs every loop, fire held or not, so the wheel already spins for the shot or the pass.
 3. **Zone and fire**: `inZone` is true with an alliance, a good pose and any part of the robot's outline overlapping `ShootingZone` (`Robot.shootingZoneCell()`: the up cell, else the half's cell). Fire is wanted when `shootHeld` is set, or `zoneFire` is on with `inZone` and `canFire()`. `FireControl` is asked for the aim mode if fire is wanted, else NONE.
 4. **Aim**: `solve(pose, aimMode)` gives null with no alliance, a NaN in the pose or velocity, or aim mode NONE. PASS aims at `Field.passTarget(alliance, half)`. SHOOT aims at the cell on the robot's half and saves it in `RobotState.targetCell`. Either way it solves the turret angle, RPM, feed power and in-range.
@@ -57,12 +57,11 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 7. **Ready**:
    - `aimed()`: an aim that is in range, `canFire()` (alliance and trusted pose), and `turret.onTarget()` (the encoder's angle within `ON_TARGET_DEG`, 3°, and the aim inside `Turret.MIN_DEG` to `MAX_DEG`).
    - The wheel: `shooter.atSpeed()` (within `RPM_TOLERANCE`, 90).
-   - Enough balls: in TeleOp a ball at the door (`storage.slot1Occupied()`), so 1 is enough: the beams (slots 1, 3, 4) can't tell 1 stacked ball from 2, and waiting for 2 would mean waiting for 3. With `singleBallBursts` on (auto): any ball a beam sees (`!storage.isEmpty()`).
+   - Enough balls: in TeleOp a ball at slot 1 (`storage.slot1Occupied()`), so 1 is enough: the beams (slots 1, 3, 4) can't tell 1 stacked ball from 2, and waiting for 2 would mean waiting for 3. With `singleBallBursts` on (auto): any ball a beam sees (`!storage.isEmpty()`).
 8. **Fire**: `fireControl.update(...)`, then `shooter.setBoost(isFiring())`.
-9. **Door**: open while `fireControl.doorOpen()` says so.
-10. **Intake and transfer**, first match wins, the same call on both: `unjamHeld` runs them backwards (`reverse()`). Feeding runs them at the aim's feed power (`feed(...)`). A burst going, or the door not fully closed: stopped (the rail holds balls back). Otherwise they collect (`intake.collect(storage.isFull())`, `transfer.collect(storage.slot1Occupied())`).
-11. **Write**: `door.update()`, `flowerIntake.update()`, `shooter.update()`, `turret.update()` (picks the angle inside the limits and writes both turret servos). `Robot` doesn't pick the flower intake's position, even with storage full: it writes what LB or an auto command last set.
-12. **Save**: the pose goes to `RobotState` only if trusted and not NaN.
+9. **Intake and transfer**, first match wins, the same call on both: `unjamHeld` runs them backwards (`reverse()`). Feeding runs them at the aim's feed power (`feed(...)`), and `transfer2` forward into the shooter. A burst going but waiting or paused: stopped (`stop()`; the rail holds balls back). Otherwise they collect (`intake.collect(storage.isFull())`, `transfer.collect(storage.slot1Occupied())`). Every branch but feeding runs `transfer2` backward at `Transfer.TRANSFER2_IDLE_POWER`, so a ball at slot 1 can't creep into the wheel.
+10. **Write**: `flowerIntake.update()`, `shooter.update()`, `turret.update()` (picks the angle inside the limits and writes both turret servos). `Robot` doesn't pick the flower intake's position, even with storage full: it writes what LB or an auto command last set.
+11. **Save**: the pose goes to `RobotState` only if trusted and not NaN.
 
 | Guard | What happens |
 |---|---|
@@ -78,20 +77,19 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 | `Drive` | Odometry, in `follower.update()` | Four drive motors |
 | `Storage` | Three break beams (slots 1, 3, 4), debounced | Nothing |
 | `Shooter` | Wheel speed, in `readSensors()` | The wheel motor (`shooter`), in `update()`: kF (fixed friction push) + kV + kP + kI + kD + kA, times voltage compensation, from `MIN_POWER` (-1, brakes) to 1 (GNCE Ditto's: only kV and kP are on). Boost: full power when 1000+ RPM under target. |
-| `Turret` | Absolute encoder (`turretEncoder`), in `readSensors()` | Two positional servos (`turret`, `turret2`), the same position, in `update()` |
-| `Door` | Nothing: timers say fully open or closed | Servo position (with `USE_CR`, kept off: CR power, open, stall on the stop, timed close) |
+| `Turret` | Nothing (its angle is an estimate, moved in `readSensors()`) | Two positional servos (`turret`, `turret2`), the same position, in `update()` |
 | `Intake` | Nothing | Intake motor (slots 3-4), right inside `collect`, `feed`, `reverse`, `stop` (no `update()`) |
-| `Transfer` | Nothing | Both transfer motors (`transfer`, `transfer2`, slots 1-2), the same power, right inside `collect`, `feed`, `reverse`, `stop` (no `update()`) |
+| `Transfer` | Nothing | Both transfer motors, right inside `collect`, `feed`, `reverse`, `stop`, `off` (no `update()`): `transfer` (slots 1-2) collects, holds, feeds and reverses; `transfer2`, the gate at slot 1, runs forward only in `feed` and backward at its idle power in the others |
 | `FlowerIntake` | Nothing | Two servos |
 
 ### 2d. Shooting, as the driver feels it
 
-`robot/FireControl.java` runs each burst in three steps, the cases of `FireControl.update`: WAIT, FIRE, CLOSE. Its tests are in `FireControlTest`.
+`robot/FireControl.java` runs each burst in two steps, the cases of `FireControl.update`: WAIT, FIRE. Its tests are in `FireControlTest`.
 
-- **Hold RB** (or sit in the zone with zone fire on). A burst starts once a ball is at the door (light yellow or green). The wheel is usually at speed already, since it spins whenever a ball is stored.
-- **WAIT**: the shot must stay ready for `READY_HOLD_MS` (40 ms). Then the door opens, and the rail starts once it is fully open (`Door.OPEN_TIME_MS`).
-- **FIRE**: the rail runs without stopping while RB is held. The feed power (`ShotTables.SHOT_FEED_POWER`, by distance) sets the gap between balls. The wheel sags as balls go through, and ready is not asked again. The rail pauses only while the aim is off or the wheel is more than `BURST_RPM_FLOOR` (600) under target, and goes again when both are back. Running out of balls doesn't end the burst.
-- **CLOSE**: let go (or leave the zone, with zone fire on and RB not held) and the rail stops at once. The door stays open `DOOR_CLOSE_DELAY_MS` (100 ms) so it doesn't close on a ball already past it. Then it closes, and the rail stays stopped until it is fully closed (`Door.CLOSE_TIME_MS`, 150 ms), then collects.
+- **Hold RB** (or sit in the zone with zone fire on). A burst starts once a ball is at slot 1 (light yellow or green). The wheel is usually at speed already, since it spins whenever a ball is stored.
+- **WAIT**: the shot must stay ready for `READY_HOLD_MS` (40 ms). Then it feeds at once.
+- **FIRE**: the rail feeds without stopping while RB is held: the transfer and intake at the feed power, and `transfer2` forward into the shooter. The feed power (`ShotTables.SHOT_FEED_POWER`, by distance) sets the gap between balls. The wheel sags as balls go through, and ready is not asked again. The rail pauses (transfer stopped, `transfer2` back to idle reverse, burst still live) only while the aim is off or the wheel is more than `BURST_RPM_FLOOR` (600) under target, and goes again when both are back. Running out of balls doesn't end the burst.
+- **Letting go**: let go (or leave the zone, with zone fire on and RB not held) and the burst ends at once: the rail stops, `transfer2` goes back to idle reverse, and the rail collects again. A shoot/pass switch and `stopAfterOneShot` with a counted shot end it the same way. Shots are counted only during FIRE.
 - **Shot count**: a shot counts when the RPM falls `SHOT_DIP_RPM` (150) under the highest reading of the last `DIP_WINDOW_MS` (100 ms). It is for telemetry and auto's `shoot()`. If the rail runs `NO_SHOT_WARN_MS` (400) with no shot counted, the "Fire" line says "jam?".
 - **Trims** (driver 2's sticks): the turret and the RPM. A corner relocalize resets all of them; a heading-only one resets only the turret trim.
 - **Shoot or pass**: set by the aim mode (2c, step 2), not by a button. On the half the up cell isn't on, firing passes, from `PASS_RPM` and `PASS_FEED_POWER` (placeholders). Crossing the half line mid-burst ends the burst, and the new one waits for its own ready.
@@ -103,7 +101,7 @@ Warnings come from `Robot.warnings()`, with text in `robot/Warning.java`. Teleme
 
 ### 2e. Stop
 
-After the loop: `feedback.stop()` ends the rumble, and `robot.stop()` calls `drive.stop()`, which stops the `Follower`. Letting go of a path makes Pedro put back any speed limit the path wrote into the Foresight settings. `robot.stop()` touches nothing else.
+After the loop: `feedback.stop()` ends the rumble, and `robot.stop()` calls `drive.stop()`, which stops the `Follower`. Letting go of a path makes Pedro put back any speed limit the path wrote into the Foresight settings. It also calls `intake.stop()` and `transfer.off()`, which sets both transfer motors to 0 (`transfer2` otherwise idles backward). It touches nothing else.
 
 ## 3. Commands for autonomous
 
@@ -229,6 +227,8 @@ An auto made in Zenith is a file, `autos/<name>.auto.json`: a list of steps (dri
 5. The loop is `periodic` (empty), `Scheduler.execute()`, then `afterLoop`, which is `robot.update()`. That is the same order as the auto loop in 3a, so `follower.update()` runs once per loop.
 6. Each path step is a Pedro path with a time limit: its own `timeoutS`, or `PATH_TIMEOUT_SECONDS` divided by the path's speed fraction. `atSpeed` lowers Foresight's top speed for that path only.
 7. Stop: `onStop` calls `robot.stop()`, which puts back any speed limit.
+
+Our autos: "Garden Flowers" (`autos/garden-flowers.auto.json`): a 0.1 s wait so `Robot.update()` reads the beams (a `shootAll` as the very first command otherwise sees empty storage and ends at once), `shootAll` the preload at the start, the GARDEN POLLEN intake first (facing 180), one straight line out of the corner (holding 180 for 4 in., then turning, then front first) to a shoot stop 8 in. short of the far-wall FLOWER (facing 90) and `shootAll`, `flowerDown` and straight into that FLOWER, `waitUntilFull` (1 s at most), straight back to the shoot stop with `flowerUp` running alongside and `shootAll`, then a curve down to the alliance-wall FLOWER's line, ending level on it at 180, and a separate 12 in. straight line (`IntakePoses.FLOWER_APPROACH`) into that FLOWER with `flowerDown` as the line starts, `waitUntilFull`, back out about halfway to the start without turning (still 180) with `flowerUp`, and `shootAll`.
 
 Pose handoff to TeleOp is the same as in 3a. The same OpMode runs in the desktop sim (`ZenithAutoHeadlessTest`): the sim overrides `buildRobot()` to hand in a simulated follower and mechanisms, and the rest of the code is the real code.
 

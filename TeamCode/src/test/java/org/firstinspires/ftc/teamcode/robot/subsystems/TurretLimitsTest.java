@@ -7,12 +7,12 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-/** Turret: which angle inside the limits it picks, the servo position for an angle, and how an encoder reading is unwrapped. */
+/** Turret: which angle inside the limits it picks, the servo position for an angle and back, and the angle estimate. */
 public class TurretLimitsTest {
     private static final double EPS = 1e-9;
 
-    private double min, max, center, degPerPosition;
-    private boolean reversed;
+    private double min, max, center, degPerPosition, turret2Offset;
+    private boolean reversed, turret2Reversed;
 
     @Before
     public void setUp() {
@@ -21,9 +21,13 @@ public class TurretLimitsTest {
         center = Turret.CENTER_POSITION;
         degPerPosition = Turret.DEG_PER_POSITION;
         reversed = Turret.REVERSED;
+        turret2Offset = Turret.TURRET2_OFFSET;
+        turret2Reversed = Turret.TURRET2_REVERSED;
         Turret.CENTER_POSITION = 0.5;
         Turret.DEG_PER_POSITION = 300;
         Turret.REVERSED = false;
+        Turret.TURRET2_OFFSET = 0;
+        Turret.TURRET2_REVERSED = false;
     }
 
     @After
@@ -33,6 +37,25 @@ public class TurretLimitsTest {
         Turret.CENTER_POSITION = center;
         Turret.DEG_PER_POSITION = degPerPosition;
         Turret.REVERSED = reversed;
+        Turret.TURRET2_OFFSET = turret2Offset;
+        Turret.TURRET2_REVERSED = turret2Reversed;
+    }
+
+    @Test
+    public void turret2GetsTheSamePositionPlusItsOffset() {
+        Turret.TURRET2_OFFSET = 0.02;
+        assertEquals(0.72, Turret.turret2Position(0.7), EPS);
+    }
+
+    @Test
+    public void reversedTurret2IsMirroredThenOffset() {
+        Turret.TURRET2_REVERSED = true;
+        assertEquals(0.3, Turret.turret2Position(0.7), EPS);
+        assertEquals(0.5, Turret.turret2Position(0.5), EPS);
+        Turret.TURRET2_OFFSET = 0.02;
+        assertEquals(0.32, Turret.turret2Position(0.7), EPS);
+        // Still clipped to the servo's range.
+        assertEquals(1.0, Turret.turret2Position(0.0), EPS);
     }
 
     @Test
@@ -70,16 +93,21 @@ public class TurretLimitsTest {
     }
 
     @Test
-    public void encoderReadingLandsInsideTheTravel() {
-        // Limits within -180..180: a reading stays as it is.
-        Turret.MIN_DEG = -170;
-        Turret.MAX_DEG = 170;
-        assertEquals(-100, Turret.unwrapped(-100), EPS);
-        assertEquals(160, Turret.unwrapped(160 - 720), EPS);
-        // Limits past 180 on one side: 200 reads as -160 on the encoder, and comes back as 200.
-        Turret.MIN_DEG = -100;
-        Turret.MAX_DEG = 220;
-        assertEquals(200, Turret.unwrapped(-160), EPS);
-        assertEquals(-90, Turret.unwrapped(-90), EPS);
+    public void estimateMovesAtTheServoSpeedAndStopsOnTheTarget() {
+        // 300 deg/s for 0.1 s: 30 degrees toward the target, either way.
+        assertEquals(30, Turret.estimateToward(0, 90, 0.1, 300), EPS);
+        assertEquals(-30, Turret.estimateToward(0, -90, 0.1, 300), EPS);
+        // Closer than one step: lands on the target, never past it.
+        assertEquals(90, Turret.estimateToward(80, 90, 0.1, 300), EPS);
+        // No time, or a bad negative time: stays put.
+        assertEquals(10, Turret.estimateToward(10, 90, 0, 300), EPS);
+        assertEquals(10, Turret.estimateToward(10, 90, -1, 300), EPS);
+    }
+
+    @Test
+    public void angleForIsTheInverseOfPositionFor() {
+        assertEquals(45, Turret.angleFor(Turret.positionFor(45)), EPS);
+        Turret.REVERSED = true;
+        assertEquals(-60, Turret.angleFor(Turret.positionFor(-60)), EPS);
     }
 }

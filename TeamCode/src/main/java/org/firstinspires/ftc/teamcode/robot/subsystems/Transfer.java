@@ -11,32 +11,46 @@ import org.firstinspires.ftc.teamcode.robot.hardware.CachedMotor;
 import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 
 /**
- * The two transfer motors ("transfer" and "transfer2"). They drive the door end of the
- * rail (slots 1-2) together, always at the same power; Intake drives the intake end.
- * Positive power moves balls toward the door.
+ * The two transfer motors, which do different jobs.
  *
- * No update(): each method writes the motor right away.
+ * "transfer" drives the shooter end of the rail (slots 1-2); Intake drives the intake end.
+ * Positive power moves balls toward the shooter.
+ *
+ * "transfer2" is the gate between slot 1 and the shooter. It runs
+ * forward at TRANSFER2_SHOOT_POWER only while feeding a shot (feed()). Every other time
+ * after Start (collect, reverse, stop) it runs backward at TRANSFER2_IDLE_POWER, so a
+ * ball at slot 1 can't creep into the wheel. off() stops both, for the end of the OpMode.
+ *
+ * No update(): each method writes the motors right away. Nothing writes during INIT.
  */
 @Configurable
 public class Transfer {
-    // TODO(3): Storage Test, Cross on: the door end must move balls toward the door.
+    // TODO(3): Storage Test, Cross on: the transfer must move balls toward the shooter.
     public static boolean REVERSED = false;
-    // transfer2 runs forward, the same as transfer (checked on the robot).
-    public static boolean REVERSED_2 = false;
+    // transfer2 is mounted the other way: reversed (checked on the robot, Dec 2026).
+    public static boolean REVERSED_2 = true;
 
     // TODO(3): Lower it if balls jam or bounce.
     /** Collecting power. Feeding a shot uses ShotTables.SHOT_FEED_POWER / PASS_FEED_POWER instead (1.0). */
     public static double COLLECT_POWER = 0.5;
-    // TODO(3): Lowest power that keeps a ball seated on the closed door without the motor straining.
-    /** Once a ball sits against the closed door, push gently so the motor doesn't stall. */
+    // TODO(3): Lowest power that keeps a ball seated against transfer2 at slot 1 without the motor straining.
+    /** Once a ball sits at slot 1, push gently so the motor doesn't stall. */
     public static double HOLD_POWER = 0.15;
     // TODO(3): Storage Test, hold Circle with balls loaded: lower it (toward 0) along with Intake.REVERSE_POWER if balls fly out of the intake.
-    /** Unjam power, negative: balls move away from the door. */
+    /** Unjam power, negative: balls move away from the shooter. */
     public static double REVERSE_POWER = -1.0;
+
+    // TODO(3): Shooter Test, wheel on, hold RB with balls loaded: every ball must go into the wheel. Lower it only if balls bounce off the wheel.
+    /** transfer2 while feeding a shot: pushes the ball at slot 1 into the shooter. */
+    public static double TRANSFER2_SHOOT_POWER = 1.0;
+    // TODO(3): Storage Test, balls loaded, not shooting: the least backward power (toward 0) that keeps the ball at slot 1 out of the wheel without fighting the transfer.
+    /** transfer2 at every other time after Start, negative: holds balls back from the shooter. */
+    public static double TRANSFER2_IDLE_POWER = -0.3;
 
     private final CachedMotor motor;
     private final CachedMotor motor2;
     private String state = "stopped";
+    private boolean shooting = false;
 
     public Transfer(HardwareMap hardwareMap) {
         motor = new CachedMotor(motor(hardwareMap, HardwareNames.TRANSFER_MOTOR));
@@ -53,34 +67,48 @@ public class Transfer {
     }
 
     /** Both motors stay FORWARD. The REVERSED flags are applied here, so flipping one in Panels works live. */
-    private void setPower(double power) {
+    private void setPowers(double power, double power2) {
         motor.setPower(REVERSED ? -power : power);
-        motor2.setPower(REVERSED_2 ? -power : power);
+        motor2.setPower(REVERSED_2 ? -power2 : power2);
     }
 
-    /** Normal collecting: pull balls toward the door, and hold the front ball against it. */
+    /** Normal collecting: pull balls up to slot 1 and hold the front one there. transfer2 holds them back. */
     public void collect(boolean slot1Occupied) {
-        setPower(slot1Occupied ? HOLD_POWER : COLLECT_POWER);
+        setPowers(slot1Occupied ? HOLD_POWER : COLLECT_POWER, TRANSFER2_IDLE_POWER);
         state = slot1Occupied ? "holding" : "collecting";
+        shooting = false;
     }
 
-    /** Push balls through the open door into the shooter. */
+    /** Feed a shot: the transfer at this power, transfer2 forward at TRANSFER2_SHOOT_POWER into the shooter. */
     public void feed(double power) {
-        setPower(power);
+        setPowers(power, TRANSFER2_SHOOT_POWER);
         state = "feeding";
+        shooting = true;
     }
 
+    /** Unjam: the transfer backward at REVERSE_POWER, transfer2 at its idle reverse. */
     public void reverse() {
-        setPower(REVERSE_POWER);
+        setPowers(REVERSE_POWER, TRANSFER2_IDLE_POWER);
         state = "reversing";
+        shooting = false;
     }
 
+    /** The transfer stops; transfer2 keeps its idle reverse so no ball creeps into the wheel. */
     public void stop() {
-        setPower(0);
+        setPowers(0, TRANSFER2_IDLE_POWER);
         state = "stopped";
+        shooting = false;
+    }
+
+    /** Both motors at 0. Only for the end of the OpMode (Robot.stop()). */
+    public void off() {
+        setPowers(0, 0);
+        state = "off";
+        shooting = false;
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Transfer", state);
+        String gate = shooting ? "shooting" : "off".equals(state) ? "off" : "holding back";
+        telemetry.addData("Transfer", "%s, transfer2 %s", state, gate);
     }
 }

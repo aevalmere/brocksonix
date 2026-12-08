@@ -9,24 +9,27 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * power (ShotTables.SHOT_FEED_POWER and PASS_FEED_POWER, by distance) sets how far
  * apart the balls go. The rail doesn't stop and wait for the wheel between balls.
  *
- * A burst has three steps:
+ * "Feeding" means the transfer pushes and transfer2 (the gate at
+ * slot 1) runs forward into the shooter. Not feeding, transfer2 runs backward and
+ * holds the balls back (see Transfer).
+ *
+ * A burst has two steps:
  *
  * 1. WAIT: a burst only starts when the caller says enough balls are stored
- *    (TeleOp needs 2, auto can allow 1). The shot must be ready (Robot decides:
- *    the aim is good, and the wheel is at speed) and stay ready for READY_HOLD_MS, so one
- *    lucky reading can't start it. Then the door opens, and the rail starts once
- *    the door is fully open.
- * 2. FIRE: the rail runs. The wheel slows as balls go through, and that's
- *    expected: the ready check isn't asked again. The rail only pauses (the door
- *    stays open) while the aim is off (the `aimed` input), or while the wheel is
- *    more than BURST_RPM_FLOOR under its target. It goes again as soon as both are back.
- * 3. CLOSE: letting go of the button (or zone fire letting go: leaving the zone, or
- *    a shot that can't come back, see Robot) stops the rail at once. The door stays open
- *    DOOR_CLOSE_DELAY_MS longer, so it doesn't close on a ball that is already past
- *    it, and then the burst is over. Switching between shoot and pass mid-burst (in
- *    TeleOp, driving across the half line with an up cell picked) ends it the same
- *    way: the wheel needs a different speed, so the new burst starts like any other,
- *    once its own shot is ready.
+ *    (TeleOp: a ball at slot 1, auto can allow any ball). The shot must be ready (Robot
+ *    decides: the aim is good, and the wheel is at speed) and stay ready for
+ *    READY_HOLD_MS, so one lucky reading can't start it. Then it feeds at once.
+ * 2. FIRE: the rail feeds. The wheel slows as balls go through, and that's
+ *    expected: the ready check isn't asked again. The rail only pauses (transfer
+ *    stopped, transfer2 back to holding) while the aim is off (the `aimed` input), or
+ *    while the wheel is more than BURST_RPM_FLOOR under its target. It goes again as
+ *    soon as both are back.
+ *
+ * Letting go of the button (or zone fire letting go: leaving the zone, or a shot that
+ * can't come back, see Robot) stops the rail and ends the burst at once. Switching
+ * between shoot and pass mid-burst (in TeleOp, driving across the half line with an
+ * up cell picked) ends it the same way: the wheel needs a different speed, so the new
+ * burst starts like any other, once its own shot is ready.
  *
  * Shots are counted from the RPM: a ball hitting the wheel takes it down fast, in
  * tens of ms. A shot counts when the RPM falls SHOT_DIP_RPM below the highest reading
@@ -39,14 +42,14 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * count as one.
  *
  * The count is for telemetry and Robot.shotsFired(). It never moves the rail, except
- * with stopAfterOneShot (auto's RobotCommands.shoot()): the burst then closes by
- * itself after the first shot.
+ * with stopAfterOneShot (auto's RobotCommands.shoot()): the burst then ends by
+ * itself after the first shot. Shots are only counted during FIRE.
  */
 @Configurable
 public class FireControl {
     public enum Mode { NONE, SHOOT, PASS }
 
-    private enum Step { WAIT, FIRE, CLOSE }
+    private enum Step { WAIT, FIRE }
 
     // TODO(7): ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
     /**
@@ -62,9 +65,6 @@ public class FireControl {
     // TODO(6): Main TeleOp, hold RB with 4 balls: watch the lowest RPM during the burst. Set this well past that sag, so a normal burst never pauses; lower it if the last balls of a burst fall short. 0 turns the check off.
     /** Mid-burst, the rail pauses while the wheel is more than this many RPM under its target. 0 = never. */
     public static double BURST_RPM_FLOOR = 600;
-    // TODO(6): Main TeleOp: let go of RB in the middle of a burst. Raise it if the door closes on a ball; lower it if the door stays open longer than it needs to.
-    /** After the rail stops, the door stays open this long, so it doesn't close on a ball already past it. */
-    public static double DOOR_CLOSE_DELAY_MS = 100;
     // TODO(6): Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
     /**
      * A shot counts when the RPM falls this far below the highest reading of the last
@@ -87,13 +87,11 @@ public class FireControl {
     private final ElapsedTime clock = new ElapsedTime();
     private Mode burst = Mode.NONE;
     private Step step = Step.WAIT;
-    private boolean doorOpen = false;
     private boolean feeding = false;
     /** Why the rail is paused mid-burst, for telemetry. */
     private String pauseReason = "";
     private boolean wasReady = false;
     private double readySinceMs = 0;
-    private double closeStartMs = 0;
     private double lastUpdateMs = 0;
     /** Time the rail has run since the last shot (or since the burst started), for the "no shot seen" note. */
     private double feedingWithoutShotMs = 0;
@@ -114,22 +112,21 @@ public class FireControl {
      * @param wanted           what the drivers want this loop. Robot decides it in one place: shoot or pass from
      *                         the up cell and the robot's half (pass only while PASS_ENABLED), NONE when not firing.
      * @param enoughBalls      enough balls are stored to start a burst (only checked when a burst starts)
-     * @param stopAfterOneShot the burst closes by itself after the first shot is counted (auto's shoot())
+     * @param stopAfterOneShot the burst ends by itself after the first shot is counted (auto's shoot())
      * @param ready            the shot is ready right now: the aim is good and the wheel is at speed. Only starts a burst.
      * @param aimed            the aim is good right now (the turret on target), without the wheel.
      *                         Mid-burst, the rail pauses while it is false.
      * @param rpm              flywheel speed now
      * @param targetRpm        what the flywheel is aiming for, for BURST_RPM_FLOOR
-     * @param doorFullyOpen    the door has had time to open all the way, so the rail may push balls through it
      */
     public void update(Mode wanted, boolean enoughBalls, boolean stopAfterOneShot,
-                       boolean ready, boolean aimed, double rpm, double targetRpm, boolean doorFullyOpen) {
-        update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, targetRpm, doorFullyOpen, clock.milliseconds());
+                       boolean ready, boolean aimed, double rpm, double targetRpm) {
+        update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, targetRpm, clock.milliseconds());
     }
 
     /** Same, with the time in ms passed in. Not private, so the tests can run their own clock. */
     void update(Mode wanted, boolean enoughBalls, boolean stopAfterOneShot,
-                boolean ready, boolean aimed, double rpm, double targetRpm, boolean doorFullyOpen, double nowMs) {
+                boolean ready, boolean aimed, double rpm, double targetRpm, double nowMs) {
         double loopMs = nowMs - lastUpdateMs;
         lastUpdateMs = nowMs;
 
@@ -142,7 +139,7 @@ public class FireControl {
 
         switch (step) {
             case WAIT:
-                // Nothing has gone through the door yet, so letting go ends the burst right away,
+                // Nothing has been fed yet, so letting go ends the burst right away,
                 // and a switch between shoot and pass just changes what it waits for.
                 if (wanted == Mode.NONE) {
                     endBurst();
@@ -151,26 +148,18 @@ public class FireControl {
                 burst = wanted;
                 if (ready && !wasReady) readySinceMs = nowMs;
                 wasReady = ready;
-                if (ready && nowMs - readySinceMs >= READY_HOLD_MS) {
-                    doorOpen = true;
-                    if (doorFullyOpen) startFiring(rpm, nowMs);
-                }
+                if (ready && nowMs - readySinceMs >= READY_HOLD_MS) startFiring(rpm, nowMs);
                 break;
             case FIRE:
                 boolean shot = watchForShot(rpm, nowMs);
                 if (wanted != burst || (stopAfterOneShot && shot)) {
-                    startClosing(nowMs);
+                    endBurst();
                     break;
                 }
                 boolean wheelTooSlow = BURST_RPM_FLOOR > 0 && rpm < targetRpm - BURST_RPM_FLOOR;
                 feeding = aimed && !wheelTooSlow;
                 pauseReason = !aimed ? "aim off" : wheelTooSlow ? "wheel under BURST_RPM_FLOOR" : "";
                 if (feeding) feedingWithoutShotMs += loopMs;
-                break;
-            case CLOSE:
-                // A ball already past the door still hits the wheel, so the count goes on.
-                watchForShot(rpm, nowMs);
-                if (nowMs - closeStartMs >= DOOR_CLOSE_DELAY_MS) endBurst();
                 break;
         }
     }
@@ -186,16 +175,9 @@ public class FireControl {
         remember(rpm, nowMs);
     }
 
-    private void startClosing(double nowMs) {
-        step = Step.CLOSE;
-        feeding = false;
-        closeStartMs = nowMs;
-    }
-
     private void endBurst() {
         burst = Mode.NONE;
         step = Step.WAIT;
-        doorOpen = false;
         feeding = false;
         // Or the next burst would skip the READY_HOLD_MS wait if this one ended while ready.
         wasReady = false;
@@ -243,7 +225,7 @@ public class FireControl {
         return highest;
     }
 
-    /** True from the first press until the door has closed after the burst. */
+    /** True from the first press until the burst ends. */
     public boolean isFiring() {
         return burst != Mode.NONE;
     }
@@ -251,10 +233,6 @@ public class FireControl {
     /** The rail should push balls into the shooter now. */
     public boolean feeding() {
         return feeding;
-    }
-
-    public boolean doorOpen() {
-        return doorOpen;
     }
 
     /** Shots counted since this object was built. Unlike the per-burst count, it never resets. */
@@ -266,7 +244,6 @@ public class FireControl {
         if (!isFiring()) return "idle";
         String doing;
         if (step == Step.WAIT) doing = "waiting for the shot";
-        else if (step == Step.CLOSE) doing = "closing";
         else if (feeding) doing = "feeding";
         else doing = "paused (" + pauseReason + ")";
         String text = burst + " " + doing + ", shots " + shots;

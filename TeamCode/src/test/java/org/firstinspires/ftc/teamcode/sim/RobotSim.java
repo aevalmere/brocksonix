@@ -9,7 +9,6 @@ import org.firstinspires.ftc.teamcode.agateflow.TestRobot;
 import org.firstinspires.ftc.teamcode.field.Field;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Shooter;
@@ -19,8 +18,6 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Angles;
 import org.horizon36596.simloop.config.DrivetrainSimConfig;
 import org.horizon36596.simloop.config.PositionalServoSimConfig;
-import org.horizon36596.simloop.fakehardware.FakeAnalogInput;
-import org.horizon36596.simloop.fakehardware.FakeCRServo;
 import org.horizon36596.simloop.fakehardware.FakeDigitalChannel;
 import org.horizon36596.simloop.fakehardware.FakeGoBildaPinpoint;
 import org.horizon36596.simloop.fakehardware.FakeHardwareMap;
@@ -38,15 +35,14 @@ import org.horizon36596.simloop.plant.PositionalServoPlant;
  * - Drive: the four motors under Pedro's real Mecanum, a MecanumDrivePlant, and a
  *   Pinpoint fed from where the plant really is. Speeds, lag and grip are TestRobot's
  *   (DriveModel's guesses), the same robot the AgateFlow tests drive.
- * - Shooter: FlywheelPlant. Turret: its two positional servos, as servo plants, with the
- *   encoder's voltage worked out from the first servo's angle. Door and flower intake: servo plants.
- * - Storage: RailPlant moves the balls with the intake and transfer motors (transfer and
- *   transfer2 run at the same power, so the rail follows transfer), lets them through the
- *   door to the wheel and drives the three beams.
+ * - Shooter: FlywheelPlant. Turret: its two positional servos, as servo plants (no sensor:
+ *   Turret estimates its angle itself). Flower intake: servo plants.
+ * - Storage: RailPlant moves the balls with the intake and transfer motors, lets them
+ *   past slot 1 to the wheel only while transfer2 runs forward, and drives the three beams.
  * - Not here: the field and anything to bump into, and battery sag (the voltage stays at VOLTS).
  *
  * The sim takes the robot as wired the way the code says: motor directions from
- * Constants, the REVERSED flags, the beam polarity and the turret encoder settings.
+ * Constants, the REVERSED flags, and the beam polarity.
  * It checks the code's logic and timing, not the wiring.
  *
  * Poses are in Zenith's frame, (0, 0) at the field center (ZenithFrame): the plant
@@ -82,17 +78,8 @@ public final class RobotSim {
     static final double TURRET_SPEED_DEG_PER_SEC = 300;
     /** Turret servo speed in position units per second. */
     static final double TURRET_SERVO_SPEED = TURRET_SPEED_DEG_PER_SEC / Turret.DEG_PER_POSITION;
-    /** SPEC: the hub's analog port full scale, volts. */
-    static final double ANALOG_MAX_VOLTS = 3.3;
 
     // ---- Servos ----
-    // TODO(4): Film the door swinging closed to open: put its speed here, servo position per second.
-    /** PLACEHOLDER: door servo speed, position units per second (0.3 of travel in 0.12 s). */
-    static final double DOOR_SPEED = 2.5;
-    /** PLACEHOLDER: with Door.USE_CR, door travel per second at full power, closed (0) to the open stop (1). Matches Door.OPEN_TIME_MS's 55 ms. */
-    static final double DOOR_TRAVEL_PER_SEC = 1000.0 / 55;
-    /** A ball gets past the door once it is this far from closed toward open. */
-    static final double DOOR_OPEN_ENOUGH = 0.8;
     // TODO(14): Film the flower intake coming up: its servo speed, position units per second.
     /** PLACEHOLDER: flower intake servo speed, position units per second. */
     static final double FLOWER_SPEED = 1.5;
@@ -117,14 +104,7 @@ public final class RobotSim {
     final FakeServo turret1 = new FakeServo();
     final FakeServo turret2 = new FakeServo();
     final PositionalServoPlant turret1Plant, turret2Plant;
-    final FakeAnalogInput turretEncoder = new FakeAnalogInput(0, ANALOG_MAX_VOLTS);
 
-    // The door is a positional servo, or with Door.USE_CR a CR servo (picked when the sim is built, like Door).
-    final FakeServo doorServo = new FakeServo();
-    final PositionalServoPlant doorPlant;
-    final FakeCRServo doorCrServo = new FakeCRServo();
-    /** CR door travel: 0 closed, 1 on the open stop. It moves at its power until a stop. */
-    double crDoorTravel = 0;
     final FakeServo flowerLeftServo = new FakeServo();
     final FakeServo flowerRightServo = new FakeServo();
     final PositionalServoPlant flowerLeftPlant, flowerRightPlant;
@@ -185,16 +165,11 @@ public final class RobotSim {
 
         hardwareMap.register(HardwareNames.TURRET_1, turret1);
         hardwareMap.register(HardwareNames.TURRET_2, turret2);
-        hardwareMap.register(HardwareNames.TURRET_ENCODER, turretEncoder);
         turret1Plant = new PositionalServoPlant(turret1, servo(TURRET_SERVO_SPEED));
         turret2Plant = new PositionalServoPlant(turret2, servo(TURRET_SERVO_SPEED));
         turret1Plant.setPosition(Turret.CENTER_POSITION);
         turret2Plant.setPosition(Turret.CENTER_POSITION);
 
-        if (Door.USE_CR) hardwareMap.register(HardwareNames.DOOR_SERVO, doorCrServo);
-        else hardwareMap.register(HardwareNames.DOOR_SERVO, doorServo);
-        doorPlant = new PositionalServoPlant(doorServo, servo(DOOR_SPEED));
-        doorPlant.setPosition(Door.CLOSED_POSITION);
         hardwareMap.register(HardwareNames.FLOWER_LEFT_SERVO, flowerLeftServo);
         hardwareMap.register(HardwareNames.FLOWER_RIGHT_SERVO, flowerRightServo);
         flowerLeftPlant = new PositionalServoPlant(flowerLeftServo, servo(FLOWER_SPEED));
@@ -259,35 +234,21 @@ public final class RobotSim {
 
         turret1Plant.update(dt);
         turret2Plant.update(dt);
-        doorPlant.update(dt);
-        // CR door: Door.REVERSED says the servo is mounted the other way, so the power the code meant is this.
-        double doorPower = (Door.REVERSED ? -1 : 1) * doorCrServo.getPower();
-        crDoorTravel = Math.max(0, Math.min(1, crDoorTravel + doorPower * DOOR_TRAVEL_PER_SEC * dt));
-        double doorTravel = Door.USE_CR ? crDoorTravel
-                : (doorPlant.getPosition() - Door.CLOSED_POSITION) / (Door.OPEN_POSITION - Door.CLOSED_POSITION);
         flowerLeftPlant.update(dt);
         flowerRightPlant.update(dt);
 
         // The motors stay FORWARD in the code, so a REVERSED flag says the motor is mounted the other way.
+        double gateSpeed = (Transfer.REVERSED_2 ? -1 : 1) * transfer2.getSpeed() * RailPlant.BALL_SPEED;
         double transferSpeed = (Transfer.REVERSED ? -1 : 1) * transfer.getSpeed() * RailPlant.BALL_SPEED;
         double intakeSpeed = (Intake.REVERSED ? -1 : 1) * intake.getSpeed() * RailPlant.BALL_SPEED;
-        int launched = rail.update(dt, transferSpeed, intakeSpeed, doorTravel >= DOOR_OPEN_ENOUGH, flywheel.canLaunch());
+        int launched = rail.update(dt, gateSpeed, transferSpeed, intakeSpeed, flywheel.canLaunch());
         flywheel.update(dt, VOLTS, launched);
 
         readSensors();
     }
 
-    /** Sets what the turret encoder and the beams read, and truth, from the plants. */
+    /** Sets what the beams read, and truth, from the plants. */
     private void readSensors() {
-        // The inverse of Turret.positionFor() and its encoder reading: angle from the first servo's
-        // position, then flip and add the zero back.
-        double turn = (turret1Plant.getPosition() - Turret.CENTER_POSITION) * Turret.DEG_PER_POSITION;
-        double angle = Turret.REVERSED ? -turn : turn;
-        double raw = (Turret.ENCODER_REVERSED ? -angle : angle) + Turret.ENCODER_ZERO_DEG;
-        double fraction = ((raw % 360) + 360) % 360 / 360;
-        turretEncoder.setVoltage(Turret.ENCODER_MIN_VOLTS
-                + fraction * (Turret.ENCODER_FULL_TURN_VOLTS - Turret.ENCODER_MIN_VOLTS));
-
         beam(beamSlot1, RailPlant.SLOT_1);
         beam(beamSlot3, RailPlant.SLOT_3);
         beam(beamFull, RailPlant.SLOT_4);

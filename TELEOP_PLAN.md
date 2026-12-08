@@ -14,16 +14,16 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 | Input | Action |
 |---|---|
 | Left stick | Drive, field-centric (stick up = away from the driver) |
-| Right stick X | Turn |
-| Sticks released | Hold position once the robot has slowed down, so a defender can't push it |
+| Right stick X | Turn. Centered while driving: the robot holds its heading (`Drive.HOLD_HEADING`), so strafing doesn't twist it and a bump doesn't turn it |
+| Sticks released | Hold position once the robot has slowed under `Drive.HOLD_BELOW_SPEED`, so a defender can't push it |
 | **RB (hold)** | **Fire**, from anywhere. The robot shoots or passes by itself (see Up goal, shoot or pass) |
 | **Triangle (Y)** | **Zone fire** on/off. Off at every start. While on, being in the shooting zone fires as if RB were held (see Zone fire) |
 | **LB** | **Flower intake** down/up |
 | **LT (hold)** | **Unjam**: run the rail backwards |
 
-- **Shooting is continuous.** Hold RB with 2 or more balls stored. Once the turret is on target and the wheel is at speed for 40 ms (`FireControl.READY_HOLD_MS`), the door opens and the rail feeds the balls one after another for as long as RB is held.
-- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses, with the door left open, while the turret is off target (or past its limits), or while the wheel is more than 600 RPM under its target (`FireControl.BURST_RPM_FLOOR`). It goes on by itself when both are back.
-- Let go of RB and the rail stops at once. The door closes 100 ms later (`FireControl.DOOR_CLOSE_DELAY_MS`), so it doesn't close on a ball that is already past it. With zone fire on, leaving the zone does the same when RB is not held.
+- **Shooting is continuous.** Hold RB with a ball at slot 1 (the light is yellow or green). Once the turret is on target and the wheel is at speed for 40 ms (`FireControl.READY_HOLD_MS`), the rail feeds the balls into the shooter one after another for as long as RB is held. `transfer2`, the gate at slot 1, runs forward only while it feeds.
+- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses (the transfer stops and `transfer2` goes back to holding the balls) while the turret is off target (or past its limits), or while the wheel is more than 600 RPM under its target (`FireControl.BURST_RPM_FLOOR`). It goes on by itself when both are back.
+- Let go of RB and the rail stops at once, and `transfer2` goes back to holding the balls. With zone fire on, leaving the zone does the same when RB is not held.
 - The rail intakes on its own. The flower intake goes up at Start, then moves only when you press LB: it stays down when storage fills (the soft rumble says full), so raise it yourself.
 - Whether RB shoots or passes, and at which cell, depends on driver 2's up cell and the half of the field the robot is on (see Up goal, shoot or pass, below).
 - LT counts as pressed past `MainTeleOp.TRIGGER_THRESHOLD` (0.5). RT, the D-pad, Circle, Square and Cross do nothing on driver 1.
@@ -41,7 +41,6 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 | Cross (A) | Relocalize: **right** corner on our wall, intake facing the driver (`Corner.NEAR_RIGHT`) |
 | Triangle (Y) | Relocalize: **right** corner on the far wall, intake facing away (`Corner.FAR_RIGHT`) |
 | Circle (B) | Relocalize the **heading only**, intake flat on the right side wall |
-| Square (X) | Re-zero the door, only with the CR door (`Door.USE_CR`, off for now; otherwise nothing): it runs into its open stop and back (`Robot.rezeroDoor()`), with the rail stopped and the transfer backing off. Refused during a burst |
 
 - The left hand does the left side and the right hand the right side, and the button points the way the intake faces: down is toward the driver, up is away, and D-pad left or Circle point at the side wall. In every spot the intake is flat on a wall. "Left" and "right" are as the driver sees them from the ALLIANCE AREA. The poses are in Relocalize poses, below.
 - A corner relocalize sets the pose, trusts it and resets every trim. A heading-only one keeps x, y and whether the pose is trusted (a heading doesn't make a guessed position right, but it does fix field-centric driving), and resets only the turret trim. It does nothing while the pose is NaN. Both need an alliance picked.
@@ -76,7 +75,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 
 - The zone is a trapezoid in front of the up cell's opening (`field/ShootingZone`; the cell on the robot's half if none is picked). The opening faces out along y and the places that can see it fan out with distance, so the short side is near the cell and the long side toward the wall.
 - Any part counts: the robot's outline (the rectangle AgateFlow uses, intake up) only has to touch the zone. The turret center can be outside it.
-- Leaving the zone stops the rail at once, unless RB is held. The door closes 100 ms later, as after letting go of RB.
+- Leaving the zone stops the rail at once, unless RB is held, as after letting go of RB.
 - Parked in the zone, the rail keeps feeding, so balls picked up there go straight through. That is on purpose.
 - The corners are `ShootingZone.RED_FAR_CORNERS` (Panels page "ShootingZone"), written for red with the FAR cell up: (48, 104), (68, 104), (90, 135), (26, 135). They are a placeholder (`TUNING_GUIDE.md`, step 12). The AUDIENCE cell's zone is the same shape mirrored across the center line (y), and blue's is mirrored across x. It is a mirror, not the 180° spin, since the cells keep their y for both alliances.
 - With the placeholder, near the short side the shot can be closer than `ShotTables.SHOT_MIN_DISTANCE` (20 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses shots outside 20 to 72 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
@@ -84,7 +83,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 
 ## Driver feedback
 
-- **Gamepad light**, on driver 1's gamepad only (PlayStation controllers only): red = no ball at the door (can't shoot), yellow = a ball at the door (1 to 3 stored, can shoot), green = 4. The beams can't tell 1 stored ball from 2.
+- **Gamepad light**, on driver 1's gamepad only (PlayStation controllers only): red = no ball at slot 1 (can't shoot), yellow = a ball at slot 1 (1 to 3 stored, can shoot), green = 4. The beams can't tell 1 stored ball from 2.
 - **Rumble**, three kinds. On driver 1's gamepad: 3 strong pulses = a new warning; a soft constant rumble = storage is full. On both gamepads: one short, strong pulse (200 ms, `Feedback.RELOCALIZE_MS`) = a relocalize just happened. Driver 2 knows the press counted, and driver 1 knows the robot can leave the corner. Driver 1 feels it after a warning buzz that is already playing, then the soft rumble comes back.
 - **Warnings** show as `!!` lines on the Driver Station. With `MainTeleOp.FULL_TELEMETRY` off (competition), they, the Goal and Zone fire lines and the loop time are all that's sent:
 
@@ -103,7 +102,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 From the 2026-27 Competition Manual (TU04). The code is built around them:
 
 - **Wired gamepads only.** Both plug into the Driver Hub by USB cable (R901). Wireless and Bluetooth gamepads are not allowed (R904). Any wired gamepad works, but the light only shows on PlayStation-style ones.
-- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: the door closes, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored and an alliance is picked.
+- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored and an alliance is picked.
 - **If INIT ever moves something** (R103 allows setting servos to a still position in INIT), it must be done before INIT ends, and after auto the drive team must wait until TELEOP has started before pressing INIT (G403). Check on the robot: `TUNING_GUIDE.md`, step 10.
 - **No endgame.** TELEOP is 2:00 with no named ENDGAME, and the code has no match timer. Watch the field clock for the 1:00 cue.
 - **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal and Zone fire lines and the loop time. The shooting zone drawing is Panels only, for practice.

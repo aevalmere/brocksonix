@@ -16,7 +16,7 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 - **GARDEN:** 4 POLLEN staged in a line from each alliance's corner, touching the wall (red: the audience wall) (10.3.1).
 - **Field:** the code uses Pedro Visualizer's 141.5 x 141.5 in., so visualizer points copy 1:1. The official field CAD is 141.17 in. between the wall rails, and the manual says about 144 (9.2). Below this robot's 12.74 in. height, the only things on the field are the HIVE frame's foot bars and legs and the 4 FLOWERS, including the brackets that hold them on top of the wall (11.44 to 11.84 in. up). Positions are in `TELEOP_PLAN.md`, "Field coordinates".
 - **Size:** 18 x 18 x 18 in. (457 mm cube) at the start (R102). Once the match starts, it may expand to 18 x 24 in. (457 x 610 mm) and 29 in. (737 mm) tall, and the limit must be mechanical, not software (R105).
-- **Actuator limit:** 8 motors and 8 servos max (R503; last season allowed 10 servos). This robot uses **8 motors** (at the limit) and **5 servos** (2 turret, door, 2 flower intake).
+- **Actuator limit:** 8 motors and 8 servos max (R503; last season allowed 10 servos). This robot uses **8 motors** (at the limit) and **4 servos** (2 turret, 2 flower intake). The door servo was removed in Dec 2026: `transfer2` now keeps the slot 1 ball out of the shooter.
 - **Match:** 30 s AUTO, 8 s transition, 2:00 TELEOP (10.4). There is no named ENDGAME. The only 60 s marks are G426's limit on NECTAR, which this robot doesn't handle, and the field's 1:00 sound cue, "FLOWER Ownership Unlocked" (Table 9-1). The code has no match timer.
 
 ## Hardware summary
@@ -25,17 +25,15 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 |-----|------|--------|--------------------|------------|-------|
 | 4 | Drivetrain | goBILDA 6000 RPM bare motor, 10:105 reduction | `frontLeft`, `frontRight`, `backLeft`, `backRight` | Control Hub motor 0 `frontLeft`, 1 `frontRight`, 2 `backLeft`, 3 `backRight` | Mecanum, 104 mm GripForce wheels |
 | 1 | Intake | goBILDA 6000 RPM bare motor, geared to about 4700 RPM | `intake` | TBD | Intake end of the rail, 38.1 mm wheels |
-| 2 | Transfer | goBILDA 6000 RPM bare motor, 20:32 reduction | `transfer`, `transfer2` | TBD | Door end of the rail, 48 mm wheels. Both always get the same power (`Transfer.REVERSED`, `REVERSED_2`) |
+| 2 | Transfer | goBILDA 6000 RPM bare motor, 20:32 reduction | `transfer`, `transfer2` | TBD | Different jobs: `transfer` drives the shooter end of the rail (slots 1-2), 48 mm wheels; `transfer2` is the gate between slot 1 and the shooter (see Transfer). `Transfer.REVERSED`, `REVERSED_2` (true) |
 | 1 | Shooter | goBILDA 6000 RPM bare motor, with encoder | `shooter` | TBD | One motor on the flywheel; the speed is read from its own encoder port |
 | 2 | Turret | Axon servo (model TBD), servo (positional) mode | `turret`, `turret2` | TBD (hub servo ports, 5 V) | Both turn the turret the same direction and get the same position. Limited travel (`Turret.MIN_DEG` to `MAX_DEG`) |
-| 1 | Turret encoder | ELC absolute encoder (analog) | `turretEncoder` | TBD (hub analog port) | On the turret itself, one turn per turret turn: the code reads the real turret angle from it |
 | 2 | Flower intake | SWYFT Slim servo | `flowerLeft`, `flowerRight` | TBD (hub servo port, 5 V) | Mounted opposite each other, mirrored |
-| 1 | Door | SWYFT Slim servo | `door` | TBD (hub servo port, 5 V) | End of the rail, before the shooter. `Door.USE_CR` (off) switches the code to a CR servo run on time, for later (configure `door` as a Continuous Rotation Servo then) |
 | 2 | Rail break beams | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamSlot1`, `beamSlot3` | TBD (digital port) | `beamSlot1` at slot 1, `beamSlot3` at slot 3. No beam at slot 2: see Ball path and storage |
 | 1 | Intake break beam | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamFull` | TBD (digital port) | Slot 4, trips only when all 4 are stored |
 | 1 | Localization | goBILDA Pinpoint V2 | `pinpoint` | Control Hub I2C 1 | goBILDA 4-bar odometry pods |
 
-**Motors:** 8 of 8 allowed (R503): 4 drive, intake, 2 transfer, shooter. Adding a motor means taking one out. **Servos:** 5 of 8 allowed (2 turret, door, 2 flower intake). The configuration names are the constants in `robot/hardware/HardwareNames.java`; the Driver Station configuration must use them exactly.
+**Motors:** 8 of 8 allowed (R503): 4 drive, intake, 2 transfer, shooter. Adding a motor means taking one out. **Servos:** 4 of 8 allowed (2 turret, 2 flower intake). The configuration names are the constants in `robot/hardware/HardwareNames.java`; the Driver Station configuration must use them exactly.
 
 ## Control system
 
@@ -60,7 +58,7 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 | Intake front to turret center (CAD) | about 203 |
 | Flower intake touchdown to turret center | 275.3 |
 | Overall length, flower intake down | 420.7 (limit 610) |
-| Pinpoint pod offsets | see Localization (CAD estimate) |
+| Pinpoint pod offsets | see Localization (CAD, checked with PinpointTuner) |
 
 ## Mechanisms
 
@@ -73,23 +71,23 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 ### Localization
 goBILDA Pinpoint V2 odometry computer with two goBILDA 4-bar odometry pods.
 
-Pod positions from the turret center, measured off the CAD bottom view (scale 2.37 px/mm, checked against the 420.7 overall length, the 145.4 turret position and the 27 mm wedges). Accurate to a few mm. The bottom view is mirrored, so image right is robot left; if the CAD view wasn't mirrored, flip the left/right signs.
+Pod positions from the turret center, measured off the CAD bottom view (scale 2.37 px/mm, checked against the 420.7 overall length, the 145.4 turret position and the 27 mm wedges). Accurate to a few mm. The bottom view is mirrored, so image right is robot left (PinpointTuner agrees on the signs).
 
 | Pod | Measures | Forward of center | Left of center |
 |-----|----------|-------------------|----------------|
 | Forward pod (X) | forward motion | -80 mm (-3.16 in.) | +64 mm (+2.54 in.) |
 | Strafe pod (Y) | sideways motion | -39 mm (-1.55 in.) | -59 mm (-2.34 in.) |
 
-In goBILDA's Pinpoint terms: X pod offset (forward pod, left positive) = **+2.54 in.**, Y pod offset (strafe pod, forward positive) = **-1.55 in.** Confirm with the PinpointTuner.
+In goBILDA's Pinpoint terms: X pod offset (forward pod, left positive) = **+2.54 in.**, Y pod offset (strafe pod, forward positive) = **-1.55 in.** These are the values in `Constants.localizerConfig`. Two PinpointTuner runs (Dec 2026, robot turned by hand) gave x +0.96 / y -1.67 and x +2.37 / y -2.04: each matched the CAD within 0.2 in. on one axis, with hand drift spoiling the other, and both confirmed the pod directions (both REVERSED). The CAD values were kept.
 
 ### Intake
 A goBILDA 6000 RPM bare motor drives the intake end of the shared rail (slots 3 and 4) through gearing that gives about 4700 RPM at the 38.1 mm wheels. That is about 9.4 m/s surface speed at free RPM, matched to the transfer. At its furthest point the intake sits 57.55709 mm past the chassis front (about 31 mm past the wedge tips).
 
 ### Transfer
-Two goBILDA 6000 RPM bare motors (`transfer`, `transfer2`), run in sync at the same power, drive the door end of the shared rail (slots 1 and 2) through a 20:32 reduction, giving 3750 RPM at the 48 mm wheels. That is about 9.4 m/s surface speed at free RPM, matched to the intake. It pushes balls into the shooter when the door opens.
+Two goBILDA 6000 RPM bare motors, through a 20:32 reduction, giving 3750 RPM at the 48 mm wheels. That is about 9.4 m/s surface speed at free RPM, matched to the intake. They do different jobs:
 
-### Door
-SWYFT Slim servo at the end of the rail. Closed, it stops the slot 1 ball from reaching the shooter. Open, it lets balls feed into the shooter. Servo range is tuned on the robot.
+- `transfer` drives the shooter end of the shared rail (slots 1 and 2): it collects balls up to slot 1, holds the front one there, feeds a shot and reverses to unjam.
+- `transfer2` is the gate between slot 1 and the shooter. It runs forward only while a shot feeds, which pushes the slot 1 ball into the wheel. At every other time after Start it runs backward at a low power, so the ball at slot 1 can't creep into the wheel. It is mounted the other way, so `Transfer.REVERSED_2` is true. It replaced the door servo (removed Dec 2026).
 
 ### Shooter
 - One goBILDA 6000 RPM bare motor (`shooter`), with its encoder.
@@ -98,12 +96,12 @@ SWYFT Slim servo at the end of the rail. Closed, it stops the slot 1 ball from r
 - Full power is expected to be far more than needed, so the shooter should normally run well below its free speed.
 
 ### Turret
-- Two Axon servos (model TBD) in servo (positional) mode, `turret` and `turret2`, powered at 5 V from the hub. Both turn the turret the same direction and always get the same position (`Turret.TURRET2_OFFSET` lines them up if they fight).
+- Two Axon servos (model TBD) in servo (positional) mode, `turret` and `turret2`, powered at 5 V from the hub. Both turn the turret the same direction and always get the same position (`Turret.TURRET2_OFFSET` lines them up if they fight; turret2 is mounted facing the other way, so `Turret.TURRET2_REVERSED` (true) mirrors its position).
 - Current: an Axon MINI MK2 stalls at 3.2 A at 4.8 V, more than the hub's 2 A per pair of servo ports. Put the two turret servos on different port pairs, with nothing else on those pairs, or power them through a servo power module.
 - Pulse range: no code sets a PWM range, so the servos get the pulse range of the device type picked for their ports in the Driver Station configuration. `Turret.DEG_PER_POSITION` is measured with that range (Turret Test, raw mode), so changing it means measuring again.
 - Limited travel: the turret turns between `Turret.MIN_DEG` and `MAX_DEG` (placeholders, -170 to 170). A target past them shows `TURRET_LIMIT` until the robot turns.
 - Center of rotation is the center of the chassis (wedges excluded).
-- Encoder: an ELC absolute encoder (`turretEncoder`, analog) on the turret itself reads its real angle. The servos are not corrected from it; it decides when the turret is on target. Keep `MAX_DEG - MIN_DEG` at most 360, since the encoder repeats every turn.
+- No sensor: the absolute encoder came off (Dec 2026). The code estimates the turret angle from what it sent the servos and how fast they turn it (`Turret.TURRET_DEG_PER_SEC`).
 
 ### Flower intake
 - Two SWYFT Slim servos mounted opposite each other, so they turn in mirrored directions.
@@ -112,36 +110,35 @@ SWYFT Slim servo at the end of the rail. Closed, it stops the slot 1 ball from r
 
 ## Ball path and storage
 
-All storage is one straight linear rail with wheels. It holds 4 POLLEN in a single line. The intake motor drives the intake end of the rail and the two transfer motors drive the door end. The wheel sizes differ (38.1 mm intake, 48 mm transfer), but each motor is geared so both ends run at about the same surface speed (about 9.4 m/s at free RPM), so balls move along the rail without bunching or gapping.
+All storage is one straight linear rail with wheels. It holds 4 POLLEN in a single line. The intake motor drives the intake end of the rail and `transfer` drives the shooter end and `transfer2` is the gate before the shooter. The wheel sizes differ (38.1 mm intake, 48 mm transfer), but each motor is geared so both ends run at about the same surface speed (about 9.4 m/s at free RPM), so balls move along the rail without bunching or gapping.
 
 ```
  FLOWER / floor
        │
        ▼
- [flower intake] ──> ┌───────────── linear rail ─────────────┐ ──> |door| ──> [shooter] ──> HIVE CELL
-   2 servos          │ slot 4    slot 3  │  slot 2    slot 1 │      servo      1 motor
-                     │   intake motor    │ 2 transfer motors │
+ [flower intake] ──> ┌───────────── linear rail ─────────────┐ ──> |transfer2| ──> [shooter] ──> HIVE CELL
+   2 servos          │ slot 4    slot 3  │  slot 2    slot 1 │    gate motor    1 motor
+                     │   intake motor    │  transfer motor   │
                      └───────────────────────────────────────┘
                   beams at slots 4, 3          beam at slot 1
 ```
 
-Storage holds 4 POLLEN max (the G407 limit). Slots are numbered from the door back toward the intake:
+Storage holds 4 POLLEN max (the G407 limit). Slots are numbered from the shooter end back toward the intake:
 
 | Slot | Location | Driven by | Sensor |
 |------|----------|-----------|--------|
-| 1 | Against the closed door (first ball to shoot) | Transfer motors | Beam `beamSlot1` |
-| 2 | Behind slot 1, toward the intake | Transfer motors | None |
+| 1 | Against `transfer2` (first ball to shoot) | `transfer` motor, held back by `transfer2` | Beam `beamSlot1` |
+| 2 | Behind slot 1, toward the intake | `transfer` motor | None |
 | 3 | Behind slot 2 | Intake motor | Beam `beamSlot3` |
 | 4 | Intake end of the rail | Intake motor | Beam `beamFull` (trips and stays tripped only when all 4 are stored) |
 
 Break beams are Adafruit 3 mm IR break beam sensors (separate emitter and receiver). The receiver output is open collector and connects to a hub digital port; each is a "Digital Device" in the Driver Station configuration. A blocked beam reads low, checked on the robot in Breakbeam Test (`Storage.BLOCKED_READS_LOW` = true). Breakbeam Test (moves nothing, needs only the beams) and Continuous Test show each beam live, in ball-travel order (slot 4, 3, 1), and "not configured" for one missing from the configuration; Breakbeam Test also counts blocks and times them, for checking by hand.
 
-What three beams can tell: while collecting, balls stack from the door, so 0 balls blocks no beam, 1 or 2 block only slot 1 (they look the same), 3 block slots 1 and 3, and 4 block all three. `Storage` shows the count as 0, 1-2, 2-3 or 4. A ball resting at slot 2 with slot 1 clear (only while the rail is stopped) is not seen at all. A TeleOp burst needs a ball at slot 1 (`Storage.slot1Occupied()`), see `RUNDOWN.md`.
+What three beams can tell: while collecting, balls stack from slot 1, so 0 balls blocks no beam, 1 or 2 block only slot 1 (they look the same), 3 block slots 1 and 3, and 4 block all three. `Storage` shows the count as 0, 1-2, 2-3 or 4. A ball resting at slot 2 with slot 1 clear (only while the rail is stopped) is not seen at all. A TeleOp burst needs a ball at slot 1 (`Storage.slot1Occupied()`), see `RUNDOWN.md`.
 
 ## Open hardware details (TBD)
 
 - Hub and port assignment for every device
 - Exact intake gear ratio (about 4700 RPM at the wheel)
-- Pinpoint pod mounting offsets
 - Turret Axon servo model (its stall current, see Turret)
 - Turret gearing and travel (`Turret.DEG_PER_POSITION`, `MIN_DEG`, `MAX_DEG`)

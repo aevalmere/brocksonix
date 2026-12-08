@@ -24,8 +24,8 @@ import java.util.Set;
  *   stops when balls leave. A warning or relocalized buzz plays over it, then the
  *   full rumble comes back.
  *
- * Gamepad light (driver 1, PlayStation controllers only): red = no ball at the
- * door (can't shoot), yellow = a ball at the door (1 to 3 stored, a burst can
+ * Gamepad light (driver 1, PlayStation controllers only): red = no ball at
+ * slot 1 (can't shoot), yellow = a ball at slot 1 (1 to 3 stored, a burst can
  * start), green = 4. The beams can't tell 1 stacked ball from 2 (see Storage).
  */
 @Configurable

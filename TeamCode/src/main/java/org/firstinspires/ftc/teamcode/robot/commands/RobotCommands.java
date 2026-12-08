@@ -254,7 +254,7 @@ public class RobotCommands {
     /**
      * Holds shoot while a ball is stored, and for LAST_BALL_MS after storage reads empty
      * during a burst. Letting go stops the rail at once (FireControl), so letting go the
-     * moment storage reads empty could leave the last ball in the door.
+     * moment storage reads empty could leave the last ball at slot 1.
      */
     private void holdShootWhileBallsLeft() {
         boolean empty = robot.storage.isEmpty();

@@ -18,16 +18,13 @@ public final class HardwareNames {
 
     public static final String INTAKE_MOTOR = "intake";
     public static final String TRANSFER_MOTOR = "transfer";
-    // The second transfer motor: same rail, runs with "transfer" at the same power.
+    // The second transfer motor: the gate between slot 1 and the shooter (see Transfer).
     public static final String TRANSFER_2_MOTOR = "transfer2";
     public static final String SHOOTER_MOTOR = "shooter";
 
     // Two positional servos that turn the turret together, the same direction.
     public static final String TURRET_1 = "turret";
     public static final String TURRET_2 = "turret2";
-    /** The turret's absolute encoder (analog input), on the turret itself. */
-    public static final String TURRET_ENCODER = "turretEncoder";
-    public static final String DOOR_SERVO = "door";
     public static final String FLOWER_LEFT_SERVO = "flowerLeft";
     public static final String FLOWER_RIGHT_SERVO = "flowerRight";
 

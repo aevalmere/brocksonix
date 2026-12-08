@@ -25,7 +25,6 @@ import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
 import org.firstinspires.ftc.teamcode.robot.shot.TurnPredictor;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Shooter;
@@ -37,7 +36,7 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
 
 /**
  * Continuous shooting with full auto aim (turret and RPM from the pose), using the match
- * subsystems (Intake, Transfer, Shooter, Door, Turret). It needs no Foresight tuning, so it
+ * subsystems (Intake, Transfer, Shooter, Turret). It needs no Foresight tuning, so it
  * runs before Main TeleOp can. No shooting on the move yet.
  *
  * Break beams: one line per beam, in the order a ball passes them (slot 4, slot 3, slot 1),
@@ -47,20 +46,17 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  *
  * Rail, the whole ball path as Robot.update() runs it, with the real Storage (its debounce
  * and full rule). First match wins:
- * - LT: intake and transfer reverse, door closed, whatever else is held.
- * - RB held with the wheel on, door fully open: both feed at ShooterTest.FEED_POWER.
- * - RB held but the door still opening, or the door still closing after a shot: both stop,
- *   so no ball reaches a half-open door (Robot does the same).
- * - Otherwise they collect. The intake runs until storage is full (Storage.isFull(): all
- *   three beams blocked), then stops, and runs again as soon as any beam clears. The transfer runs until the slot 1 beam sees a ball, then
- *   holds it: with the door, at Transfer.HOLD_POWER against it (Transfer.collect, as in the
- *   match; set HOLD_POWER to 0 for a dead stop); with ShooterTest.USE_DOOR off (no door),
- *   it stops, since nothing else keeps the ball out of the wheel. When slot 1 clears (a
- *   ball was shot), it runs again and brings the next ball up.
- * Storage needs all three beams. With one missing the rail runs as before the beams were
- * used, and the Intake and Transfer lines say which beam is missing: the intake always
- * collects, and the transfer holds at HOLD_POWER against the door, or with no door stays
- * stopped (so balls only move up while RB feeds).
+ * - LT: intake and transfer reverse (transfer2 at its idle reverse), whatever else is held.
+ * - RB held with the wheel on: the intake and transfer feed at ShooterTest.FEED_POWER, and
+ *   transfer2 runs forward at Transfer.TRANSFER2_SHOOT_POWER into the shooter.
+ * - Otherwise they collect, and transfer2 runs backward (Transfer.TRANSFER2_IDLE_POWER) to
+ *   hold the balls back. The intake runs until storage is full (Storage.isFull(): all
+ *   three beams blocked), then stops, and runs again as soon as any beam clears. The
+ *   transfer runs until the slot 1 beam sees a ball, then holds it at Transfer.HOLD_POWER
+ *   against transfer2 (Transfer.collect, as in the match; set HOLD_POWER to 0 for a dead
+ *   stop). When slot 1 clears (a ball was shot), it runs again and brings the next ball up.
+ * Storage needs all three beams. With one missing the Intake and Transfer lines say which:
+ * the intake always collects, and the transfer holds at HOLD_POWER against transfer2.
  * The "Intake" and "Transfer" lines say what each motor is doing and why.
  *
  * Wheel: Cross turns it on and off. It runs closed loop at the RPM for the distance
@@ -117,13 +113,11 @@ public class ContinuousTest extends LinearOpMode {
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap, voltage);
-        // Null while ShooterTest.USE_DOOR is off: the door servo isn't even looked up.
-        Door door = ShooterTest.USE_DOOR ? new Door(hardwareMap) : null;
         Turret turret = new Turret(hardwareMap);
         // The same driver object the localizer uses, only for its status and Share's reset.
         GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, Constants.localizerConfig.name.get());
         int pinpointFirmware = pinpoint.getDeviceVersion();
-        // Break beams in ball-travel order: slot 4 (intake end) first, slot 1 (door) last. No slot 2 beam.
+        // Break beams in ball-travel order: slot 4 (intake end) first, slot 1 (shooter end) last. No slot 2 beam.
         DigitalChannel[] beams = TestBeams.find(hardwareMap);
         // The match's Storage runs the rail, but only with all three beams (it would throw otherwise).
         String missingBeams = Storage.missingBeams(hardwareMap);
@@ -213,62 +207,37 @@ public class ContinuousTest extends LinearOpMode {
             shooter.setTargetRpm(wheelOn ? tableRpm : 0);
             shooter.setBoost(fire);
 
-            // Door and rail. Feeding waits for the door to be fully open.
-            if (door != null) {
-                if (fire) door.open();
-                else door.close();
-            }
-            // No door: nothing to wait for.
-            boolean doorFullyOpen = door == null || door.isFullyOpen();
-            boolean doorFullyClosed = door == null || door.isFullyClosed();
-            // What each rail motor is doing and why, for the Intake and Transfer lines.
+            // Rail. What each rail motor is doing and why, for the Intake and Transfer lines.
+            // Every branch but feeding runs transfer2 backward, so no ball creeps into the wheel.
             String intakeWhy, transferWhy;
             if (reversing) {
                 intake.reverse();
                 transfer.reverse();
                 intakeWhy = transferWhy = "reversing (LT)";
-            } else if (fire && doorFullyOpen) {
+            } else if (fire) {
                 intake.feed(ShooterTest.FEED_POWER);
                 transfer.feed(ShooterTest.FEED_POWER);
-                intakeWhy = transferWhy = "feeding (RB)";
-            } else if (fire || !doorFullyClosed) {
-                // As in Robot.update(): stopped while the door moves, so no ball meets it half open.
-                intake.stop();
-                transfer.stop();
-                intakeWhy = transferWhy = fire ? "stopped, door opening" : "stopped, door closing";
+                intakeWhy = transferWhy = "feeding (RB), transfer2 shooting";
             } else if (storage == null) {
                 // No Storage: the rail can't see the balls, so nothing stops by itself.
                 intake.collect(false);
                 intakeWhy = "collecting, never stops (missing " + missingBeams + ")";
-                if (door == null) {
-                    // No door to hold against: the transfer stops, so balls don't creep into the wheel.
-                    transfer.stop();
-                    transferWhy = "stopped, no door and can't see slot 1 (missing " + missingBeams + ")";
-                } else {
-                    transfer.collect(true);
-                    transferWhy = "holding against the door, no auto-stop (missing " + missingBeams + ")";
-                }
+                transfer.collect(true);
+                transferWhy = "holding against transfer2, no auto-stop (missing " + missingBeams + ")";
             } else {
                 // The match's rule: the intake fills storage, the transfer brings a ball up to slot 1.
                 boolean full = storage.isFull();
-                boolean ballAtDoor = storage.slot1Occupied();
+                boolean ballAtSlot1 = storage.slot1Occupied();
                 intake.collect(full);
                 intakeWhy = full ? "stopped, full (all 3 beams blocked)" : "collecting";
-                if (door == null && ballAtDoor) {
-                    // No door: stopping the transfer is the only thing that keeps the ball out of the wheel.
-                    transfer.stop();
-                    transferWhy = "stopped, slot 1 blocked (no door)";
-                } else {
-                    transfer.collect(ballAtDoor);
-                    transferWhy = ballAtDoor
-                            ? String.format("holding at %.2f, slot 1 blocked", Transfer.HOLD_POWER)
-                            : "collecting, until slot 1 sees a ball";
-                }
+                transfer.collect(ballAtSlot1);
+                transferWhy = ballAtSlot1
+                        ? String.format("holding at %.2f, slot 1 blocked", Transfer.HOLD_POWER)
+                        : "collecting, until slot 1 sees a ball";
             }
 
             // Write.
             shooter.update();
-            if (door != null) door.update();
             turret.update();
 
             // Panels field: robot, goal, the line to it (yellow) and where the turret points (orange).
@@ -282,7 +251,7 @@ public class ContinuousTest extends LinearOpMode {
                             shooter.effectiveTargetRpm(), shooter.atSpeed() ? ", at speed" : "")
                     : String.format("off (table %.0f, trim %+.0f rpm)", tableRpm, rpmTrim));
             screen.addData("Fire (hold RB)", reversing ? "reversing (LT)"
-                    : fire ? (doorFullyOpen ? "feeding" : "door opening")
+                    : fire ? "feeding"
                     : wheelOn ? "not firing" : "not firing, wheel off");
             screen.addData("Intake", intakeWhy);
             screen.addData("Transfer", transferWhy);
@@ -290,8 +259,6 @@ public class ContinuousTest extends LinearOpMode {
             for (int i = 0; i < beams.length; i++) {
                 screen.addData(TestBeams.label(i), TestBeams.text(beams[i]));
             }
-            if (door != null) door.addTelemetry(screen);
-            else screen.addData("Door", "off (ShooterTest.USE_DOOR), not moved");
             screen.addData("Drive (Circle)", !fieldCentric ? "robot-centric"
                     : poseOk ? "field-centric" : "field-centric, no heading: robot-centric for now");
             screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
@@ -331,12 +298,8 @@ public class ContinuousTest extends LinearOpMode {
 
         drivetrain.stop();
         intake.stop();
-        transfer.stop();
+        transfer.off();
         shooter.setTargetRpm(0);
         shooter.update();
-        if (door != null) {
-            door.close();
-            door.update();
-        }
     }
 }

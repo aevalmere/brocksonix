@@ -22,7 +22,7 @@ import java.io.UncheckedIOException;
 /**
  * A Zenith auto OpMode as zenith deploy writes one (a ZenithAuto naming a file and
  * TeamZenithRobot), with three changes for the sim:
- * - Robot gets SimFollower's follower (buildRobot), since Constants.create() has none yet.
+ * - Robot gets SimFollower's follower (buildRobot), since Constants.create() needs the real hardware.
  * - Every step is wrapped to record when it starts and ends. It wraps
  *   TeamZenithRobot.step, so paths keep their default timeout.
  * - Each loop records where the follower thinks the robot is, where it really is

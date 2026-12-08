@@ -10,19 +10,19 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Angles;
 
 /**
- * Turret setup (two positional servos, turret and turret2, and the turret's encoder, turretEncoder). Change the turret's numbers
- * live in Panels (page "Turret") and this test's (page "TurretTest").
+ * Turret setup (two positional servos, turret and turret2; no sensor on the turret, so angles are
+ * measured by eye or with a protractor). Change the turret's numbers live in Panels (page
+ * "Turret") and this test's (page "TurretTest").
  *
  * Cross: switch between raw and aiming. It starts in raw.
- * Raw: both servos go to RAW_POSITION (turret2 plus Turret.TURRET2_OFFSET). Left stick X
- *   moves it slowly, bumpers by 0.01. Use it to set the encoder first (Turret.ENCODER_*: the
- *   screen shows its raw degrees and volts), then find Turret.CENTER_POSITION (shooter straight
- *   out the front) and DEG_PER_POSITION from the measured angle, and line up the two servos.
+ * Raw: both servos go to RAW_POSITION (turret2 mirrored if Turret.TURRET2_REVERSED, plus Turret.TURRET2_OFFSET). Left stick X
+ *   moves it slowly, bumpers by 0.01. Find Turret.CENTER_POSITION (shooter straight out the
+ *   front), then move by 0.1 and measure the turn for DEG_PER_POSITION. "Raw position means"
+ *   shows the angle the code thinks that position is: it must match what you measure.
  * TURRET1_ON / TURRET2_ON (Panels, any mode): false makes that servo limp (no signal), so the
  *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
  *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
@@ -30,11 +30,10 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *   TARGET_DEG (Panels) is the target. D-pad sets it to 0 (up), 90 (left), -90 (right),
  *   180 (down); bumpers nudge it ±10°.
  *   Square: step test. The target jumps between TARGET_DEG and TARGET_DEG + STEP_DEG every
- *     STEP_MS: watch the measured angle follow, and how long "On target" takes.
+ *     STEP_MS. Film it to time a step for Turret.TURRET_DEG_PER_SEC: "On target" must not
+ *     show before the turret really stops (the angle is an estimate at that speed).
  *   Triangle: sweep. The target turns at SWEEP_DEG_PER_SEC, like the robot turning under
  *     the turret. Past the limits the turret waits at the nearest one ("past the limits").
- * Circle (any mode): door open/closed, at Door.OPEN_POSITION / CLOSED_POSITION (Panels page
- *   "Door", live). It starts closed. Nothing else moves, so no ball feeds.
  */
 @Configurable
 @TeleOp(name = "Turret Test", group = "Test")
@@ -59,10 +58,8 @@ public class TurretTest extends LinearOpMode {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         BulkReads bulkReads = new BulkReads(hardwareMap);
         Turret turret = new Turret(hardwareMap);
-        Door door = new Door(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         boolean raw = true;
-        boolean doorOpen = false;
         boolean stepping = false;
         boolean sweeping = false;
         ElapsedTime stepTimer = new ElapsedTime();
@@ -104,9 +101,6 @@ public class TurretTest extends LinearOpMode {
                 sweeping = !sweeping;
                 stepping = false;
             }
-            if (gamepad1.circleWasPressed()) doorOpen = !doorOpen;
-            if (doorOpen) door.open();
-            else door.close();
 
             if (sweeping && !raw) TARGET_DEG += SWEEP_DEG_PER_SEC * dt;
             TARGET_DEG = Angles.wrapDegrees(TARGET_DEG);
@@ -121,18 +115,17 @@ public class TurretTest extends LinearOpMode {
             turret.setTestPosition(raw ? (Double) RAW_POSITION : null);
             turret.setTargetDeg(target);
             turret.update();
-            door.update();
 
             String test = stepping ? "step (Square)" : sweeping ? "sweep (Triangle)" : "hold";
             screen.addData("Mode (Cross)", raw ? "raw servo position" : "aiming, " + test);
-            screen.addData("Door (Circle)", "%s, open %.3f  closed %.3f",
-                    doorOpen ? "open" : "closed", Door.OPEN_POSITION, Door.CLOSED_POSITION);
             turret.addTelemetry(screen);
-            if (!raw) {
+            if (raw) {
+                screen.addData("Raw position means", "%.1f deg (Turret.angleFor)", Turret.angleFor(RAW_POSITION));
+            } else {
                 screen.addData("On target", turret.onTarget() ? "yes" : "no (moving, or past the limits)");
                 // Plain numbers, for the Panels graph.
                 screen.addData("target", turret.aimDeg());
-                screen.addData("angle", turret.angleDeg());
+                screen.addData("angle (estimate)", turret.angleDeg());
                 screen.addData("error", turret.errorDeg());
             }
             testPose.addTelemetry(screen);

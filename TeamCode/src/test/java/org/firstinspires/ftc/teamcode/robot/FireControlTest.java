@@ -11,27 +11,26 @@ import org.junit.Test;
 /**
  * FireControl on its own clock, 10 ms loops: a burst starts once the shot stays ready
  * for READY_HOLD_MS, then feeds without stopping while the wheel sags, pauses only for
- * the aim and BURST_RPM_FLOOR, stops the rail at once on release (the door a little
- * later), and stops after one shot when asked. The shot count sees a ball's quick dip
+ * the aim and BURST_RPM_FLOOR, stops the rail and ends the burst at once on release, and
+ * stops after one shot when asked. The shot count sees a ball's quick dip
  * wherever the wheel starts, and not a slow coast or a wheel speeding up.
  */
 public class FireControlTest {
     private static final double LOOP_MS = 10;
     private static final double TARGET = 3000;
 
-    private double readyHold, floor, closeDelay, dip, window, noShot;
+    private double readyHold, floor, dip, window, noShot;
 
     private FireControl fire;
     private double now;
     // This loop's inputs. Each test changes them between loops.
     private FireControl.Mode wanted;
-    private boolean enoughBalls, stopAfterOneShot, ready, aimed, doorFullyOpen;
+    private boolean enoughBalls, stopAfterOneShot, ready, aimed;
 
     @Before
     public void remember() {
         readyHold = FireControl.READY_HOLD_MS;
         floor = FireControl.BURST_RPM_FLOOR;
-        closeDelay = FireControl.DOOR_CLOSE_DELAY_MS;
         dip = FireControl.SHOT_DIP_RPM;
         window = FireControl.DIP_WINDOW_MS;
         noShot = FireControl.NO_SHOT_WARN_MS;
@@ -39,7 +38,6 @@ public class FireControlTest {
         // The defaults, in case they were tuned.
         FireControl.READY_HOLD_MS = 40;
         FireControl.BURST_RPM_FLOOR = 600;
-        FireControl.DOOR_CLOSE_DELAY_MS = 100;
         FireControl.SHOT_DIP_RPM = 150;
         FireControl.DIP_WINDOW_MS = 100;
         FireControl.NO_SHOT_WARN_MS = 400;
@@ -55,14 +53,12 @@ public class FireControlTest {
         stopAfterOneShot = false;
         ready = true;
         aimed = true;
-        doorFullyOpen = true;
     }
 
     @After
     public void putBack() {
         FireControl.READY_HOLD_MS = readyHold;
         FireControl.BURST_RPM_FLOOR = floor;
-        FireControl.DOOR_CLOSE_DELAY_MS = closeDelay;
         FireControl.SHOT_DIP_RPM = dip;
         FireControl.DIP_WINDOW_MS = window;
         FireControl.NO_SHOT_WARN_MS = noShot;
@@ -71,7 +67,7 @@ public class FireControlTest {
     /** One loop, 10 ms after the last, with the wheel at rpm. */
     private void loop(double rpm) {
         now += LOOP_MS;
-        fire.update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, TARGET, doorFullyOpen, now);
+        fire.update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, TARGET, now);
     }
 
     private void loops(int count, double rpm) {
@@ -90,12 +86,13 @@ public class FireControlTest {
         // 10, 20 and 30 ms of ready: not yet.
         for (int i = 0; i < 3; i++) {
             loop(TARGET);
-            assertFalse(fire.doorOpen());
+            assertTrue(fire.isFiring());
             assertFalse(fire.feeding());
         }
+        // 40 ms: it feeds that same loop, with nothing else to wait for.
         loop(TARGET);
-        assertTrue(fire.doorOpen());
         assertTrue(fire.feeding());
+        assertTrue(fire.status(), fire.status().contains("feeding"));
 
         // A flicker starts the wait again.
         fresh();
@@ -104,20 +101,18 @@ public class FireControlTest {
         loop(TARGET);
         ready = true;
         loops(4, TARGET);
-        assertFalse(fire.doorOpen());
+        assertFalse(fire.feeding());
         loop(TARGET);
-        assertTrue(fire.doorOpen());
+        assertTrue(fire.feeding());
     }
 
     @Test
-    public void theRailWaitsForTheDoorToOpenFully() {
-        doorFullyOpen = false;
-        loops(10, TARGET);
-        assertTrue(fire.doorOpen());
+    public void notReadyNeverFeeds() {
+        ready = false;
+        loops(20, TARGET);
+        assertTrue("the burst waits", fire.isFiring());
         assertFalse(fire.feeding());
-        doorFullyOpen = true;
-        loop(TARGET);
-        assertTrue(fire.feeding());
+        assertTrue(fire.status(), fire.status().contains("waiting for the shot"));
     }
 
     @Test
@@ -139,8 +134,7 @@ public class FireControlTest {
         aimed = false;
         loop(TARGET);
         assertFalse(fire.feeding());
-        assertTrue("the door stays open", fire.doorOpen());
-        assertTrue(fire.isFiring());
+        assertTrue("a pause keeps the burst", fire.isFiring());
         assertTrue(fire.status(), fire.status().contains("aim off"));
 
         aimed = true;
@@ -155,7 +149,7 @@ public class FireControlTest {
         assertTrue(fire.feeding());
         loop(TARGET - 601);
         assertFalse(fire.feeding());
-        assertTrue(fire.doorOpen());
+        assertTrue(fire.isFiring());
         loop(TARGET - 300);
         assertTrue(fire.feeding());
 
@@ -166,19 +160,20 @@ public class FireControlTest {
     }
 
     @Test
-    public void releaseStopsTheRailAtOnceAndClosesTheDoorAfterTheDelay() {
+    public void releaseStopsTheRailAndEndsTheBurstAtOnce() {
         startFeeding(TARGET);
         wanted = FireControl.Mode.NONE;
         loop(TARGET);
         assertFalse(fire.feeding());
-        assertTrue(fire.doorOpen());
-        assertTrue(fire.isFiring());
+        assertFalse("no delay after letting go", fire.isFiring());
+        assertEquals("idle", fire.status());
 
-        loops(9, TARGET);
-        assertTrue("90 ms after the rail stopped", fire.doorOpen());
+        // Pressing again starts a new burst, which waits READY_HOLD_MS like any other.
+        wanted = FireControl.Mode.SHOOT;
+        loops(4, TARGET);
+        assertFalse(fire.feeding());
         loop(TARGET);
-        assertFalse("100 ms after", fire.doorOpen());
-        assertFalse(fire.isFiring());
+        assertTrue(fire.feeding());
     }
 
     @Test
@@ -189,7 +184,7 @@ public class FireControlTest {
         wanted = FireControl.Mode.NONE;
         loop(TARGET);
         assertFalse(fire.isFiring());
-        assertFalse(fire.doorOpen());
+        assertFalse(fire.feeding());
     }
 
     @Test
@@ -198,13 +193,14 @@ public class FireControlTest {
         wanted = FireControl.Mode.PASS;
         loop(TARGET);
         assertFalse(fire.feeding());
-        loops(10, TARGET);
-        assertFalse(fire.isFiring());
+        assertFalse("the shoot burst ends at once", fire.isFiring());
 
         // The next loop starts the pass, which has to be ready for READY_HOLD_MS again.
         loop(TARGET);
         assertTrue(fire.status(), fire.status().startsWith("PASS"));
-        assertFalse(fire.doorOpen());
+        assertFalse(fire.feeding());
+        loops(4, TARGET);
+        assertTrue(fire.feeding());
     }
 
     @Test
@@ -217,7 +213,7 @@ public class FireControlTest {
         loop(TARGET - 200);
         assertEquals(1, fire.totalShots());
         assertFalse("the rail stops the loop the shot is counted", fire.feeding());
-        assertTrue("the door waits DOOR_CLOSE_DELAY_MS", fire.doorOpen());
+        assertFalse("and the burst ends", fire.isFiring());
 
         // RobotCommands.shoot() lets go once it sees the shot.
         wanted = FireControl.Mode.NONE;
@@ -282,7 +278,7 @@ public class FireControlTest {
         enoughBalls = false;
         loops(10, TARGET);
         assertFalse(fire.isFiring());
-        assertFalse(fire.doorOpen());
+        assertFalse(fire.feeding());
 
         enoughBalls = true;
         startFeeding(TARGET);

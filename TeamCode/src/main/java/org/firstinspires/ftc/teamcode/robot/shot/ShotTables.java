@@ -30,14 +30,22 @@ public final class ShotTables {
     /**
      * Flywheel RPM by distance to the aim point, for the topspin undershooter's fixed hood.
      * The distance is the one the shot solver aims at: the cell shifted by AIM_SHIFT_IN, and with
-     * LEAD on, led for the robot's motion. Placeholder rows: guesses, not measured.
+     * LEAD on, led for the robot's motion.
+     * Measured (Dec 2026): 31 in = straight in front of the cell, one tile from the far wall;
+     * 47 in = the tile intersection one tile from the far wall and one from our alliance wall,
+     * 48 deg off the front.
+     * The 20, 60 and 72 rows come from a ballistics model (drag, the cell opening's shape from the
+     * field CAD) fitted to those two shots. In the model the RPM rises about 50 per inch and
+     * doesn't flatten past 47 in. The angle off the front changes the RPM by less than 100,
+     * well inside the range of RPMs that score, so one table by distance is enough.
+     * 72 in needs more than the wheel's top speed (about 1 / Shooter.KV): check it.
      */
     public static double[][] SHOT_RPM = {
-            {24, 2400},
-            {36, 2500},
-            {48, 2700},
-            {60, 2900},
-            {72, 3100},
+            {20, 3250},
+            {31, 3700},
+            {47, 4500},
+            {60, 5150},
+            {72, 5770},
     };
 
     // TODO(7): Set to the closest and farthest distances where SHOT_RPM's shots really score.

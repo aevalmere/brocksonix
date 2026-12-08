@@ -4,9 +4,9 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**137 left.**
+**132 left.**
 
-## Phase 1: TeleOp, bare minimum (63 left)
+## Phase 1: TeleOp, bare minimum (54 left)
 
 ### 1. Wiring and configuration
 
@@ -14,15 +14,10 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 2. Drivetrain and localization
 
-- [ ] [DriveModel.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L51) `TUNED_VOLTS`: Write down the battery voltage while ForesightTuner runs. It is for AgateFlow (step 13), but now is the only time to read it without rerunning the tuner.
-- [ ] [Constants.java:12](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L12) `drivetrainConfig`: Run the tuners in TeamTuning.java (MecanumTuner, PinpointTuner, then ForesightTuner) and paste the results here.
-- [ ] [Constants.java:13](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L13) `drivetrainConfig`: Robot forward (heading 0) must be the intake end. Corner poses and aiming depend on it.
-- [ ] [Constants.java:14](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L14) `drivetrainConfig`: Run the Pedro Tests procedure (Localization, Line, Curve).
-- [ ] [Constants.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L29) `localizerConfig`: Pinpoint pod offsets from CAD are in ROBOT.md (X pod +2.54 in. left, Y pod -1.55 in. forward). Confirm with PinpointTuner.
-- [ ] [Constants.java:30](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L30) `localizerConfig`: Pod directions are a guess. Check them with Drive Test (push 48 in. forward and left), or run PinpointTuner.
-- [ ] [TeamTuning.java:33](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/TeamTuning.java#L33): After pasting the Foresight output into Constants (as foresightConfig()), add Tests here (code at the bottom).
-- [ ] [Drive.java:27](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L27) `HOLD_WHEN_STOPPED`: Drive around and let go. If holding feels jumpy, set false.
-- [ ] [Drive.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L29) `HOLD_BELOW_SPEED`: Drive around and let go. Raise if it rolls on before holding; lower if the hold feels jumpy.
+- [ ] [Constants.java:16](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L16) `drivetrainConfig`: Robot forward (heading 0) must be the intake end. Corner poses and aiming depend on it.
+- [ ] [Constants.java:17](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/Constants.java#L17) `drivetrainConfig`: Run the Pedro Tests procedure (Localization, Line, Curve).
+- [ ] [Drive.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L42) `HOLD_WHEN_STOPPED`: Drive around and let go. If holding feels jumpy, set false.
+- [ ] [Drive.java:44](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L44) `HOLD_BELOW_SPEED`: Drive around and let go. Raise if it rolls on before holding; lower if the hold feels jumpy.
 
 ### 3. Storage and rail
 
@@ -30,10 +25,12 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [Intake.java:27](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Intake.java#L27) `REVERSE_POWER`: Storage Test, hold Circle with balls loaded: they must back out without flying out of the intake. Lower it (toward 0) if they do.
 - [ ] [Storage.java:32](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Storage.java#L32) `DEBOUNCE_MS`: Raise (in ms) if the ball count flickers.
 - [ ] [Storage.java:34](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Storage.java#L34) `FULL_HOLD_MS`: Feed balls one at a time. Full must appear only on the 4th.
-- [ ] [Transfer.java:22](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L22) `REVERSED`: Storage Test, Cross on: the door end must move balls toward the door.
-- [ ] [Transfer.java:27](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L27) `COLLECT_POWER`: Lower it if balls jam or bounce.
-- [ ] [Transfer.java:30](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L30) `HOLD_POWER`: Lowest power that keeps a ball seated on the closed door without the motor straining.
-- [ ] [Transfer.java:33](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L33) `REVERSE_POWER`: Storage Test, hold Circle with balls loaded: lower it (toward 0) along with Intake.REVERSE_POWER if balls fly out of the intake.
+- [ ] [Transfer.java:28](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L28) `REVERSED`: Storage Test, Cross on: the transfer must move balls toward the shooter.
+- [ ] [Transfer.java:33](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L33) `COLLECT_POWER`: Lower it if balls jam or bounce.
+- [ ] [Transfer.java:36](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L36) `HOLD_POWER`: Lowest power that keeps a ball seated against transfer2 at slot 1 without the motor straining.
+- [ ] [Transfer.java:39](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L39) `REVERSE_POWER`: Storage Test, hold Circle with balls loaded: lower it (toward 0) along with Intake.REVERSE_POWER if balls fly out of the intake.
+- [ ] [Transfer.java:43](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L43) `TRANSFER2_SHOOT_POWER`: Shooter Test, wheel on, hold RB with balls loaded: every ball must go into the wheel. Lower it only if balls bounce off the wheel.
+- [ ] [Transfer.java:46](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Transfer.java#L46) `TRANSFER2_IDLE_POWER`: Storage Test, balls loaded, not shooting: the least backward power (toward 0) that keeps the ball at slot 1 out of the wheel without fighting the transfer.
 
 ### 4. Servos
 
@@ -43,28 +40,22 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 5. Turret
 
-- [ ] [Turret.java:39](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L39) `CENTER_POSITION`: Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
-- [ ] [Turret.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L42) `DEG_PER_POSITION`: Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
-- [ ] [Turret.java:45](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L45) `REVERSED`: Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
-- [ ] [Turret.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L47) `TURRET2_OFFSET`: Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
-- [ ] [Turret.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L50) `MIN_DEG`: Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range, and no more than 360 apart (the encoder repeats every turn).
-- [ ] [Turret.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L54) `ENCODER_FULL_TURN_VOLTS`: Turret Test, raw mode: turn slowly through the whole travel. Use the highest clean volts before it drops to 0.
-- [ ] [Turret.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L57) `ENCODER_MIN_VOLTS`: Same slow turn: the lowest clean volts just after it drops. Leave 0 if it reads 0.000 there.
-- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `ENCODER_ZERO_DEG`: Turret Test, raw mode: point the shooter straight out the front and copy "Turret raw encoder deg" here (-141.2 was the old turret's).
-- [ ] [Turret.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L67) `ENCODER_REVERSED`: Turret Test: "Turret angle" must go up when the turret turns counter-clockwise (seen from above). It was true on the old turret.
-- [ ] [Turret.java:70](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L70) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
+- [ ] [Turret.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L42) `CENTER_POSITION`: Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
+- [ ] [Turret.java:45](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L45) `DEG_PER_POSITION`: Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
+- [ ] [Turret.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L48) `REVERSED`: Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
+- [ ] [Turret.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L50) `TURRET2_REVERSED`: Turret Test, raw mode: turret2 only (TURRET1_ON false), move the stick: it must turn the turret the same way as turret alone. Flip if not, before setting TURRET2_OFFSET.
+- [ ] [Turret.java:53](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L53) `TURRET2_OFFSET`: Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
+- [ ] [Turret.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L56) `MIN_DEG`: Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range.
+- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
+- [ ] [Turret.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L64) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
 
 ### 6. Shooter
 
-- [ ] [FireControl.java:59](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L59) `READY_HOLD_MS`: Main TeleOp: raise if bursts start while the turret is still settling.
-- [ ] [FireControl.java:62](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L62) `BURST_RPM_FLOOR`: Main TeleOp, hold RB with 4 balls: watch the lowest RPM during the burst. Set this well past that sag, so a normal burst never pauses; lower it if the last balls of a burst fall short. 0 turns the check off.
-- [ ] [FireControl.java:65](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L65) `DOOR_CLOSE_DELAY_MS`: Main TeleOp: let go of RB in the middle of a burst. Raise it if the door closes on a ball; lower it if the door stays open longer than it needs to.
+- [ ] [FireControl.java:62](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L62) `READY_HOLD_MS`: Main TeleOp: raise if bursts start while the turret is still settling.
+- [ ] [FireControl.java:65](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L65) `BURST_RPM_FLOOR`: Main TeleOp, hold RB with 4 balls: watch the lowest RPM during the burst. Set this well past that sag, so a normal burst never pauses; lower it if the last balls of a burst fall short. 0 turns the check off.
 - [ ] [FireControl.java:68](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L68) `SHOT_DIP_RPM`: Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
 - [ ] [FireControl.java:75](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L75) `DIP_WINDOW_MS`: Shooter Test: longer than a ball's dip takes to reach SHOT_DIP_RPM (watch the RPM as a ball goes through), and far shorter than the wheel takes to coast down SHOT_DIP_RPM with the power off (Cross turns the wheel off: do it at full speed and time it).
 - [ ] [FireControl.java:78](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L78) `NO_SHOT_WARN_MS`: Main TeleOp, hold RB with balls loaded: a bit longer than the slowest time from the rail starting to the first shot counted.
-- [ ] [Door.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Door.java#L49) `REVERSED`: Only with USE_CR: open must drive the door toward its open stop. Flip if it closes instead.
-- [ ] [Door.java:55](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Door.java#L55) `STALL_MS`: Only with USE_CR: raise until every open ends pressed on the stop; keep it short, since feeding waits for it.
-- [ ] [Door.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Door.java#L58) `OPEN_HOLD_POWER`: Only with USE_CR: the least push that keeps the door on its open stop while balls feed. 0 if it stays there on its own.
 - [ ] [Shooter.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L47) `REVERSED`: Shooter Test, hold Square at low power: the wheel must turn the shooting direction. true is a guess for the new shooter.
 - [ ] [Shooter.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L49) `ENCODER_REVERSED`: RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
 - [ ] [Shooter.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L54) `KV`: Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
@@ -81,13 +72,13 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 ### 7. Shot tables
 
 - [ ] [Field.java:68](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/field/Field.java#L68) `PASS_TARGET_RED_X`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: pick where passes should land, set X and Y, and check real passes land there on both halves and none leaves the field (G405).
-- [ ] [FireControl.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L51) `PASS_ENABLED`: ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
+- [ ] [FireControl.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L54) `PASS_ENABLED`: ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
 - [ ] [ShotTables.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L29) `SHOT_RPM`: Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. Add rows where the RPM changes fast.
-- [ ] [ShotTables.java:43](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L43) `SHOT_MIN_DISTANCE`: Set to the closest and farthest distances where SHOT_RPM's shots really score.
-- [ ] [ShotTables.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L48) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
-- [ ] [ShotTables.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L66) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
-- [ ] [ShotTables.java:73](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L73) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
-- [ ] [ShotTables.java:83](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L83) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
+- [ ] [ShotTables.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L51) `SHOT_MIN_DISTANCE`: Set to the closest and farthest distances where SHOT_RPM's shots really score.
+- [ ] [ShotTables.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L56) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
+- [ ] [ShotTables.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L74) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
+- [ ] [ShotTables.java:81](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L81) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
+- [ ] [ShotTables.java:91](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L91) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
 
 ### 8. Field and relocalizing
 
@@ -95,7 +86,7 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [Field.java:81](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/field/Field.java#L81) `CENTER_TO_SIDE_WALL`: CAD outer frame rails say 149 mm (298 wide, not 280). Check with a tape.
 - [ ] [Field.java:128](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/field/Field.java#L128) `cornerPose()`: Relocalize in all 4 corners and on both side walls (driver 2: D-pad down/up, Cross, Triangle, D-pad left, Circle), drive to a taped spot, and check the pose.
 
-## Phase 2: Autonomous and competition (13 left)
+## Phase 2: Autonomous and competition (14 left)
 
 ### 9. First autonomous
 
@@ -114,9 +105,10 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 ### 10. Before competition
 
 - [ ] [MainTeleOp.java:45](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/MainTeleOp.java#L45) `FULL_TELEMETRY`: Set to false before competition.
+- [ ] [Drive.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L47) `PREDICTIVE_HOLD`: Off: on the robot (Dec 2026) it lurched back and into walls, since Foresight's brake numbers predict the stop wrong (the two tunes' strafe linear brake differ 0.093 vs 0.051). Try it again only after a Line test stops cleanly with no drive-back.
 - [ ] [PanelsSettings.java:21](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/util/PanelsSettings.java#L21) `EVENT_BUILD`: set true for event builds so Panels never starts (R704.D).
 
-## Phase 3: Make it better (25 left)
+## Phase 3: Make it better (28 left)
 
 ### 11. Shooting while moving
 
@@ -128,7 +120,7 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [ShotSolver.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L58) `USE_ACCEL`: Only if the aim twitches while driving at a steady speed: raise ACCEL_FILTER toward 0.9, or set this false.
 - [ ] [ShotSolver.java:63](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L63) `MAX_ACCEL`: Only if hard brakes still land behind the cell after VELOCITY_LATENCY_SEC: raise it toward DriveModel.TRACTION_ACCEL.
 - [ ] [ShotSolver.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L66) `MAX_ANGULAR_ACCEL`: Only if PREDICT's turret aim lags when the robot starts or stops spinning hard: raise it. If the aim twitches while turning steadily, lower it.
-- [ ] [ShotTables.java:59](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L59) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
+- [ ] [ShotTables.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L67) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
 - [ ] [TurnPredictor.java:35](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L35) `MAX_TURN_RATE_DEG_PER_SEC`: Continuous Test, robot on the field: hold the turn stick fully (no drive stick, slow mode off) and read "Yaw rate measured" once it is steady.
 - [ ] [TurnPredictor.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L38) `TURN_TIME_CONSTANT_SEC`: Continuous Test: snap the turn stick fully and back. "Yaw rate predicted" should rise and fall with "Yaw rate measured": raise this if predicted gets there first, lower it if measured does.
 - [ ] [TurnPredictor.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L41) `LEAD_SEC`: Continuous Test, tracking on: turn in place. Raise until the orange turret line stops trailing the yellow line, lower if it runs ahead.
@@ -148,6 +140,9 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [MainTeleOp.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/MainTeleOp.java#L58) `RPM_TRIM_RATE_PER_SEC`: Same as the turret trim, for shots that land short or long.
 - [ ] [MainTeleOp.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/MainTeleOp.java#L61) `TRIM_STICK_DEADBAND`: Raise it if a resting stick still moves a trim; lower it if a small push does nothing.
 - [ ] [MainTeleOp.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/teleop/MainTeleOp.java#L64) `TRIGGER_THRESHOLD`: Raise it if a resting finger fires LT; lower it if a full pull doesn't register.
+- [ ] [Drive.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L54) `HEADING_KP`: Strafe with the turn stick centered. Raise until the heading stays put; lower if it wobbles.
+- [ ] [Drive.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L57) `HEADING_KD`: Raise if the heading hold overshoots and swings back; lower if it feels sluggish.
+- [ ] [Drive.java:62](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L62) `HOLD_HEADING_BELOW_DEG_PER_SEC`: Spin fast and let go of the turn stick. Lower if it snaps back toward where you let go.
 
 ## Phase 4: AgateFlow and auto pickups (36 left)
 
@@ -158,9 +153,9 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [AgateFlow.java:113](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlow.java#L113) `CONTACT_RADIUS`: The smallest distance from the turret center to the robot's outside (the back is about 5.7 in.).
 - [ ] [AgateFlow.java:167](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlow.java#L167) `PLAN_TIME_LIMIT_MS`: Run the AgateFlow Benchmark on the Control Hub. Raise this if many plans hit it and come out slower than on the desktop; lower it if replans come back too late while driving.
 - [ ] [DriveModel.java:36](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L36) `FORWARD_SPEED_PER_VOLT`: Run DriveModelTuner (after ForesightTuner) and paste its output over these.
-- [ ] [DriveModel.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L57) `TRACTION_ACCEL`: Drive full power forward from a stop on the field tiles. If the wheels spin, lower this until the estimate matches.
-- [ ] [DriveModel.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L60) `SETTLE_SECONDS`: Drive a few short paths and time from the robot reaching the end to the follower saying it is done. Set this to that.
-- [ ] [TeamTuning.java:34](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/TeamTuning.java#L34): Add DriveModelTuner the same way as ForesightTuner (code below). It measures the numbers agateflow/DriveModel needs.
+- [ ] [DriveModel.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L61) `TRACTION_ACCEL`: Drive full power forward from a stop on the field tiles. If the wheels spin, lower this until the estimate matches.
+- [ ] [DriveModel.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/DriveModel.java#L64) `SETTLE_SECONDS`: Drive a few short paths and time from the robot reaching the end to the follower saying it is done. Set this to that.
+- [ ] [TeamTuning.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/TeamTuning.java#L48): Add DriveModelTuner the same way as ForesightTuner (code below). It measures the numbers agateflow/DriveModel needs.
 
 ### 14. Pickups: FLOWERS, GARDEN and floor POLLEN
 

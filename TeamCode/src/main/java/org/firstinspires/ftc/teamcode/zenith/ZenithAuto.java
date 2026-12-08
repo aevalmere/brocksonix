@@ -33,7 +33,7 @@ public abstract class ZenithAuto extends AutoFromFile {
         return sharedRobot;
     }
 
-    /** Builds that Robot. The headless sim overrides this to give Robot a follower, since Constants.create() has none yet. */
+    /** Builds that Robot. The headless sim overrides this to give Robot a follower, since Constants.create() needs the real hardware. */
     protected Robot buildRobot() {
         return new Robot(hardwareMap);
     }

@@ -38,7 +38,7 @@ import java.util.List;
  * PATHING preset): D-pad left and right pick the route, D-pad up switches
  * red/blue. See PlanDrawing for the colors.
  *
- * Before Pedro is tuned (Constants.create returns null) it plans with
+ * Without a follower (Constants.create returning null) it plans with
  * DriveModel's fallback numbers, which takes about as long. But with no
  * follower AgateFlow can't add speed limits, so routes that need a slow part
  * (the FLOWER and GARDEN ones) find no way.

@@ -10,7 +10,7 @@ import org.junit.Test;
 public class StorageLogicTest {
 
     @Test
-    public void ballsStackedFromTheDoor() {
+    public void ballsStackedFromSlot1() {
         assertEquals("0", Storage.countLabel(false, false, false));
         // 1 or 2 balls: only slot 1 is seen, slot 2 has no beam.
         assertEquals("1-2", Storage.countLabel(true, false, false));

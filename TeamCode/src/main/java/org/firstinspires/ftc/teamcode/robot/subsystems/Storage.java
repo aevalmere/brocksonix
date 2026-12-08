@@ -12,16 +12,16 @@ import org.firstinspires.ftc.teamcode.util.Debouncer;
 /**
  * Sees POLLEN on the rail with three break beams, at slots 1, 3 and 4.
  *
- * Slot 1 is against the door, slot 2 behind it (no beam), slot 3 behind that, and the
+ * Slot 1 is at the shooter end, against transfer2, slot 2 behind it (no beam), slot 3 behind that, and the
  * "full" beam at slot 4 only stays blocked when all 4 are stored. A ball entering also
  * crosses the full beam, so full means blocked for a while (FULL_HOLD_MS), and only with
  * the slot 1 and slot 3 beams blocked too.
  *
  * Slot 2 has no beam, so a ball there is never seen. While collecting, the transfer pulls
- * balls up to the door and the intake pushes the rest behind them, so they stack from slot 1:
+ * balls up to slot 1 and the intake pushes the rest behind them, so they stack from slot 1:
  *   0 balls: no beam.  1 or 2: slot 1 only (the two look the same).
  *   3: slots 1 and 3.  4: slots 1, 3 and full.
- * While the rail is stopped (a burst, the door moving) balls can be spread out, and a ball
+ * While the rail is stopped (a burst waiting or paused) balls can be spread out, and a ball
  * resting at slot 2 with slot 1 clear is invisible. Each method below says only what the
  * beams really know.
  */
@@ -34,7 +34,7 @@ public class Storage {
     // TODO(3): Feed balls one at a time. Full must appear only on the 4th.
     public static double FULL_HOLD_MS = 200;
 
-    /** The three beam names, door end first. */
+    /** The three beam names, shooter end first. */
     private static final String[] BEAM_NAMES = {HardwareNames.BEAM_SLOT_1, HardwareNames.BEAM_SLOT_3, HardwareNames.BEAM_FULL};
 
     private final DigitalChannel slot1Beam, slot3Beam, fullBeam;
@@ -88,12 +88,12 @@ public class Storage {
         return beam.getState() != BLOCKED_READS_LOW;
     }
 
-    /** A ball sits against the door, the next one to shoot. This is what a TeleOp burst needs to start. */
+    /** A ball sits at slot 1, the next one to shoot. This is what a TeleOp burst needs to start. */
     public boolean slot1Occupied() {
         return slot1.get();
     }
 
-    /** A ball at slot 3. With balls stacked from the door, that means at least 3. */
+    /** A ball at slot 3. With balls stacked from slot 1, that means at least 3. */
     public boolean slot3Occupied() {
         return slot3.get();
     }
@@ -122,7 +122,7 @@ public class Storage {
     }
 
     /**
-     * With balls stacked from the door, "1-2" is 1 or 2 balls and "2-3" is 3 (2 only while
+     * With balls stacked from slot 1, "1-2" is 1 or 2 balls and "2-3" is 3 (2 only while
      * they are spread out). Slot 3 alone, slot 1 clear, also shows "1-2" (slot 2 may hold one).
      */
     static String countLabel(boolean slot1, boolean slot3, boolean full) {

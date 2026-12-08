@@ -22,7 +22,6 @@ import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
-import org.firstinspires.ftc.teamcode.robot.subsystems.Door;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
@@ -42,18 +41,11 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
  *
  * No break beams needed. Cross: wheel on/off. The target is TARGET_RPM (Panels);
  * D-pad up/down changes it by a big step, left/right by a small one.
- * Continuous fire, no button: while the wheel is on, the door opens and, once it
- * is fully open, intake and transfer feed together nonstop, at any wheel speed.
- * With the wheel off the door closes, the intake keeps collecting and the
- * transfer holds balls against the door at Transfer.HOLD_POWER.
- *
- * USE_DOOR off leaves the door out: then it feeds as soon as the wheel is on, the
- * transfer stops instead of holding with the wheel off, and Triangle does nothing.
- *
- * Door positions (USE_DOOR on): with the wheel off, Triangle swings the door open/closed with the
- * rail stopped, so no ball goes through. Edit Door.OPEN_POSITION and
- * Door.CLOSED_POSITION in Panels (page "Door"); the servo follows live. (With Door.USE_CR on,
- * the door runs on Door's times instead: start with it closed.)
+ * Continuous fire, no button: while the wheel is on, intake and transfer feed together
+ * nonstop at FEED_POWER, at any wheel speed, and transfer2 runs forward at
+ * Transfer.TRANSFER2_SHOOT_POWER into the shooter. With the wheel off the intake keeps
+ * collecting, the transfer holds balls at Transfer.HOLD_POWER, and transfer2 runs
+ * backward (Transfer.TRANSFER2_IDLE_POWER) to keep them out of the wheel.
  *
  * Before the first spin, with the wheel off: hold Square to run the motor open loop at
  * low power. It must push the shooting direction; if not, flip Shooter.REVERSED in Panels
@@ -86,12 +78,6 @@ public class ShooterTest extends LinearOpMode {
     public static boolean AUTO_CELL = true;
     /** With AUTO_CELL off, which cell: true = FAR cell, false = AUDIENCE cell. */
     public static boolean FAR_CELL = true;
-    /**
-     * Off: this test and Continuous Test leave the door servo alone (never built, never
-     * written), feed as if the door were open, and stop the transfer instead of holding balls
-     * against it. Turret Test always runs the door. Read at init: change it, then Init again.
-     */
-    public static boolean USE_DOOR = true;
     /** The pose from the last OpMode is used if it was saved at most this many seconds ago; otherwise it starts at the NEAR_RIGHT corner. */
     public static double POSE_MAX_AGE_SEC = 600;
     /** Turret aims at the goal from the pose. Off: it locks at TURRET_DEG. */
@@ -109,8 +95,6 @@ public class ShooterTest extends LinearOpMode {
         BulkReads bulkReads = new BulkReads(hardwareMap);
         VoltageCache voltage = new VoltageCache(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap, voltage);
-        // Null while USE_DOOR is off: the door servo isn't even looked up.
-        Door door = USE_DOOR ? new Door(hardwareMap) : null;
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         // Moves nothing in init: Mecanum only sets directions and float mode, the Pinpoint only reads.
@@ -118,7 +102,6 @@ public class ShooterTest extends LinearOpMode {
         Turret turret = new Turret(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         boolean on = false;
-        boolean doorTestOpen = false;
 
         screen.addLine(testPose.startOrDescription(Corner.NEAR_RIGHT, POSE_MAX_AGE_SEC));
         screen.update();
@@ -140,9 +123,6 @@ public class ShooterTest extends LinearOpMode {
             drivetrain.drive(DriveTest.stickPowers(gamepad1), true);
 
             if (gamepad1.crossWasPressed()) on = !on;
-            // Door test only with the wheel off; turning the wheel on ends it.
-            if (gamepad1.triangleWasPressed() && !on && door != null) doorTestOpen = !doorTestOpen;
-            if (on) doorTestOpen = false;
             if (gamepad1.dpadUpWasPressed()) TARGET_RPM += RPM_STEP_BIG;
             if (gamepad1.dpadDownWasPressed()) TARGET_RPM -= RPM_STEP_BIG;
             if (gamepad1.dpadRightWasPressed()) TARGET_RPM += RPM_STEP_SMALL;
@@ -158,37 +138,19 @@ public class ShooterTest extends LinearOpMode {
                 shooter.setTargetRpm(on ? TARGET_RPM : 0);
             }
             shooter.setBoost(fire);
-            if (door != null) {
-                if (fire || doorTestOpen) door.open();
-                else door.close();
-            }
-            // No door: nothing to wait for.
-            boolean doorFullyOpen = door == null || door.isFullyOpen();
             // Shown only: feeding runs with the wheel either way, like before.
             boolean locked = turret.onTarget();
 
-            if (doorTestOpen) {
-                // Door test: the rail stays still, so balls don't roll into the wheel.
-                intake.stop();
-                transfer.stop();
-            } else if (fire && doorFullyOpen) {
+            if (fire) {
                 intake.feed(FEED_POWER);
                 transfer.feed(FEED_POWER);
-            } else if (fire) {
-                intake.stop();
-                transfer.stop();
-            } else if (door == null) {
-                // No door to hold against: the transfer stops, so balls don't creep into the wheel.
-                intake.collect(false);
-                transfer.stop();
             } else {
-                // No beams: the intake always collects, and the transfer holds gently against the closed door.
+                // No beams: the intake always collects, and the transfer holds gently against transfer2.
                 intake.collect(false);
                 transfer.collect(true);
             }
 
             shooter.update();
-            if (door != null) door.update();
             // No pose, nothing to aim at: the target stays, so it holds its last angle.
             if (!TRACK_GOAL) turret.setTargetDeg(TURRET_DEG);
             else if (aim != null) turret.setTargetDeg(aim.turretDeg);
@@ -203,14 +165,6 @@ public class ShooterTest extends LinearOpMode {
                     : String.format("locked at %.0f deg", TURRET_DEG),
                     turret.onTarget() ? "on target" : turret.canReach() ? "turning" : "past the limits");
             if (on && !locked) screen.addLine("Turret not there yet: these balls may miss.");
-            if (door != null) {
-                screen.addData("Door test (Triangle, wheel off)", doorTestOpen ? "door OPEN, rail stopped" : "off");
-                screen.addData("Door positions (Panels, Door)", "open %.3f  closed %.3f",
-                        Door.OPEN_POSITION, Door.CLOSED_POSITION);
-                door.addTelemetry(screen);
-            } else {
-                screen.addData("Door", "off (USE_DOOR), not moved");
-            }
             screen.addData("At speed", shooter.atSpeed());
             testPose.addTelemetry(screen);
             if (poseOk) {
@@ -236,6 +190,8 @@ public class ShooterTest extends LinearOpMode {
             screen.update();
         }
         drivetrain.stop();
+        intake.stop();
+        transfer.off();
     }
 
     /**

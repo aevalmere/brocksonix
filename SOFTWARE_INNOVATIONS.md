@@ -2,7 +2,7 @@
 
 What is new or unusual in our robot code for BIOBUZZ (2026-27), how each part works, and where to find it. Paths are under `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`. Names in capitals are Panels tunables. The numbers given for them are the current defaults, and most are still guesses until the robot is tuned.
 
-**Status (2026-12-06).** None of this has run on the robot yet. Pedro isn't tuned (`Constants.create` still returns null), so no match OpMode can start. The robot changed on 2026-12-06: one shooter motor (a topspin undershooter with a fixed hood, its RPM from one distance table still to be filled), a second transfer motor, and a turret on two positional servos read by its own encoder; the coax hood is gone. 196 JUnit tests in 33 classes run on a laptop: 74 for AgateFlow, the path planner (against a simulated robot; no match OpMode uses it yet), 114 for fire control, shoot-or-pass, the shooting zone, the shooting math, the turret's limits, the write caches, the field frame and the small helpers, and 8 for Zenith and SimLoop (section 7). All passed in a Gradle run on 2026-12-06. The Pedro Quickstart's latest fix (the Pinpoint tuner reads the pod directions before Stop) is merged. The rest gets checked on the robot with the test OpModes, following `TUNING_GUIDE.md`.
+**Status (2026-12-06).** Pedro is tuned (Dec 2026: CAD pod offsets confirmed, ForesightTuner at 11.8 V and 12.8 V) and the drive has run on the robot; the mechanisms are next. The robot changed on 2026-12-06: one shooter motor (a topspin undershooter with a fixed hood, its RPM from one distance table still to be filled), a second transfer motor that now works as the gate at slot 1 (the door servo is gone, Dec 2026), and a turret on two positional servos (its encoder came off in Dec 2026); the coax hood is gone. 200 JUnit tests in 34 classes run on a laptop: 74 for AgateFlow, the path planner (against a simulated robot; no match OpMode uses it yet), 114 for fire control, shoot-or-pass, the shooting zone, the shooting math, the turret's limits, the write caches, the field frame and the small helpers, and 12 for Zenith and SimLoop (section 8). In a Gradle run on 2026-12-07, after the door removal rewrote `FireControlTest` and added `RailPlantTest` (4), 199 passed and 1 was skipped: the Zenith auto sim, which runs only when an auto is named. The Pedro Quickstart's latest fix (the Pinpoint tuner reads the pod directions before Stop) is merged. The rest gets checked on the robot with the test OpModes, following `TUNING_GUIDE.md`.
 
 1. [How the code is built](#1-how-the-code-is-built)
 2. [Shooting](#2-shooting)
@@ -17,7 +17,7 @@ What is new or unusual in our robot code for BIOBUZZ (2026-27), how each part wo
 
 ### Auto and TeleOp share one brain
 
-`robot/Robot.update()` makes every decision once per loop: what the rail, door, shooter and turret do, and when the rail feeds balls into the shooter. OpModes only say what the drivers want. TeleOp sets `shootHeld` and `unjamHeld` from the buttons, flips `zoneFire`, and lets driver 2 set `upCell`. Autonomous commands (`robot/commands/RobotCommands`) set the same fields and wait on what `Robot` reports, like `shotsFired()` or `storage.isEmpty()`. Aiming, firing and safety rules exist in one copy, so a fix found in TeleOp practice fixes auto too.
+`robot/Robot.update()` makes every decision once per loop: what the rail, shooter and turret do, and when the rail feeds balls into the shooter. OpModes only say what the drivers want. TeleOp sets `shootHeld` and `unjamHeld` from the buttons, flips `zoneFire`, and lets driver 2 set `upCell`. Autonomous commands (`robot/commands/RobotCommands`) set the same fields and wait on what `Robot` reports, like `shotsFired()` or `storage.isEmpty()`. Aiming, firing and safety rules exist in one copy, so a fix found in TeleOp practice fixes auto too.
 
 `Retry` reruns an auto command while a check fails. `shootAllWithRetry` uses it: if balls are still stored after a burst times out, it reverses the rail for 200 ms and fires again. An auto with no alliance picked does nothing, because shooting at the wrong goal is worse than sitting still.
 
@@ -69,22 +69,24 @@ Two things are ours, not Ditto's: an axis the lag correction finds already stopp
 
 ### Continuous fire, with a shot counter that only watches
 
-`robot/FireControl` runs a burst in three steps:
+`robot/FireControl` runs a burst in two steps. "Feeding" means the transfer pushes and `transfer2`, the gate at slot 1, runs forward into the shooter; otherwise `transfer2` runs backward and holds the balls back.
 
-1. Wait. A burst needs a ball at the door in TeleOp (auto: any ball a beam sees). The turret must be on target and the flywheel at speed, steady for 40 ms (`READY_HOLD_MS`), so one lucky reading can't start it. Then the door opens, and the rail starts once the door has had time to open fully.
-2. Fire. The rail runs for as long as the button is held, at a feed power looked up by distance (`ShotTables.SHOT_FEED_POWER`).
-3. Close. Letting go stops the rail at once. The door stays open 100 ms longer (`DOOR_CLOSE_DELAY_MS`), so it never closes on a ball that is already past it, and then the burst is over. After that the rail waits until the door is fully closed, so the next ball can't reach a half-open door.
+
+1. Wait. A burst needs a ball at slot 1 in TeleOp (auto: any ball a beam sees). The turret must be on target and the flywheel at speed, steady for 40 ms (`READY_HOLD_MS`), so one lucky reading can't start it. Then it feeds at once.
+2. Fire. The rail feeds for as long as the button is held, at a feed power looked up by distance (`ShotTables.SHOT_FEED_POWER`).
+
+Letting go stops the rail and ends the burst at once, and `transfer2` goes back to holding. A switch between shoot and pass, or a counted shot with `stopAfterOneShot`, ends it the same way. Shots are only counted during Fire.
 
 Why it works this way:
 
 - The fire rate comes from the transfer power, not from stopping between balls. The first version fed one ball, waited for the wheel to dip, paused 60 ms and waited for the wheel to be ready again, so every ball paid for the wheel's recovery. Now the rail doesn't stop between balls, and how far apart they go is set by one number per distance that we tune with real shots (step 7).
 - The wheel slowing as balls go through is expected. Each ball takes some speed, and boost (full power whenever the wheel is more than 1000 RPM under target) pulls it back up. The ready check only starts a burst; it isn't asked again.
-- The rail pauses for only two reasons, and the door stays open while it does: the turret is off target (or past its limits), or the wheel has sagged more than 600 RPM under its target (`BURST_RPM_FLOOR`), far more than a normal burst should. It goes on by itself as soon as both are back.
-- Switching between shoot and pass mid-burst closes the burst the same way, since the wheel needs a different speed. In TeleOp that happens when the robot drives across the half line. The new burst starts like any other.
+- The rail pauses for only two reasons, and the burst stays live while it does (the transfer stops and `transfer2` goes back to holding): the turret is off target (or past its limits), or the wheel has sagged more than 600 RPM under its target (`BURST_RPM_FLOOR`), far more than a normal burst should. It goes on by itself as soon as both are back.
+- Switching between shoot and pass mid-burst ends the burst the same way, since the wheel needs a different speed. In TeleOp that happens when the robot drives across the half line. The new burst starts like any other.
 
 The flywheel still tells us when a ball went through. A ball hitting the wheel takes it down fast, in tens of ms, so a shot counts when the RPM falls 150 below the highest reading of the last 100 ms (`SHOT_DIP_RPM`, `DIP_WINDOW_MS`). A wheel coasting down to a lower target takes far longer than 100 ms to lose that much, and a wheel still speeding up has its highest reading right now, so neither counts. The rule is the same for both hoods and wherever the wheel is against its target. The old rule measured the dip from the target latched when the feed started, so a wheel that started above its target had to drop more than 150 RPM to count; the 2026-10-10 review found that. After a shot, the next one only counts once the wheel has come back up half a dip, so one deep dip counts once. Two balls that hit before the wheel comes back up count as one, so `shootAll()` ends when storage reads empty, not on the shot count.
 
-The counter only watches. It feeds telemetry and `Robot.shotsFired()`, and in TeleOp it never moves the rail, so a wrong `SHOT_DIP_RPM` can't stop the drivers from shooting. If the rail runs 400 ms with no shot counted (`NO_SHOT_WARN_MS`), the Fire line on the screen adds a note (a jam, or a dip setting that's too big), and that is all it does. The count matters in one place: auto's one-ball `shoot()` sets `stopAfterOneShot`, and the burst closes by itself the moment the first shot is counted. `shootAll()` keeps the button held 300 ms after storage reads empty (`LAST_BALL_MS`), because the last ball has left the beams but not yet reached the wheel, and letting go would stop the rail with that ball still in it. `FireControlTest` checks all of this on its own clock (section 7).
+The counter only watches. It feeds telemetry and `Robot.shotsFired()`, and in TeleOp it never moves the rail, so a wrong `SHOT_DIP_RPM` can't stop the drivers from shooting. If the rail runs 400 ms with no shot counted (`NO_SHOT_WARN_MS`), the Fire line on the screen adds a note (a jam, or a dip setting that's too big), and that is all it does. The count matters in one place: auto's one-ball `shoot()` sets `stopAfterOneShot`, and the burst ends by itself the moment the first shot is counted. `shootAll()` keeps the button held 300 ms after storage reads empty (`LAST_BALL_MS`), because the last ball has left the beams but not yet reached the wheel, and letting go would stop the rail with that ball still in it. `FireControlTest` checks all of this on its own clock (section 7).
 
 ### Shoot or pass, picked by the robot's half
 
@@ -120,23 +122,23 @@ When the robot drives toward or away from the HIVE, the distance changes, so the
 
 The shooter is a topspin undershooter with a fixed hood, so the RPM is what sets the range. It comes from one table, distance to RPM (`ShotTables.SHOT_RPM`), tuned with real shots in Shooter Test. The distance is to the point the solver aims at, so shooting on the move (`LEAD`) gets the RPM for where the ball really has to go. From the side, the aim point also shifts across the opening toward the HIVE wall that faces the robot (`ShotTables.AIM_SHIFT_IN` times the sine of the angle), never past that wall (`Field.CELL_OPENING_HALF_WIDTH`), so the turret always aims at a point on the HIVE.
 
-### A two-servo turret checked by its own encoder
+### A two-servo turret that knows when it has arrived, without a sensor
 
-`robot/subsystems/Turret` is two Axon servos in servo (positional) mode, `turret` and `turret2`, turning the turret together the same direction. Both always get the same position (`TURRET2_OFFSET` lines them up if they would fight), so there is no controller to tune: the angle maps straight onto a servo position (`CENTER_POSITION`, `DEG_PER_POSITION`).
+`robot/subsystems/Turret` is two Axon servos in servo (positional) mode, `turret` and `turret2`, turning the turret together the same direction. Both always get the same position (`TURRET2_OFFSET` lines them up if they would fight, and `TURRET2_REVERSED` mirrors it for a servo mounted the other way), so there is no controller to tune: the angle maps straight onto a servo position (`CENTER_POSITION`, `DEG_PER_POSITION`).
 
 The turret doesn't spin forever, so it only turns between `MIN_DEG` and `MAX_DEG`. The aim is wrapped to -180..180; if that is past a limit but the same direction one turn over fits, it goes there, and with two that fit it takes the one nearer to where it is. A target no angle inside the limits reaches sends the turret to the nearest limit, and the `TURRET_LIMIT` warning tells the driver to turn the robot (screen only, no buzz, like out of range).
 
-An absolute encoder on the turret itself (`turretEncoder`) reads where it really is, so "on target" means the turret got there, not that it was told to: a turret still turning, or one the servos can't push all the way, doesn't fire. The encoder repeats every turn, so a reading is placed within half a turn of the middle of the limits, which stays right even with a limit past 180°. Five desktop tests (`TurretLimitsTest`) cover the limits, the one-turn-over choice, the servo positions and that reading.
+There is no sensor on the turret, so "on target" can't mean the command was sent: the servos take time to get there. The turret keeps an estimate of its angle that moves toward the last command at the servos' measured speed (`TURRET_DEG_PER_SEC`), and fires only once the estimate arrives. At Start, where the turret sits is unknown, so the first aim waits long enough for a move across the whole travel. Desktop tests (`TurretLimitsTest`) cover the limits, the one-turn-over choice, the servo positions both ways and the estimate.
 
 ## 3. Storage and intake
 
 ### 4 slots from 3 sensors
 
-`robot/subsystems/Storage` has break beams at slots 1, 3 and 4, each debounced by time (30 ms). Every ball crosses the slot 4 beam on its way in, so "full" means that beam stays blocked for 150 ms. Balls stack from the door while collecting, so slot 1 alone means 1 or 2 balls, slots 1 and 3 mean 3, and all three mean 4; slot 2 needs no sensor because firing only needs a ball at the door. The drivers see 0, 1-2, 2-3 or 4, and each method says only what the beams know (a ball resting at slot 2 with slot 1 clear is not seen).
+`robot/subsystems/Storage` has break beams at slots 1, 3 and 4, each debounced by time (30 ms). Every ball crosses the slot 4 beam on its way in, so "full" means that beam stays blocked for 150 ms. Balls stack from slot 1 while collecting, so slot 1 alone means 1 or 2 balls, slots 1 and 3 mean 3, and all three mean 4; slot 2 needs no sensor because firing only needs a ball at slot 1. The drivers see 0, 1-2, 2-3 or 4, and each method says only what the beams know (a ball resting at slot 2 with slot 1 clear is not seen).
 
 ### A rail that holds without stalling
 
-The door-end rail motor runs at full power until a ball sits in slot 1, then drops to 0.15, enough to keep the ball against the closed door without stalling the motor. The intake end stops at 4 balls, the possession limit (G407). Full storage doesn't raise the flower intake: in TeleOp only driver 1's LB moves it. Unjam reverses everything and wins over feeding and collecting, any time.
+The `transfer` motor runs at its collect power until a ball sits in slot 1, then drops to 0.15 (`HOLD_POWER`), enough to keep the ball against `transfer2` without stalling the motor. `transfer2` runs backward at -0.3 whenever the robot isn't feeding, so the ball at slot 1 can't creep into the wheel, and forward at full power only while a shot feeds. It took over the door's job. The intake end stops at 4 balls, the possession limit (G407). Full storage doesn't raise the flower intake: in TeleOp only driver 1's LB moves it. Unjam reverses everything and wins over feeding and collecting, any time.
 
 ## 4. Safety
 
@@ -146,7 +148,7 @@ The door-end rail motor runs at full power until a ball sits in slot 1, then dro
 
 ### Nothing moves during INIT
 
-The rules say the robot must sit still once INIT is done (G304.H), and nothing may move under power between auto and TeleOp (G403). Our INIT code sends no motor power and no servo position: the subsystems only look up their hardware, and the write caches send nothing until the first loop after Start. That is when the door closes, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored. So Main TeleOp can be INITed during the switch from auto. Whether anything twitches still has to be checked on the robot (step 10). Button presses made during INIT are thrown away at Start (`resetEdgeDetection()`), in Main TeleOp and every test OpMode. Without that, a D-pad press in INIT would relocalize on the first loop and mark a guessed pose as trusted.
+The rules say the robot must sit still once INIT is done (G304.H), and nothing may move under power between auto and TeleOp (G403). Our INIT code sends no motor power and no servo position: the subsystems only look up their hardware, and the write caches send nothing until the first loop after Start. That is when `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored. So Main TeleOp can be INITed during the switch from auto. Whether anything twitches still has to be checked on the robot (step 10). Button presses made during INIT are thrown away at Start (`resetEdgeDetection()`), in Main TeleOp and every test OpMode. Without that, a D-pad press in INIT would relocalize on the first loop and mark a guessed pose as trusted.
 
 ### Safe pose hand-off
 
@@ -154,7 +156,7 @@ The rules say the robot must sit still once INIT is done (G304.H), and nothing m
 
 ### NaN poses
 
-An odometry glitch can return NaN. A NaN pose or velocity stops aiming (NaN would send the flywheel to its top RPM and the turret to a NaN angle), raises the `POSE_NAN` warning, and is never saved. A burst that is already firing pauses its rail but keeps its last good RPM and turret angle, so a ball already past the door doesn't go into a slowing wheel.
+An odometry glitch can return NaN. A NaN pose or velocity stops aiming (NaN would send the flywheel to its top RPM and the turret to a NaN angle), raises the `POSE_NAN` warning, and is never saved. A burst that is already firing pauses its rail but keeps its last good RPM and turret angle, so a ball already past `transfer2` doesn't go into a slowing wheel.
 
 ### Watchdogs that latch off
 
@@ -174,7 +176,11 @@ Two things in the libraries could leave an auto stuck or moving. Ivy's ready-mad
 
 ### Field-centric driving that holds its ground
 
-`robot/subsystems/Drive`: stick up drives away from the driver on either alliance. The stick is shaped as one vector (deadband, then a cubic curve), so a diagonal stays at the angle the stick points. When the sticks are let go and the robot slows under 2 in/s, Pedro holds the pose, so a defender can't push it off a shot.
+`robot/subsystems/Drive`: stick up drives away from the driver on either alliance. The stick is shaped as one vector (deadband, then a cubic curve), so a diagonal stays at the angle the stick points. When the sticks are let go and the robot slows under `HOLD_BELOW_SPEED`, Pedro holds the pose, so a defender can't push it off a shot. We also built a predictive hold that locks at once onto where the robot would stop, from Foresight's braking prediction. On the robot it lurched back, because our brake measurements mispredict the stop, so it is off until the braking is tuned better. While the robot drives with the turn stick centered, it holds its heading: once it has nearly stopped turning it remembers the heading and steers back to it, the short way round, so strafing doesn't twist a mecanum robot and a bump doesn't turn it. Touching the turn stick gives control back at once.
+
+### A path follower tuned for the battery it has
+
+`pedro/ForesightTune`: a robot drives and brakes harder on a full battery than on a tired one, so a follower tuned at one voltage overshoots or stops short at another. We ran Pedro's ForesightTuner twice, at 11.8 V and at 12.8 V, and keep both results. When an OpMode starts, `Constants.create()` reads the battery and blends the two tunes for that voltage. Both runs measured nearly the same top speed per volt (6.82 and 6.88 in/s per volt), which shows the blend follows a real effect. We chose this over scaling the motor powers, which can only turn a full battery down to the voltage the robot was tuned at, giving up its top speed.
 
 ### One-button relocalize
 
@@ -188,7 +194,7 @@ Driver 2's left stick trims the turret, and the right stick trims the RPM. A hel
 
 `robot/Warning` lists everything the drivers must know: no alliance, pose unknown, NaN pose, out of range, turret past its limits, shooter off, and shot table out of order. `Robot.warnings()` says which are active. Telemetry prints them even in competition mode, and `driver/Feedback` buzzes them on driver 1's gamepad. A new warning is one line in one place.
 
-There are three rumbles, so each always means the same thing. On driver 1's gamepad, three strong pulses mean a warning appeared (the same warning won't buzz again for 3 s, and "out of range" never buzzes since it's normal while driving). A soft constant rumble means storage is full. On both gamepads, one short, strong pulse (`RELOCALIZE_MS`, 200 ms) means a relocalize happened; driver 1 feels it after a warning buzz that is already playing, and the soft rumble comes back after it. Driver 1's gamepad light shows the ball count: red for no ball at the door (can't shoot), yellow for a ball at the door (1 to 3 stored), green for 4. In init both gamepads light up in the alliance color, or white when none is picked.
+There are three rumbles, so each always means the same thing. On driver 1's gamepad, three strong pulses mean a warning appeared (the same warning won't buzz again for 3 s, and "out of range" never buzzes since it's normal while driving). A soft constant rumble means storage is full. On both gamepads, one short, strong pulse (`RELOCALIZE_MS`, 200 ms) means a relocalize happened; driver 1 feels it after a warning buzz that is already playing, and the soft rumble comes back after it. Driver 1's gamepad light shows the ball count: red for no ball at slot 1 (can't shoot), yellow for a ball at slot 1 (1 to 3 stored), green for 4. In init both gamepads light up in the alliance color, or white when none is picked.
 
 ## 6. AgateFlow, our path planner
 
@@ -281,13 +287,17 @@ Three classes test the layer that drives the plans, on the same virtual clock (`
 - `ParkGuardTest` (3): it starts parking when the time left reaches the estimate plus the margin, interrupts the auto and gets there, and it starts again after no plan or after being interrupted.
 - `EtaCalibrationTest` (6): the filter, the legs it ignores, and which legs a drive reports: every leg of a clean drive, only the later legs after a replan, none that gave up settling, and only the later legs of a drive joined partway.
 
-### Fire control, shooting, turret and helpers (114 tests)
+### Fire control, shooting, turret and helpers (125 tests)
 
-- `FireControlTest` (14): a burst starts once the shot stays ready for `READY_HOLD_MS`, and the rail waits for the door to open fully. Feeding goes on while the wheel sags 400 RPM. The rail pauses while the aim is off and below `BURST_RPM_FLOOR`, and goes on after. Release stops the rail at once and closes the door after the delay. A switch to pass ends the burst, and the pass waits for its own shot. `stopAfterOneShot` ends the burst after one dip. A sharp dip counts wherever the wheel starts, a slow coast or a wheel speeding up doesn't, and a deep dip counts once.
+- `PredictiveHoldTest` (3): a predicted stop within reach is kept, a far one is cut back along the same line, and a NaN prediction holds where the robot is.
+
+- `HeadingHoldTest` (5): no turn on target, it turns back the right way, it goes the short way across ±180°, a turn already under way is damped, and it never passes its power cap.
+
+- `FireControlTest` (14): a burst starts once the shot stays ready for `READY_HOLD_MS` and feeds at once. Feeding goes on while the wheel sags 400 RPM. The rail pauses while the aim is off and below `BURST_RPM_FLOOR`, and goes on after. Release stops the rail and ends the burst at once. A switch to pass ends the burst, and the pass waits for its own shot. `stopAfterOneShot` ends the burst after one dip. A sharp dip counts wherever the wheel starts, a slow coast or a wheel speeding up doesn't, and a deep dip counts once.
 - `MotionPredictorTest` (10): constant velocity predicts a straight line, a braking robot stops and never backs up (also right after it stops), the lag correction never flips the sign, and the acceleration estimate is capped and skips samples too close together, bad readings and old samples.
 - `ShotSolverTest` (7): the RPM is `SHOT_RPM` at the distance the solver aims at (LEAD's aim point with LEAD on), the aim shifts toward the HIVE wall facing the robot and never leaves the HIVE, with `PREDICT` off every shot is solved from where the robot is now, with the velocity as read, a robot braking to a stop gets no lead the wrong way, the turret aims from the pose at `TURRET_LATENCY_SEC` while the distance uses the release, and the acceleration learned with `PREDICT` off is used the moment it is turned on.
 - `PIDFTest` (17): our PIDF controller (no mechanism uses it since the turret went positional; its `smooth` helper is every filter in the code): each part's sign and size, the integral's zone, cap, anti-windup, pause and reset when the measurement crosses the target, no kick from a target jump, a trim change or the angle wrapping past 180°, the target speed cap, and a NaN target that doesn't stick.
-- `TurretLimitsTest` (5): a target inside the limits goes straight there, one behind the turret can't be reached, with more than a turn of travel it takes the nearer of the two ways, the servo position follows the angle, flips with `REVERSED` and clips to 0..1, and an encoder reading lands inside the travel, also with a limit past 180°.
+- `TurretLimitsTest` (8): a target inside the limits goes straight there, one behind the turret can't be reached, with more than a turn of travel it takes the nearer of the two ways, the servo position follows the angle, flips with `REVERSED` and clips to 0..1, turret2 gets the same position plus its offset, mirrored first with `TURRET2_REVERSED`, a position turns back into the same angle (`angleFor`), and the angle estimate moves at the servo speed and stops on the target, never past it.
 - `CachedHardwareTest` (4): the write caches skip repeats, but never a stop, and never the first write after `raw()` handed out the device.
 - `StorageLogicTest` (3): the ball count shows only what the beams at slots 1, 3 and 4 can see (1 and 2 stacked balls both read 1-2), full wins, and storage is empty only when no beam sees a ball.
 - `RetryTest` (5): it stops at the first try that works, gives up after the limit, uses the retry command for later tries, and ends each try exactly once, even when it is ended twice from outside.
@@ -312,7 +322,7 @@ Zenith's library was built against a different Pedro than ours. We read its comp
 
 ### The real robot code in a simulator
 
-`RobotSim` runs our real `Robot` and `ZenithAuto` in SimLoop, with a simulated follower and simulated mechanisms: a rail plant, a flywheel plant, a Pinpoint and a Lynx module. Sim time drives Ivy's `waitMs`, `ElapsedTime` and `DriveRoute.NOW`, so a run is the same every time and takes about 10 s. The template auto launches 4 of 4 balls on both alliances. It caught a real wiring rule: with the shooter's encoder on its own motor's port, `Shooter.REVERSED` and `ENCODER_REVERSED` must match, and while they didn't the simulated wheel never reached speed and launched nothing. The limits: an exact localizer, placeholder plant constants, no battery sag, no field contact. It has never been compared with the real robot. Its use is catching wrong poses, wrong command order and timeouts before a day at the field, not predicting a match time.
+`RobotSim` runs our real `Robot` and `ZenithAuto` in SimLoop, with a simulated follower and simulated mechanisms: a rail plant (`RailPlantTest` checks that `transfer2` is the gate: a ball leaves slot 1 for the wheel only while it runs forward), a flywheel plant, a Pinpoint and a Lynx module. Sim time drives Ivy's `waitMs`, `ElapsedTime` and `DriveRoute.NOW`, so a run is the same every time and takes about 10 s. The template auto launches 4 of 4 balls on both alliances. It caught a real wiring rule: with the shooter's encoder on its own motor's port, `Shooter.REVERSED` and `ENCODER_REVERSED` must match, and while they didn't the simulated wheel never reached speed and launched nothing. The limits: an exact localizer, placeholder plant constants, no battery sag, no field contact. It has never been compared with the real robot. Its use is catching wrong poses, wrong command order and timeouts before a day at the field, not predicting a match time.
 
 ### How we write an auto with Zenith
 

@@ -8,7 +8,7 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Storage;
 
 /**
  * The three break beams for the test OpModes (Continuous Test, Breakbeam Test), in the order a
- * ball passes them: slot 4 (intake end), slot 3, slot 1 (door). There is no slot 2 beam.
+ * ball passes them: slot 4 (intake end), slot 3, slot 1 (shooter end). There is no slot 2 beam.
  * Each beam is optional here, unlike in Storage.
  */
 final class TestBeams {

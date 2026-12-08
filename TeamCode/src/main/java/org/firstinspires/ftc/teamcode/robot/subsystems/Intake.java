@@ -13,19 +13,19 @@ import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 
 /**
  * The intake motor. It drives the intake end of the rail (slots 3-4); Transfer
- * drives the door end. Positive power moves balls toward the door.
+ * drives the shooter end. Positive power moves balls toward the shooter.
  *
  * No update(): each method writes the motor right away.
  */
 @Configurable
 public class Intake {
-    /** Flipped on the robot: with this setting, balls move in, toward the door. */
+    /** Flipped on the robot: with this setting, balls move in, toward the shooter. */
     public static boolean REVERSED = true;
 
     // TODO(3): Lower it if balls jam or bounce.
     public static double COLLECT_POWER = 1.0;
     // TODO(3): Storage Test, hold Circle with balls loaded: they must back out without flying out of the intake. Lower it (toward 0) if they do.
-    /** Unjam power, negative: balls move away from the door. */
+    /** Unjam power, negative: balls move away from the shooter. */
     public static double REVERSE_POWER = -1.0;
     /** No power above this, either way, whatever the caller asks for (collect, feed or reverse). */
     public static double MAX_POWER = 0.8;
@@ -53,7 +53,7 @@ public class Intake {
         state = full ? "full" : "collecting";
     }
 
-    /** Push balls through the open door into the shooter. */
+    /** Push balls toward the shooter while a shot feeds. */
     public void feed(double power) {
         setPower(power);
         state = "feeding";

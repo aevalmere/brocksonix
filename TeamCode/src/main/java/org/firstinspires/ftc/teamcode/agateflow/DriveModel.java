@@ -48,9 +48,13 @@ public final class DriveModel {
     public static double BATTERY_OHMS = 0.10;
 
     // ---- Guesses to check ----
-    // TODO(2): Write down the battery voltage while ForesightTuner runs. It is for AgateFlow (step 13), but now is the only time to read it without rerunning the tuner.
-    /** Battery volts while ForesightTuner measured its max velocities and gains. */
-    public static double TUNED_VOLTS = 12.5;
+    /**
+     * Battery volts while ForesightTuner measured its max velocities and gains: the full-battery
+     * tune (Constants.FULL_BATTERY). The follower's config is a blend of two tunes by the voltage
+     * at init, but both measured about the same speed per volt (6.88 and 6.82 in/s/V), so this is
+     * at most about 4% slow on a tired battery. DriveModelTuner's SPEED_PER_VOLT values replace it.
+     */
+    public static double TUNED_VOLTS = 12.8;
     /** One drive motor's winding resistance, ohms. goBILDA 6000 RPM: 12 V / 9.2 A stall = 1.3. */
     public static double MOTOR_OHMS = 1.3;
     public static int DRIVE_MOTORS = 4;

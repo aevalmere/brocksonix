@@ -1,0 +1,393 @@
+{
+  "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
+  "formatVersion": 4,
+  "name": "garden-flowers",
+  "title": "Garden Flowers",
+  "description": "Start (the shooting spot) against the audience wall, front on the 2nd tile line, facing the GARDEN: shoot the preload, collect the GARDEN POLLEN intake first, a straight line out of the corner to a shoot stop 8 in short of the far-wall FLOWER and shoot, push into that FLOWER with the flower intake down, back out 8 in and shoot, then curve down to the alliance-wall FLOWER's line (level at 180) and drive 12 in straight into it with the flower intake down, and back out about halfway to the start without turning (180) and shoot.",
+  "alliance": "RED",
+  "start": {
+    "pose": {
+      "xIn": -15.59,
+      "yIn": -64.88,
+      "headingRad": 3.1416,
+      "provenance": "APPROX: front (intake) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 plus AgateFlow ROBOT_FRONT 7.99 = 55.16; side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (55.16, 5.87, 180 deg). TODO(9) measure on the field"
+    },
+    "holds": {
+      "pollen": 4
+    }
+  },
+  "steps": [
+    {
+      "id": "readBeams",
+      "kind": "wait",
+      "seconds": 0.1,
+      "notes": "One loop for Robot.update() to read the storage beams: shootAll as the very first command otherwise sees empty storage and ends at once."
+    },
+    {
+      "id": "shootPreload",
+      "kind": "command",
+      "name": "shootAll",
+      "timeoutS": 4,
+      "notes": "Fires every stored ball (RobotCommands.shootAll ends itself after SHOOT_ALL_TIMEOUT_MS 3 s)."
+    },
+    {
+      "id": "toGarden",
+      "kind": "path",
+      "timeoutS": 3,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "ref": "gardenEnd"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Along the audience wall, intake first, over the GARDEN POLLEN to the red corner."
+    },
+    {
+      "id": "gardenToShootStop",
+      "kind": "path",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 49.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 120.16, 90 deg), 8 in short of flowerLeftWall (front 8.4 in from the FLOWER foot); 34.6 in from the FAR cell (ShotTables 20 to 72)"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.0334,
+            "heading": {
+              "mode": "constant",
+              "headingRad": -3.1416
+            }
+          },
+          {
+            "startT": 0.0334,
+            "endT": 0.1238,
+            "heading": {
+              "mode": "linear",
+              "fromRad": -3.1416,
+              "toRad": -5.0371
+            }
+          },
+          {
+            "startT": 0.1238,
+            "endT": 0.9644,
+            "heading": {
+              "mode": "tangent"
+            }
+          },
+          {
+            "startT": 0.9644,
+            "endT": 1,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.246,
+              "toRad": 1.5708
+            }
+          }
+        ]
+      },
+      "notes": "One curve out of the corner up the left side to the shoot stop before the far-wall FLOWER; turns 180 to 90 clockwise, intake swinging away from the walls."
+    },
+    {
+      "id": "shootGarden",
+      "kind": "command",
+      "name": "shootAll",
+      "timeoutS": 4,
+      "notes": "Fires every stored ball (RobotCommands.shootAll ends itself after SHOOT_ALL_TIMEOUT_MS 3 s)."
+    },
+    {
+      "id": "flowerDownFar",
+      "kind": "command",
+      "name": "flowerDown",
+      "notes": "Flower intake down for the straight push into the FLOWER (IntakePoses: POLLEN come out of the Retrieval Opening)."
+    },
+    {
+      "id": "intoFarFlower",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "ref": "flowerLeftWall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Straight in, intake first."
+    },
+    {
+      "id": "fillAtFarFlower",
+      "kind": "command",
+      "name": "waitUntilFull",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "Waits for storage to fill, at most 1 s."
+    },
+    {
+      "id": "leaveFarFlower",
+      "kind": "parallel",
+      "mode": "deadline",
+      "deadline": "backToShootStop",
+      "steps": [
+        {
+          "id": "backToShootStop",
+          "kind": "path",
+          "timeoutS": 2.5,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -23.45,
+                "yIn": 49.41,
+                "headingRad": 1.5708,
+                "provenance": "SET BY HAND: field (47.3, 120.16, 90 deg), 8 in short of flowerLeftWall (front 8.4 in from the FLOWER foot); 34.6 in from the FAR cell (ShotTables 20 to 72)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 1.5708
+          },
+          "notes": "Straight back out 8 in to the shoot stop."
+        },
+        {
+          "id": "flowerUpFar",
+          "kind": "command",
+          "name": "flowerUp",
+          "notes": "Raises the flower intake while backing out."
+        }
+      ]
+    },
+    {
+      "id": "shootFarFlower",
+      "kind": "command",
+      "name": "shootAll",
+      "timeoutS": 4,
+      "notes": "Fires every stored ball (RobotCommands.shootAll ends itself after SHOOT_ALL_TIMEOUT_MS 3 s)."
+    },
+    {
+      "id": "toAllianceFlower",
+      "kind": "parallel",
+      "mode": "deadline",
+      "deadline": "driveToAllianceFlower",
+      "steps": [
+        {
+          "id": "driveToAllianceFlower",
+          "kind": "sequence",
+          "steps": [
+            {
+              "id": "toAllianceFlowerLine",
+              "kind": "path",
+              "timeoutS": 4,
+              "segments": [
+                {
+                  "kind": "bezier",
+                  "from": "current",
+                  "control": [
+                    {
+                      "xIn": -40.75,
+                      "yIn": 29.25,
+                      "provenance": "SET BY HAND: down the left side"
+                    },
+                    {
+                      "xIn": -38.75,
+                      "yIn": -23.45,
+                      "provenance": "SET BY HAND: on the FLOWER's line, so the curve ends level"
+                    }
+                  ],
+                  "to": {
+                    "xIn": -45.41,
+                    "yIn": -23.45,
+                    "headingRad": 3.1416,
+                    "provenance": "SET BY HAND: field (25.34, 47.3, 180 deg), IntakePoses.FLOWER_APPROACH 12 in out from flowerAllianceWall, on its line"
+                  }
+                }
+              ],
+              "heading": {
+                "mode": "piecewise",
+                "ranges": [
+                  {
+                    "startT": 0,
+                    "endT": 0.0232,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 1.5708,
+                      "toRad": 1.4617
+                    }
+                  },
+                  {
+                    "startT": 0.0232,
+                    "endT": 0.0463,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 1.4617,
+                      "toRad": 1.4533
+                    }
+                  },
+                  {
+                    "startT": 0.0463,
+                    "endT": 0.519,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 1.4533,
+                      "toRad": 1.453
+                    }
+                  },
+                  {
+                    "startT": 0.519,
+                    "endT": 0.788,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 1.453,
+                      "toRad": 1.5708
+                    }
+                  },
+                  {
+                    "startT": 0.788,
+                    "endT": 0.8576,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 1.5708,
+                      "toRad": 2.7489
+                    }
+                  },
+                  {
+                    "startT": 0.8576,
+                    "endT": 0.8965,
+                    "heading": {
+                      "mode": "linear",
+                      "fromRad": 2.7489,
+                      "toRad": 3.1416
+                    }
+                  },
+                  {
+                    "startT": 0.8965,
+                    "endT": 1,
+                    "heading": {
+                      "mode": "constant",
+                      "headingRad": 3.1416
+                    }
+                  }
+                ]
+              },
+              "notes": "Curve down the left side, ending level on y 47.3, 12 in out from the FLOWER, at heading 180 (turns 90 to 180 counter-clockwise)."
+            },
+            {
+              "id": "intoAllianceFlower",
+              "kind": "path",
+              "timeoutS": 2,
+              "segments": [
+                {
+                  "kind": "line",
+                  "from": "current",
+                  "to": {
+                    "ref": "flowerAllianceWall"
+                  }
+                }
+              ],
+              "heading": {
+                "mode": "constant",
+                "headingRad": 3.1416
+              },
+              "notes": "Straight 12 in (IntakePoses.FLOWER_APPROACH) along y 47.3 into the FLOWER, intake first, square and level."
+            }
+          ]
+        },
+        {
+          "id": "lowerForAllianceFlower",
+          "kind": "sequence",
+          "steps": [
+            {
+              "id": "beforeLowering",
+              "kind": "wait",
+              "seconds": 2.8,
+              "notes": "The curve takes about 2.9 s in the sim: the flower intake goes down as the straight 12 in line into the FLOWER starts."
+            },
+            {
+              "id": "flowerDownAlliance",
+              "kind": "command",
+              "name": "flowerDown",
+              "notes": "Lowered only for the last part of the drive."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fillAtAllianceFlower",
+      "kind": "command",
+      "name": "waitUntilFull",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "Waits for storage to fill, at most 1 s."
+    },
+    {
+      "id": "leaveAllianceFlower",
+      "kind": "parallel",
+      "mode": "deadline",
+      "deadline": "toLastShot",
+      "steps": [
+        {
+          "id": "toLastShot",
+          "kind": "path",
+          "timeoutS": 3,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -36.75,
+                "yIn": -43.75,
+                "headingRad": 1.5708,
+                "provenance": "SET BY HAND: field (34, 27, 90 deg), about halfway from flowerAllianceWall back to the start; 36.3 in from the AUDIENCE cell (ShotTables 20 to 72), south of its outer face"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 3.1416
+          },
+          "notes": "Backs out about halfway to the start, no turning (heading 180)."
+        },
+        {
+          "id": "flowerUpAlliance",
+          "kind": "command",
+          "name": "flowerUp",
+          "notes": "Raises the flower intake while backing out."
+        }
+      ]
+    },
+    {
+      "id": "shootAllianceFlower",
+      "kind": "command",
+      "name": "shootAll",
+      "timeoutS": 4,
+      "notes": "Fires every stored ball (RobotCommands.shootAll ends itself after SHOOT_ALL_TIMEOUT_MS 3 s)."
+    }
+  ]
+}

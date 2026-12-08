@@ -8,8 +8,8 @@ import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
 
 /**
- * Finds servo positions (door open/closed, flower intake up/down). Move one
- * servo at a time and copy the number into Door or FlowerIntake. The turret
+ * Finds servo positions (flower intake up/down). Move one
+ * servo at a time and copy the number into FlowerIntake. The turret
  * servos aren't here: Turret Test's raw mode finds their numbers.
  *
  * D-pad left/right: pick a servo. D-pad up/down: ±0.01. Bumpers: ±0.05.
@@ -18,7 +18,6 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
 @TeleOp(name = "Servo Position Finder", group = "Test")
 public class ServoPositionFinder extends LinearOpMode {
     private static final String[] NAMES = {
-            HardwareNames.DOOR_SERVO,
             HardwareNames.FLOWER_LEFT_SERVO,
             HardwareNames.FLOWER_RIGHT_SERVO,
     };
