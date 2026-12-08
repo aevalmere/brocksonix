@@ -57,7 +57,7 @@ import java.util.Set;
  * there go straight through: that's on purpose.
  *
  * The hood is fixed (topspin undershooter): the RPM sets the range, from ShotTables.SHOT_RPM by distance.
- * The turret turns only between Turret.MIN_DEG and MAX_DEG; a target past them is not aimed
+ * The turret turns only between Turret.minDeg() and maxDeg(); a target past them is not aimed
  * (the TURRET_LIMIT warning) until the robot turns.
  */
 public class Robot {
@@ -253,12 +253,14 @@ public class Robot {
      * Call once, right after the OpMode's loop ends. Pedro writes a path's speed limit into
      * the Foresight settings and only puts the old value back when the path is let go.
      * Stopping the follower lets it go, so the limit isn't left behind for later OpModes.
-     * The intake and both transfer motors go to 0 too (transfer2 otherwise idles backward).
+     * The intake, both transfer motors and the shooter go to 0 too (transfer2 otherwise idles
+     * backward, and the wheel spins all OpMode), so nothing is powered between auto and TeleOp (G403).
      */
     public void stop() {
         drive.stop();
         intake.stop();
         transfer.off();
+        shooter.stop();
     }
 
     public void update() {
@@ -295,20 +297,20 @@ public class Robot {
             lastRpm = aim.rpm;
             lastTurretDeg = aim.turretDeg;
         } else if (!isFiring()) {
-            // No aim and no burst: the turret goes to 0 and the wheel stops.
-            lastRpm = 0;
+            // No aim and no burst: the turret goes to 0. The wheel keeps lastRpm (see below).
             lastTurretDeg = 0;
         }
         // No aim in the middle of a burst (NaN pose) keeps the last good aim. The rail pauses then
-        // (not aimed), but cutting the wheel would send a ball already past transfer2 into a slowing wheel.
+        // (not aimed), but moving the wheel would send a ball already past transfer2 into the wrong speed.
         // TeleOp, with an aim: the turret leads the turn the driver just asked for (TurnPredictor),
         // like Continuous Test. In auto, or at the turret's idle 0, it just goes to the angle.
         // ShotSolver.PREDICT already aims from a predicted heading, so then the turn is not led again.
         if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT);
         else turret.setTargetDeg(lastTurretDeg);
-        // Spin up whenever a ball is stored, so the wheel is already at speed when shoot is pressed.
-        // It stays up for the whole burst too, so the wheel isn't cut while the last ball is still going through.
-        shooter.setTargetRpm((isFiring() || !storage.isEmpty()) ? lastRpm : 0);
+        // The wheel is heavy and slow to spin up, so it spins from the first loop to the end of the
+        // OpMode, empty storage or not: the aim's RPM, else the last aim's, else IDLE_RPM before the
+        // first aim. Only the watchdog stops it (Shooter.update()), and Robot.stop() at the end.
+        shooter.setTargetRpm(lastRpm > 0 ? lastRpm : ShotTables.IDLE_RPM);
 
         boolean aimed = aimed();
         ready = aimed && shooter.atSpeed();

@@ -27,7 +27,7 @@ What matters for this robot, from the Competition Manual, version TU04 (2026-10-
 | 1 | Intake | goBILDA 6000 RPM bare motor, geared to about 4700 RPM | `intake` | TBD | Intake end of the rail, 38.1 mm wheels |
 | 2 | Transfer | goBILDA 6000 RPM bare motor, 20:32 reduction | `transfer`, `transfer2` | TBD | Different jobs: `transfer` drives the shooter end of the rail (slots 1-2), 48 mm wheels; `transfer2` is the gate between slot 1 and the shooter (see Transfer). `Transfer.REVERSED`, `REVERSED_2` (true) |
 | 1 | Shooter | goBILDA 6000 RPM bare motor, with encoder | `shooter` | TBD | One motor on the flywheel; the speed is read from its own encoder port |
-| 2 | Turret | Axon servo (model TBD), servo (positional) mode | `turret`, `turret2` | TBD (hub servo ports, 5 V) | Both turn the turret the same direction and get the same position. Limited travel (`Turret.MIN_DEG` to `MAX_DEG`) |
+| 2 | Turret | Axon servo (model TBD), servo (positional) mode | `turret`, `turret2` | TBD (hub servo ports, 5 V) | Both turn the turret the same direction and get the same position. Limited travel (`Turret.minDeg()` to `maxDeg()`, about -54.5° to +393.2°) |
 | 2 | Flower intake | SWYFT Slim servo | `flowerLeft`, `flowerRight` | TBD (hub servo port, 5 V) | Mounted opposite each other, mirrored |
 | 2 | Rail break beams | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamSlot1`, `beamSlot3` | TBD (digital port) | `beamSlot1` at slot 1, `beamSlot3` at slot 3. No beam at slot 2: see Ball path and storage |
 | 1 | Intake break beam | Adafruit 3 mm IR break beam, configured as "Digital Device" | `beamFull` | TBD (digital port) | Slot 4, trips only when all 4 are stored |
@@ -99,7 +99,8 @@ Two goBILDA 6000 RPM bare motors, through a 20:32 reduction, giving 3750 RPM at 
 - Two Axon servos (model TBD) in servo (positional) mode, `turret` and `turret2`, powered at 5 V from the hub. Both turn the turret the same direction and always get the same position (`Turret.TURRET2_OFFSET` lines them up if they fight; turret2 is mounted facing the other way, so `Turret.TURRET2_REVERSED` (true) mirrors its position).
 - Current: an Axon MINI MK2 stalls at 3.2 A at 4.8 V, more than the hub's 2 A per pair of servo ports. Put the two turret servos on different port pairs, with nothing else on those pairs, or power them through a servo power module.
 - Pulse range: no code sets a PWM range, so the servos get the pulse range of the device type picked for their ports in the Driver Station configuration. `Turret.DEG_PER_POSITION` is measured with that range (Turret Test, raw mode), so changing it means measuring again.
-- Limited travel: the turret turns between `Turret.MIN_DEG` and `MAX_DEG` (placeholders, -170 to 170). A target past them shows `TURRET_LIMIT` until the robot turns.
+- Calibration (Turret Test, raw mode, Dec 2026): `turret` at 0.15 points out the front, 0.34 left, 0.53 back, 0.72 right, 0.91 front again (one straight line: `CENTER_POSITION` 0.15, `DEG_PER_POSITION` 90 / 0.19). `TURRET2_OFFSET` 0.015 with `TURRET2_REVERSED` true.
+- Servo range: above 0.98 the servo misbehaves, so neither servo is sent past `Turret.MAX_SERVO_POSITION` (0.98) or below `MIN_SERVO_POSITION` (0). The travel limits come from that: `Turret.minDeg()` / `maxDeg()`, the angles where both servos stay inside it, about -54.5° to +393.2° (448°, more than a turn, so every aim is reachable; inside the overlap it takes the way nearer to where it is). With a narrower range, a target in the gap shows `TURRET_LIMIT` until the robot turns.
 - Center of rotation is the center of the chassis (wedges excluded).
 - No sensor: the absolute encoder came off (Dec 2026). The code estimates the turret angle from what it sent the servos and how fast they turn it (`Turret.TURRET_DEG_PER_SEC`).
 
@@ -141,4 +142,4 @@ What three beams can tell: while collecting, balls stack from slot 1, so 0 balls
 - Hub and port assignment for every device
 - Exact intake gear ratio (about 4700 RPM at the wheel)
 - Turret Axon servo model (its stall current, see Turret)
-- Turret gearing and travel (`Turret.DEG_PER_POSITION`, `MIN_DEG`, `MAX_DEG`)
+- Turret servo model (the calibration and safe range are measured, see Turret above)

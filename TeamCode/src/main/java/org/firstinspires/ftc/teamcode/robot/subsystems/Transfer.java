@@ -42,7 +42,7 @@ public class Transfer {
 
     // TODO(3): Shooter Test, wheel on, hold RB with balls loaded: every ball must go into the wheel. Lower it only if balls bounce off the wheel.
     /** transfer2 while feeding a shot: pushes the ball at slot 1 into the shooter. */
-    public static double TRANSFER2_SHOOT_POWER = 1.0;
+    public static double TRANSFER2_SHOOT_POWER = 0.7;
     // TODO(3): Storage Test, balls loaded, not shooting: the least backward power (toward 0) that keeps the ball at slot 1 out of the wheel without fighting the transfer.
     /** transfer2 at every other time after Start, negative: holds balls back from the shooter. */
     public static double TRANSFER2_IDLE_POWER = -0.3;

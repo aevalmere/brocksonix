@@ -39,7 +39,7 @@ import java.util.List;
  * <li>The GARDENS and LOADING ZONES are only tape.</li>
  * </ul>
  *
- * No match OpMode uses it yet (AgateFlow Benchmark does).
+ * The Zenith autos' ParkGuard plans around these zones (AgateFlowCommands adds them); AgateFlow Benchmark uses them too.
  */
 @Configurable
 public final class FieldZones {

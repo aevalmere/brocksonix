@@ -16,16 +16,20 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * Turret on two positional servos (turret, turret2) that turn it together, the same
  * direction, so both always get the same position (plus TURRET2_OFFSET, to line them up).
  * A turret2 mounted the other way round gets the mirrored position (TURRET2_REVERSED).
- * It does not spin forever: it turns between MIN_DEG and MAX_DEG.
+ * It does not spin forever: it turns between minDeg() and maxDeg(), the angles where both
+ * servos stay inside MIN_SERVO_POSITION..MAX_SERVO_POSITION (an Axon past 0.98 misbehaves).
+ * They are worked out from the numbers below every time, so a Panels edit moves them at once.
+ * With the measured numbers that is about -54.5 to +393.2 degrees, more than a full turn.
  *
  * Angles are in degrees, relative to the robot: 0 = shooter points out the robot's front,
  * counter-clockwise positive. The servo position is CENTER_POSITION at 0 degrees, and moves
  * 1 / DEG_PER_POSITION for every degree.
  *
- * The aim (target plus trim) is wrapped to -180..180. If that is past a limit, but the same
- * direction one turn over (plus or minus 360) is inside, it goes there; when both are inside it
- * picks the one nearer to where it is now. A target no angle inside the limits reaches sends the
- * turret to the nearest limit, and canReach() is false: the robot has to turn.
+ * The aim (target plus trim) is wrapped to -180..180. Every angle inside the limits that points
+ * the same way (the aim plus or minus whole turns) is a candidate, and it picks the one nearest to
+ * where it is now, so it never swings the long way round. With more than a turn of travel every
+ * aim has a candidate. With less, an aim in the gap sends the turret to the nearest limit, and
+ * canReach() is false: the robot has to turn.
  *
  * There is no sensor on the turret (the absolute encoder came off in Dec 2026), so angleDeg()
  * is an estimate: it follows the angle last sent to the servos at TURRET_DEG_PER_SEC, the way
@@ -39,24 +43,29 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  */
 @Configurable
 public class Turret {
-    // TODO(5): Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
+    // Measured in Turret Test, raw mode (Dec 2026), turret's position for each angle:
+    //   0 deg (front) 0.15, 90 (left) 0.34, 180 (back) 0.53, 270 (right) 0.72, 360 (front) 0.91.
+    // All five lie on one straight line (0.19 per 90 degrees), so these two numbers fit them exactly.
+    // To measure again: note the position at each of the five, check they still step evenly, then
+    // CENTER_POSITION = the 0 deg position and DEG_PER_POSITION = 90 / the step.
     /** Servo position at 0 degrees (shooter out the front). */
-    public static double CENTER_POSITION = 0.5;
-    // TODO(5): Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
-    /** Turret degrees per 1.0 of servo position. An Axon in servo mode turns about 355 degrees over its range; the gearing changes that. */
-    public static double DEG_PER_POSITION = 355;
-    // TODO(5): Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
+    public static double CENTER_POSITION = 0.15;
+    /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.19 measured (about 473.7). */
+    public static double DEG_PER_POSITION = 90 / 0.19;
+    /** False: a higher position turns the turret counter-clockwise (seen from above), as measured. */
     public static boolean REVERSED = false;
-    // TODO(5): Turret Test, raw mode: turret2 only (TURRET1_ON false), move the stick: it must turn the turret the same way as turret alone. Flip if not, before setting TURRET2_OFFSET.
     /** True mirrors turret2's position (1 - position): turret2 is mounted facing the other way. */
     public static boolean TURRET2_REVERSED = true;
-    // TODO(5): Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
+    // Measured with TURRET2_REVERSED true: turret only (TURRET2_ON false), note the angle; then
+    // turret2 only (TURRET1_ON false), move this until the angle matches.
     /** Added to turret2's position only (after TURRET2_REVERSED), in servo units, so the two servos agree on the same angle. */
-    public static double TURRET2_OFFSET = 0;
-    // TODO(5): Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range.
-    /** Turret limits in degrees. Targets past them go one turn over if that fits, else to the nearest limit. */
-    public static double MIN_DEG = -170;
-    public static double MAX_DEG = 170;
+    public static double TURRET2_OFFSET = 0.015;
+    /**
+     * The positions neither servo is ever sent past. Above 0.98 the servo misbehaves (both are the
+     * same model). The turret's travel limits come from these (minDeg(), maxDeg()).
+     */
+    public static double MIN_SERVO_POSITION = 0;
+    public static double MAX_SERVO_POSITION = 0.98;
     // TODO(5): Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
     /** How fast the servos turn the turret, degrees per second. The angle estimate moves at this speed. */
     public static double TURRET_DEG_PER_SEC = 300;
@@ -99,7 +108,7 @@ public class Turret {
         pwm1 = raw1 instanceof PwmControl ? (PwmControl) raw1 : null;
         pwm2 = raw2 instanceof PwmControl ? (PwmControl) raw2 : null;
         // Where the turret sits is unknown: the first move picks the way round from the middle.
-        commandDeg = (MIN_DEG + MAX_DEG) / 2;
+        commandDeg = (minDeg() + maxDeg()) / 2;
     }
 
     public void setTargetDeg(double degrees) {
@@ -153,44 +162,79 @@ public class Turret {
         return testPosition == null && canReach && settleLeftSec <= 0 && Math.abs(errorDeg()) < ON_TARGET_DEG;
     }
 
-    /** False when no angle inside MIN_DEG..MAX_DEG points at the aim: the robot has to turn. */
+    /** False when no angle inside minDeg()..maxDeg() points at the aim: the robot has to turn. */
     public boolean canReach() {
         return canReach;
     }
 
-    /** The servo position for an angle, before turret2's offset, clipped to 0..1. */
+    /** The servo position for an angle, before turret2's offset, clipped so both servos stay safe. */
     public static double positionFor(double degrees) {
         double turn = degrees / Math.max(Math.abs(DEG_PER_POSITION), 1);
-        return Range.clip(CENTER_POSITION + (REVERSED ? -turn : turn), 0, 1);
+        return Range.clip(CENTER_POSITION + (REVERSED ? -turn : turn), minPosition(), maxPosition());
     }
 
-    /** turret2's position for the position turret gets: mirrored if TURRET2_REVERSED, then TURRET2_OFFSET added, clipped to 0..1. */
+    /** turret2's position for the position turret gets: mirrored if TURRET2_REVERSED, then TURRET2_OFFSET added, clipped to the safe range. */
     public static double turret2Position(double position) {
         double mirrored = TURRET2_REVERSED ? 1 - position : position;
-        return Range.clip(mirrored + TURRET2_OFFSET, 0, 1);
+        return Range.clip(mirrored + TURRET2_OFFSET, servoLow(), servoHigh());
+    }
+
+    /** MIN_SERVO_POSITION, kept inside 0..1. */
+    private static double servoLow() {
+        return Range.clip(MIN_SERVO_POSITION, 0, 1);
+    }
+
+    /** MAX_SERVO_POSITION, kept inside 0..1. */
+    private static double servoHigh() {
+        return Range.clip(MAX_SERVO_POSITION, 0, 1);
+    }
+
+    /** The lowest position turret may get with both servos inside the safe range. */
+    public static double minPosition() {
+        // turret2 gets (1 - p) + offset when reversed, p + offset when not.
+        double fromTurret2 = TURRET2_REVERSED ? 1 + TURRET2_OFFSET - servoHigh() : servoLow() - TURRET2_OFFSET;
+        return Math.max(servoLow(), fromTurret2);
+    }
+
+    /** The highest position turret may get with both servos inside the safe range. */
+    public static double maxPosition() {
+        double fromTurret2 = TURRET2_REVERSED ? 1 + TURRET2_OFFSET - servoLow() : servoHigh() - TURRET2_OFFSET;
+        return Math.min(servoHigh(), fromTurret2);
+    }
+
+    /** The turret's lowest angle: where one servo reaches the end of its safe range. */
+    public static double minDeg() {
+        return Math.min(angleFor(minPosition()), angleFor(maxPosition()));
+    }
+
+    /** The turret's highest angle: where one servo reaches the end of its safe range. */
+    public static double maxDeg() {
+        return Math.max(angleFor(minPosition()), angleFor(maxPosition()));
     }
 
     /**
-     * The angle inside the limits that points at aim (wrapped to -180..180), the one nearer
-     * to fromDeg if two do. NaN if none does. Static, so the tests can check it without hardware.
+     * The angle inside the limits that points at aim (wrapped to -180..180), the one nearest
+     * to fromDeg if more than one does. NaN if none does. Static, so the tests can check it without hardware.
      */
     static double reachableAngle(double aim, double fromDeg) {
-        double low = Math.min(MIN_DEG, MAX_DEG);
-        double high = Math.max(MIN_DEG, MAX_DEG);
+        double low = minDeg();
+        double high = maxDeg();
         double best = Double.NaN;
-        for (int turns = -1; turns <= 1; turns++) {
+        // Every whole number of turns that lands aim inside low..high.
+        int firstTurn = (int) Math.ceil((low - aim) / 360);
+        int lastTurn = (int) Math.floor((high - aim) / 360);
+        for (int turns = firstTurn; turns <= lastTurn; turns++) {
             double candidate = aim + 360 * turns;
-            if (candidate < low || candidate > high) continue;
             if (Double.isNaN(best) || Math.abs(candidate - fromDeg) < Math.abs(best - fromDeg)) best = candidate;
         }
         return best;
     }
 
-    /** The limit nearest to aim, the short way round. */
-    private static double nearestLimit(double aim) {
-        double toMin = Math.abs(Angles.wrapDegrees(aim - MIN_DEG));
-        double toMax = Math.abs(Angles.wrapDegrees(aim - MAX_DEG));
-        return toMin <= toMax ? MIN_DEG : MAX_DEG;
+    /** The limit nearest to aim, the short way round. Static, so the tests can check it. */
+    static double nearestLimit(double aim) {
+        double toMin = Math.abs(Angles.wrapDegrees(aim - minDeg()));
+        double toMax = Math.abs(Angles.wrapDegrees(aim - maxDeg()));
+        return toMin <= toMax ? minDeg() : maxDeg();
     }
 
     /** The angle a servo position points the turret at: the inverse of positionFor() (before clipping). */
@@ -224,14 +268,14 @@ public class Turret {
         sentDeg = degrees;
         if (Double.isNaN(angleDeg)) {
             angleDeg = degrees;
-            settleLeftSec = Math.abs(MAX_DEG - MIN_DEG) / Math.max(TURRET_DEG_PER_SEC, 1);
+            settleLeftSec = (maxDeg() - minDeg()) / Math.max(TURRET_DEG_PER_SEC, 1);
         }
     }
 
     /** Picks the angle and writes both servos. Call it at the end of the loop. */
     public void update() {
         if (testPosition != null) {
-            double position = Range.clip(testPosition, 0, 1);
+            double position = Range.clip(testPosition, minPosition(), maxPosition());
             writeServos(position);
             sent(angleFor(position));
             // Pick the way round from where the turret is when aiming comes back.
@@ -252,7 +296,8 @@ public class Turret {
 
     /** Writes both servos (turret2 through turret2Position), skipping one that is set limp. */
     private void writeServos(double position) {
-        servo1Limp = write(servo1, pwm1, servo1On, servo1Limp, position);
+        // Clipped again here, so no Panels value can send turret past the safe range.
+        servo1Limp = write(servo1, pwm1, servo1On, servo1Limp, Range.clip(position, servoLow(), servoHigh()));
         servo2Limp = write(servo2, pwm2, servo2On, servo2Limp, turret2Position(position));
     }
 
@@ -279,16 +324,19 @@ public class Turret {
 
     public void addTelemetry(Telemetry telemetry) {
         if (testPosition != null) {
-            telemetry.addData("Turret", "raw position %.3f, turret2 %.3f%s, angle %.1f",
-                    testPosition, turret2Position(Range.clip(testPosition, 0, 1)),
-                    TURRET2_REVERSED ? " (reversed)" : "", angleDeg);
+            double position = Range.clip(testPosition, minPosition(), maxPosition());
+            telemetry.addData("Turret", "raw position %.3f%s, turret2 %.3f%s, angle %.1f",
+                    position, position != testPosition ? String.format(" (clipped from %.3f)", testPosition) : "",
+                    turret2Position(position), TURRET2_REVERSED ? " (reversed)" : "", angleDeg);
+            telemetry.addData("Turret safe range", "turret %.3f to %.3f", minPosition(), maxPosition());
             telemetry.addData("Turret servos", "turret %s, turret2 %s",
                     servo1On ? "on" : "LIMP", servo2On ? "on" : "LIMP");
             return;
         }
         telemetry.addData("Turret angle (estimate)", "%.1f -> %.1f (trim %+.1f)%s", angleDeg(), commandDeg, trimDeg,
                 settleLeftSec > 0 ? String.format(", settling %.1f s", settleLeftSec) : "");
-        telemetry.addData("Turret servo", "%.3f%s", positionFor(commandDeg),
+        telemetry.addData("Turret servo", "%.3f, turret2 %.3f, limits %.0f to %.0f%s", positionFor(commandDeg),
+                turret2Position(positionFor(commandDeg)), minDeg(), maxDeg(),
                 canReach ? "" : String.format(" (aim %.0f past the limits)", aimDeg()));
     }
 }

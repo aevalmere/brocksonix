@@ -1,8 +1,8 @@
 {
   "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
   "formatVersion": 4,
-  "name": "garden-flowers",
-  "title": "Garden Flowers",
+  "name": "solo-auto",
+  "title": "Solo Auto",
   "description": "Start (the shooting spot) against the audience wall, front on the 2nd tile line, facing the GARDEN: shoot the preload, collect the GARDEN POLLEN intake first, a straight line out of the corner to a shoot stop 8 in short of the far-wall FLOWER and shoot, push into that FLOWER with the flower intake down, back out 8 in and shoot, then curve down to the alliance-wall FLOWER's line (level at 180) and drive 12 in straight into it with the flower intake down, and back out about halfway to the start without turning (180) and shoot.",
   "alliance": "RED",
   "start": {

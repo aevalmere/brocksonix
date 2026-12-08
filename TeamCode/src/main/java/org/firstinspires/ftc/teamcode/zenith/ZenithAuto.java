@@ -2,12 +2,17 @@ package org.firstinspires.ftc.teamcode.zenith;
 
 import com.pedropathing.math.Pose;
 
+import org.firstinspires.ftc.teamcode.agateflow.AgateFlowCommands;
 import org.firstinspires.ftc.teamcode.driver.AllianceSelector;
 import org.firstinspires.ftc.teamcode.field.Alliance;
 import org.firstinspires.ftc.teamcode.opmodes.teleop.MainTeleOp;
 import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
+import org.horizon36596.zenith.AutoFile;
 import org.horizon36596.zenith.ivy.AutoFromFile;
+
+import java.io.IOException;
+import java.util.Map;
 
 /**
  * What every Zenith auto OpMode extends (zenith.json, deploy.opModeBase). zenith deploy
@@ -19,7 +24,12 @@ import org.horizon36596.zenith.ivy.AutoFromFile;
  *   other alliance builds it again. The Robot is built once and kept.
  * - alliance() moves every pose in the file onto our Pedro field (ZenithFrame) and
  *   then flips it for blue, once, with TeamZenithRobot.mirror. Nothing flips it again.
- * - With no alliance picked at start, the robot sits still, as in AutoTemplate.
+ * - The alliance starts blue (RobotState.DEFAULT_ALLIANCE); the init screen says
+ *   "(default)" until it is switched. With no alliance at all (only if something
+ *   cleared it) the robot sits still, as in AutoTemplate.
+ * - Parking: the waypoint named "park-" + the auto's name in autos/waypoints.json is
+ *   where this auto parks. TeamZenithRobot runs a ParkGuard to it. No such waypoint:
+ *   no ParkGuard, and the auto runs as written.
  *
  * The loop is Zenith's: Scheduler.execute(), then TeamZenithRobot.afterLoop runs
  * robot.update(). See TeamZenithRobot for the rest.
@@ -36,6 +46,55 @@ public abstract class ZenithAuto extends AutoFromFile {
     /** Builds that Robot. The headless sim overrides this to give Robot a follower, since Constants.create() needs the real hardware. */
     protected Robot buildRobot() {
         return new Robot(hardwareMap);
+    }
+
+    /** AgateFlow for the ParkGuard, built once per OpMode, in init while the follower is idle (it reads Foresight's gains then). */
+    private AgateFlowCommands agateFlow;
+
+    AgateFlowCommands agateFlow() {
+        if (agateFlow == null) {
+            Robot robot = sharedRobot();
+            agateFlow = new AgateFlowCommands(robot.drive.follower(), robot.voltage::get, robot.drive);
+        }
+        return agateFlow;
+    }
+
+    /**
+     * Whether this auto parks with a ParkGuard. The headless sim turns it off: AgateFlow
+     * plans on a thread of its own, which the sim doesn't allow.
+     */
+    protected boolean parkGuardOn() {
+        return true;
+    }
+
+    /** The waypoint in autos/waypoints.json that names this auto's park pose. */
+    String parkWaypointName() {
+        return "park-" + autoName();
+    }
+
+    /** Why loadParkPose() gave null, for telemetry. */
+    String parkPoseProblem = "";
+
+    /**
+     * This auto's park pose on our field, written for red (AgateFlow's Route flips it for
+     * blue itself), or null if waypoints.json has no such waypoint or can't be read.
+     */
+    Pose loadParkPose() {
+        parkPoseProblem = "";
+        Map<String, Pose> waypoints;
+        try {
+            waypoints = AutoFile.loadWaypoints(autoSource());
+        } catch (IOException | RuntimeException e) {
+            // A broken waypoints.json shouldn't stop the auto: it runs without parking.
+            parkPoseProblem = "can't read waypoints.json: " + e.getMessage();
+            return null;
+        }
+        Pose filePose = waypoints.get(parkWaypointName());
+        if (filePose == null) {
+            parkPoseProblem = "no park pose for " + autoName() + " (add waypoint " + parkWaypointName() + " in Zenith)";
+            return null;
+        }
+        return ZenithFrame.toPedro(filePose);
     }
 
     /**
@@ -67,6 +126,7 @@ public abstract class ZenithAuto extends AutoFromFile {
                 if (RobotState.alliance == null) {
                     telemetry.addLine("!! PICK AN ALLIANCE (D-pad up). Auto does nothing without one.");
                 }
+                if (!parkPoseProblem.isEmpty()) telemetry.addLine("!! " + parkPoseProblem + ": it won't park.");
                 // Adds the file's name and any Zenith warnings, then sends the telemetry.
                 initialize_loop();
             }

@@ -137,12 +137,12 @@ public class MainTeleOp extends LinearOpMode {
     }
 
     private void driverOne(Gamepad pad) {
-        // Before an alliance is picked, drive as red: driving still works, and nothing fires without an alliance.
+        // The alliance is never null now (RobotState.DEFAULT_ALLIANCE); the check stays as a cheap guard.
         robot.drive.drive(
                 -pad.left_stick_y,
                 -pad.left_stick_x,
                 -pad.right_stick_x,
-                RobotState.alliance != null ? RobotState.alliance : Alliance.RED);
+                RobotState.alliance != null ? RobotState.alliance : RobotState.DEFAULT_ALLIANCE);
 
         // These are set from the buttons every loop. A macro that sets one of them too
         // has to be OR-ed in here, or the button overwrites it on the next loop.

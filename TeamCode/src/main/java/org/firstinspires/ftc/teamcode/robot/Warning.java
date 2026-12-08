@@ -11,7 +11,7 @@ public enum Warning {
     POSE_UNKNOWN("!! POSE UNKNOWN: relocalize in a corner before shooting. Driving assumes the intake faced you at start"),
     POSE_NAN("!! POSE IS NaN: odometry glitch, not aiming"),
     OUT_OF_RANGE("!! Target out of range"),
-    // The turret doesn't spin forever: past Turret.MIN_DEG / MAX_DEG it can't point at the target.
+    // The turret doesn't spin forever: past Turret.minDeg() / maxDeg() it can't point at the target.
     TURRET_LIMIT("!! Turret can't turn that far: turn the robot toward the target"),
     // It has cut its own power, and stays off until the OpMode restarts.
     SHOOTER_OFF("!! SHOOTER OFF (watchdog): check the encoder, then restart the OpMode"),

@@ -74,9 +74,12 @@ final class TestPose {
         return localizer.pose();
     }
 
-    /** The alliance last picked in a match OpMode, or red if there is none. Tests never write RobotState.alliance. */
+    /**
+     * The alliance last picked in a match OpMode, else RobotState.DEFAULT_ALLIANCE (blue; it was red
+     * before Dec 2026). Tests never write RobotState.alliance.
+     */
     static Alliance alliance() {
-        return RobotState.alliance != null ? RobotState.alliance : Alliance.RED;
+        return RobotState.alliance != null ? RobotState.alliance : RobotState.DEFAULT_ALLIANCE;
     }
 
     /** One line for the init screen: where the pose will start from. */

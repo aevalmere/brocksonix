@@ -52,7 +52,10 @@ class ZenithAutoHeadlessTest {
     private static final double TICK = OpModeRunner.DEFAULT_TICK_SECONDS;
     /** 2 s of init: Pedro's PinpointLocalizer waits 0.5 s on start-up, then the alliance is picked. */
     private static final int INIT_LOOP_TICKS = 100;
-    /** D-pad up is pressed on these init-loop ticks: once for RED, the second time for BLUE (AllianceSelector). */
+    /**
+     * D-pad up is pressed on these init-loop ticks: once for RED, the second time for BLUE. Init
+     * starts at RobotState.DEFAULT_ALLIANCE (blue) and each press switches (AllianceSelector).
+     */
     private static final int FIRST_PRESS = 40, SECOND_PRESS = 60, PRESS_TICKS = 3;
     /** The 30 s auto and 2 s to spare. The run ends sooner, when the routine finishes. */
     private static final int ACTIVE_TICKS = (int) Math.round(32 / TICK);

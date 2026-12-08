@@ -79,6 +79,18 @@
       "yIn": 35.25,
       "headingRad": 0,
       "provenance": "PLACEHOLDER: Field.passTarget(RED, FAR) (24, 106), where a pass from the far half lands, never a place to drive; TODO(7)"
+    },
+    "park-solo-auto": {
+      "xIn": -64.25,
+      "yIn": 34.25,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 6.5, 105, 90 deg): the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 0.63 to 12.37 and y 99.28 to 112.99, so about 4.5 in of zone past each end and most of its width inside the tape. ParkGuard drives here at the end of this auto (waypoint park-<auto name>). TODO(9) check on the field that the robot parks inside the tape"
+    },
+    "park-solo-path": {
+      "xIn": -64.25,
+      "yIn": 34.25,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 6.5, 105, 90 deg): the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 0.63 to 12.37 and y 99.28 to 112.99, so about 4.5 in of zone past each end and most of its width inside the tape. ParkGuard drives here at the end of this auto (waypoint park-<auto name>). TODO(9) check on the field that the robot parks inside the tape"
     }
   }
 }

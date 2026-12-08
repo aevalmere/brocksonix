@@ -13,7 +13,7 @@ import org.firstinspires.ftc.teamcode.field.Cell;
  * There is one saved pose, with a flag for whether it is known to be right.
  * Match OpModes read it with recentPose(), so they only get a trusted pose saved
  * recently (auto just ran, or a quick restart), and the alliance is kept only
- * along with such a pose. Test OpModes read it with lastPose(), at any age and
+ * along with such a pose (otherwise it goes back to DEFAULT_ALLIANCE). Test OpModes read it with lastPose(), at any age and
  * trusted or not, so the pose follows the robot from test to test (TestPose).
  */
 public final class RobotState {
@@ -22,8 +22,14 @@ public final class RobotState {
     /** Long enough to cover the auto-to-teleop gap or a quick restart, too short to reach the next match. */
     public static final double MAX_SAVED_AGE_SEC = 60;
 
-    /** Null until picked in init. Carries from auto into teleop. */
-    public static Alliance alliance = null;
+    /** The alliance every OpMode starts with until someone switches it in init (AllianceSelector). */
+    public static final Alliance DEFAULT_ALLIANCE = Alliance.BLUE;
+
+    /**
+     * DEFAULT_ALLIANCE until switched in init. Carries from auto into teleop. The code still
+     * treats null as "no alliance" (nothing fires), but nothing sets it to null any more.
+     */
+    public static Alliance alliance = DEFAULT_ALLIANCE;
     public static Cell targetCell = Cell.FAR;
 
     private static Pose savedPose = null;
@@ -71,8 +77,8 @@ public final class RobotState {
         return savedPose != null && savedTrusted;
     }
 
-    /** Clears the alliance from an old match, so it has to be picked again. */
+    /** Puts the alliance from an old match back to DEFAULT_ALLIANCE. Right after auto (a recent trusted pose) it is kept. */
     public static void forgetIfStale() {
-        if (recentPose() == null) alliance = null;
+        if (recentPose() == null) alliance = DEFAULT_ALLIANCE;
     }
 }

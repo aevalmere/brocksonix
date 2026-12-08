@@ -17,7 +17,8 @@ import java.util.function.DoubleSupplier;
  * Makes sure auto ends parked. It keeps an up-to-date estimate (in the
  * background, every REFRESH_MS) of how long parking takes from wherever the
  * robot is right now. When the time left gets down to that estimate plus
- * MARGIN_SECONDS, it stops whatever is running and drives the park route.
+ * MARGIN_SECONDS (but never later than MIN_PARK_LEAD_SECONDS before the end),
+ * it stops whatever is running and drives the park route.
  * If the park drive ends without getting there (no plan, out of time,
  * interrupted, or blocked from starting), it starts it again while there is
  * time left.
@@ -41,13 +42,16 @@ import java.util.function.DoubleSupplier;
  *     robot.update();
  * }
  * </pre>
- * Not used by any OpMode yet.
+ * Every Zenith auto with a park pose runs one (TeamZenithRobot).
  */
 @Configurable
 public final class ParkGuard {
     // TODO(15): Run an auto that runs long and check it ends parked with a little time to spare. Raise if it's late, lower if it parks too early.
     /** Start parking this much earlier than the estimate says it's needed, seconds. */
-    public static double MARGIN_SECONDS = 0.75;
+    public static double MARGIN_SECONDS = 1.5;
+    // TODO(15): Run an auto that runs long from far away and check it parks in time. Raise if it's late even with a good estimate, lower if parking cuts off scoring it had time for.
+    /** Park no later than this many seconds before the end, whatever the estimate says. */
+    public static double MIN_PARK_LEAD_SECONDS = 3;
     // TODO(15): Run an auto that replans a lot. Raise this if replans come back late (they share the planning thread with park estimates), lower it if parking starts much earlier than needed.
     /** How often the park estimate is redone from the robot's current pose, ms. */
     public static double REFRESH_MS = 250;
@@ -134,12 +138,17 @@ public final class ParkGuard {
         if (secondsLeft.getAsDouble() <= needed()) startParking(fresh(latest));
     }
 
+    /** Seconds before the end that parking must start: the estimate's need, but never less than MIN_PARK_LEAD_SECONDS. */
+    private double needed() {
+        return Math.max(estimateNeeds(), MIN_PARK_LEAD_SECONDS);
+    }
+
     /**
      * Estimated park time, plus the margin and the time a fresh plan takes if the
      * robot has moved. If the newer estimates keep failing (moving fast right next to
      * something, say), the last good one gets older, and counts as that much slower.
      */
-    private double needed() {
+    private double estimateNeeds() {
         if (latest == null) return FALLBACK_SECONDS;
         Plan plan = latest.plan();
         if (atParkSpot(plan)) return Double.NEGATIVE_INFINITY;

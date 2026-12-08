@@ -8,6 +8,9 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.agateflow.AgateFlowCommands;
+import org.firstinspires.ftc.teamcode.agateflow.ParkGuard;
+import org.firstinspires.ftc.teamcode.agateflow.Route;
 import org.firstinspires.ftc.teamcode.field.Alliance;
 import org.firstinspires.ftc.teamcode.opmodes.teleop.MainTeleOp;
 import org.firstinspires.ftc.teamcode.robot.Robot;
@@ -40,6 +43,11 @@ import java.util.Map;
  *   without its own timeoutS gets PATH_TIMEOUT_SECONDS (step()).
  * - A path's speedFraction becomes a Foresight maxPathSpeed limit on that path (atSpeed).
  *   robot.stop() at the end puts it back, as in AutoTemplate.
+ * - Parking: with a park pose (the waypoint "park-" + auto name, see ZenithAuto), a
+ *   ParkGuard watches the clock from Start. When the time left gets down to its park
+ *   estimate plus ParkGuard.MARGIN_SECONDS (or ParkGuard.MIN_PARK_LEAD_SECONDS), it
+ *   interrupts the routine and drives there with AgateFlow, trying again until parked.
+ *   A routine that finishes early just waits; the guard still parks at that time.
  */
 @Configurable
 public class TeamZenithRobot implements ZenithRobot {
@@ -51,6 +59,9 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     public static double PATH_TIMEOUT_SECONDS = 6;
 
+    /** AUTO is 30 s (BIOBUZZ manual). The ParkGuard counts down from Start with this. */
+    public static final double AUTO_SECONDS = 30;
+
     private AutoFromFile opMode;
     private Robot robot;
     private RobotCommands commands;
@@ -61,6 +72,12 @@ public class TeamZenithRobot implements ZenithRobot {
     /** Every step in the file by its id, so step() can find each path step's timeout and speed. */
     private final Map<String, AutoFile.Step> steps = new HashMap<>();
     private ElapsedTime sinceTelemetry;
+    /** Where this auto parks, on our field, written for red. Null: no ParkGuard. */
+    private Pose parkPose;
+    /** Telemetry line while there is no ParkGuard. */
+    private String parkProblem = "";
+    private ParkGuard park;
+    private ElapsedTime sinceStart;
 
     /** zenith deploy's OpModes build it with no arguments. */
     public TeamZenithRobot() {}
@@ -78,6 +95,17 @@ public class TeamZenithRobot implements ZenithRobot {
         sinceTelemetry = new ElapsedTime();
         steps.clear();
         addSteps(opMode.spec().steps);
+
+        ZenithAuto zenithAuto = (ZenithAuto) opMode;
+        if (!zenithAuto.parkGuardOn()) {
+            parkPose = null;
+            parkProblem = "Park: off";
+        } else {
+            parkPose = zenithAuto.loadParkPose();
+            parkProblem = zenithAuto.parkPoseProblem;
+            // Built here, at init, while the follower is idle. Built once: init runs again for the other alliance.
+            if (parkPose != null) zenithAuto.agateFlow();
+        }
     }
 
     private void addSteps(List<AutoFile.Step> list) {
@@ -151,11 +179,22 @@ public class TeamZenithRobot implements ZenithRobot {
     @Override
     public void onStart(AutoFromFile opMode) {
         robot.setPose(startPose, true);
+        sinceStart = new ElapsedTime();
+        if (parkPose != null) {
+            // Route poses are written for red: AgateFlow flips the park pose for blue itself.
+            park = commands.parkGuard(((ZenithAuto) opMode).agateFlow(), new Route().to(parkPose),
+                    () -> AUTO_SECONDS - sinceStart.seconds());
+        }
     }
 
-    /** Nothing: robot.update() in afterLoop updates the follower. Updating it here too would run it twice. */
+    /**
+     * Runs before Scheduler.execute(), so a park that starts this loop runs this loop. It
+     * doesn't update the follower: robot.update() in afterLoop does, and twice would be wrong.
+     */
     @Override
-    public void periodic(AutoFromFile opMode) {}
+    public void periodic(AutoFromFile opMode) {
+        if (park != null) park.update();
+    }
 
     /** Runs right after Scheduler.execute(), so commands set what to do and robot.update() does it this same loop. */
     @Override
@@ -165,6 +204,7 @@ public class TeamZenithRobot implements ZenithRobot {
         if (MainTeleOp.FULL_TELEMETRY || sinceTelemetry.milliseconds() >= MainTeleOp.TELEMETRY_INTERVAL_MS) {
             sinceTelemetry.reset();
             robot.addWarnings(opMode.telemetry);
+            opMode.telemetry.addLine(park != null ? park.describe() : parkProblem);
             if (MainTeleOp.FULL_TELEMETRY) robot.addTelemetry(opMode.telemetry);
             opMode.telemetry.update();
         }

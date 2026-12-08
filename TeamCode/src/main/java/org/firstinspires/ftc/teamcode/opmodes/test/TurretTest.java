@@ -21,8 +21,11 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * Cross: switch between raw and aiming. It starts in raw.
  * Raw: both servos go to RAW_POSITION (turret2 mirrored if Turret.TURRET2_REVERSED, plus Turret.TURRET2_OFFSET). Left stick X
  *   moves it slowly, bumpers by 0.01. Find Turret.CENTER_POSITION (shooter straight out the
- *   front), then move by 0.1 and measure the turn for DEG_PER_POSITION. "Raw position means"
- *   shows the angle the code thinks that position is: it must match what you measure.
+ *   front), then the positions at each quarter turn counter-clockwise (90, 180, 270, 360): they
+ *   should step evenly, and DEG_PER_POSITION = 90 / the step. "Raw position means" shows the angle the code thinks that position is: it must
+ *   match what you measure. Neither servo goes past Turret.MIN_SERVO_POSITION /
+ *   MAX_SERVO_POSITION: the stick stops at the safe range, and a Panels value past it is
+ *   clipped (the Turret line says so).
  * TURRET1_ON / TURRET2_ON (Panels, any mode): false makes that servo limp (no signal), so the
  *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
  *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
@@ -80,10 +83,12 @@ public class TurretTest extends LinearOpMode {
 
             if (gamepad1.crossWasPressed()) raw = !raw;
             if (raw) {
+                double before = RAW_POSITION;
                 if (gamepad1.leftBumperWasPressed()) RAW_POSITION += 0.01;
                 if (gamepad1.rightBumperWasPressed()) RAW_POSITION -= 0.01;
                 RAW_POSITION += -gamepad1.left_stick_x * RAW_STICK_PER_SEC * dt;
-                RAW_POSITION = Range.clip(RAW_POSITION, 0, 1);
+                // The stick and bumpers stop at the safe range; a Panels value stays as typed (Turret clips it).
+                if (RAW_POSITION != before) RAW_POSITION = Range.clip(RAW_POSITION, Turret.minPosition(), Turret.maxPosition());
             } else {
                 if (gamepad1.leftBumperWasPressed()) TARGET_DEG += 10;
                 if (gamepad1.rightBumperWasPressed()) TARGET_DEG -= 10;

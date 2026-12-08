@@ -15,15 +15,15 @@ OpModes don't decide anything. Main TeleOp turns buttons into requests on `Robot
 1. `Scheduler.reset()` clears Ivy commands left over from the last OpMode.
 2. `new Robot(hardwareMap)` builds the Pedro `Follower` with `Constants.create` (it throws a clear error while that still returns null), then every subsystem. Constructors only look up hardware and set motor modes. No motor power or servo position is sent in INIT (G304.H, G403).
 3. `new Feedback(gamepad1, gamepad2)`: the warning and full-storage rumbles and the light go to driver 1, and the relocalize buzz goes to both.
-4. `new AllianceSelector(gamepad1, gamepad2)` calls `RobotState.forgetIfStale()`: with no pose saved in the last 60 s (`RobotState.MAX_SAVED_AGE_SEC`), the alliance from an old match is cleared.
+4. `new AllianceSelector(gamepad1, gamepad2)` calls `RobotState.forgetIfStale()`: with no pose saved in the last 60 s (`RobotState.MAX_SAVED_AGE_SEC`), the alliance from an old match goes back to the default, blue (`RobotState.DEFAULT_ALLIANCE`). The init screen shows `Alliance: BLUE (default) - D-pad up to switch` (or `(kept from auto)`) until someone switches it.
 5. The init loop (`while (opModeInInit())`). `allianceSelector.update(screen)` switches the alliance on a press (buttons and lights: `TELEOP_PLAN.md`, Init). Switching drops the saved pose, since it is in the other alliance's frame (the init loop checks `RobotState.alliance` against the saved one, and `RobotState.setAlliance` drops it too). The screen says whether a saved pose will be used.
 
 At Start, right after the init loop:
 
 - `gamepad1.resetEdgeDetection()` and `gamepad2.resetEdgeDetection()` throw away presses made in INIT. A `...WasPressed()` call remembers a press until it is read, and most buttons aren't read in INIT. Without the reset, a thumb resting on driver 1's LB during INIT would toggle the intake in the first loop, and one on driver 2's D-pad down would relocalize.
 - Saved pose from auto: `robot.setPose(savedPose, true)`. The pose is trusted.
-- No saved pose, alliance picked: the pose is set to the near right corner with the intake facing the driver (`Corner.NEAR_RIGHT`), untrusted. Field-centric driving uses that heading right away. Nothing fires until driver 2 relocalizes.
-- No alliance: no pose is set at all.
+- No saved pose: the pose is set to the near right corner with the intake facing the driver (`Corner.NEAR_RIGHT`), untrusted. Field-centric driving uses that heading right away. Nothing fires until driver 2 relocalizes.
+- No alliance (only if something cleared the blue default): no pose is set at all.
 
 Panels: telemetry goes to the Driver Station and Panels at once (the `JoinedTelemetry` made at the top of `runOpMode()`). Every `public static` field in a `@Configurable` class can be changed live from Panels in practice. Panels is not allowed at events (R704.D): `PanelsSettings.EVENT_BUILD = true` keeps it off.
 
@@ -33,7 +33,7 @@ The `while (opModeIsActive())` loop in `runOpMode()`, in code order. Which butto
 
 | # | Code | What it does |
 |---|---|---|
-| 1 | `driverOne(gamepad1)` | Sticks go to `robot.drive.drive(...)`, field-centric (as red until an alliance is picked). The sticks are negated first, since a stick pushed up reads -1. Every loop it sets `robot.shootHeld` (RB) and `robot.unjamHeld` (LT, past `TRIGGER_THRESHOLD`) from the buttons. An LB press calls `robot.flowerIntake.toggle()`, the only thing that moves the flower intake in TeleOp. A Triangle press flips `robot.zoneFire`. Those are all of driver 1's buttons. |
+| 1 | `driverOne(gamepad1)` | Sticks go to `robot.drive.drive(...)`, field-centric for `RobotState.alliance` (blue unless switched in init). The sticks are negated first, since a stick pushed up reads -1. Every loop it sets `robot.shootHeld` (RB) and `robot.unjamHeld` (LT, past `TRIGGER_THRESHOLD`) from the buttons. An LB press calls `robot.flowerIntake.toggle()`, the only thing that moves the flower intake in TeleOp. A Triangle press flips `robot.zoneFire`. Those are all of driver 1's buttons. |
 | 2 | `driverTwo(gamepad2, loopSec)` | LB and RB set `robot.upCell` to `Field.cellFromDriver(alliance, left)` (ignored without an alliance). Four buttons call `robot.relocalize(Corner)` (D-pad down `NEAR_LEFT`, D-pad up `FAR_LEFT`, Cross `NEAR_RIGHT`, Triangle `FAR_RIGHT`) and two call `robot.relocalizeHeading(leftWall)` (D-pad left, Circle). Each one that ran calls `feedback.relocalized()`. The trims are rates: the stick (zero inside `TRIM_STICK_DEADBAND`) times the rate times the loop time, counted as at most 0.1 s. Left stick X: `robot.turret.addTrim` at `TURRET_TRIM_RATE_DEG_PER_SEC`. Right stick Y: `robot.shooter.addTrim` at `RPM_TRIM_RATE_PER_SEC`. |
 | 3 | `Scheduler.execute()` | Runs Ivy commands. TeleOp schedules none yet; the call is there so one-button macros can be added. A macro that sets `shootHeld` or `unjamHeld` must be OR-ed into `driverOne`, or the button overwrites it next loop. |
 | 4 | `robot.update()` | Reads sensors, decides, writes hardware. See 2c. |
@@ -52,10 +52,10 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 2. **Half and aim mode**: the robot's half is `Field.cellForSide(pose.y(), half)`, with a 6 in. band so it doesn't flicker. A NaN pose keeps the last half, and the first one is the cell the last OpMode aimed at (`RobotState.targetCell`). Then `Robot.decideAimMode(upCell, half, FireControl.PASS_ENABLED)`: SHOOT with no up cell or on the up cell's half, PASS on the other half, NONE there with passing off. This runs every loop, fire held or not, so the wheel already spins for the shot or the pass.
 3. **Zone and fire**: `inZone` is true with an alliance, a good pose and any part of the robot's outline overlapping `ShootingZone` (`Robot.shootingZoneCell()`: the up cell, else the half's cell). Fire is wanted when `shootHeld` is set, or `zoneFire` is on with `inZone` and `canFire()`. `FireControl` is asked for the aim mode if fire is wanted, else NONE.
 4. **Aim**: `solve(pose, aimMode)` gives null with no alliance, a NaN in the pose or velocity, or aim mode NONE. PASS aims at `Field.passTarget(alliance, half)`. SHOOT aims at the cell on the robot's half and saves it in `RobotState.targetCell`. Either way it solves the turret angle, RPM, feed power and in-range.
-5. **Last good aim**: no aim in the middle of a burst keeps the last RPM, turret angle and feed power, so a ball already fed isn't ruined. No aim and no burst: turret target 0, wheel 0.
-6. **Targets**: turret to the aim angle. In TeleOp (`drive.manualPowers()` was set this loop) and with an aim, `TurnPredictor.aim()` leads it by the turn the driver just asked for; the predictor itself is updated at the top of `update()`, from the powers read before `drive.update()` clears them. Wheel to the aim RPM while a burst is firing or any ball is stored, else 0.
+5. **Last good aim**: no aim in the middle of a burst keeps the last RPM, turret angle and feed power, so a ball already fed isn't ruined. No aim and no burst: turret target 0. The wheel keeps the last aim's RPM (`ShotTables.IDLE_RPM`, 2200, before the first aim).
+6. **Targets**: turret to the aim angle. In TeleOp (`drive.manualPowers()` was set this loop) and with an aim, `TurnPredictor.aim()` leads it by the turn the driver just asked for; the predictor itself is updated at the top of `update()`, from the powers read before `drive.update()` clears them. Wheel to the aim RPM, or with no aim the last aim's RPM, or `ShotTables.IDLE_RPM` before any aim. It spins from the first loop after Start to the end of the OpMode, empty storage or not, because the flywheel is heavy and slow to spin up; only the watchdog (`SHOOTER_OFF`) stops it.
 7. **Ready**:
-   - `aimed()`: an aim that is in range, `canFire()` (alliance and trusted pose), and `turret.onTarget()` (the encoder's angle within `ON_TARGET_DEG`, 3°, and the aim inside `Turret.MIN_DEG` to `MAX_DEG`).
+   - `aimed()`: an aim that is in range, `canFire()` (alliance and trusted pose), and `turret.onTarget()` (the encoder's angle within `ON_TARGET_DEG`, 3°, and the aim inside `Turret.minDeg()` to `maxDeg()`).
    - The wheel: `shooter.atSpeed()` (within `RPM_TOLERANCE`, 90).
    - Enough balls: in TeleOp a ball at slot 1 (`storage.slot1Occupied()`), so 1 is enough: the beams (slots 1, 3, 4) can't tell 1 stacked ball from 2, and waiting for 2 would mean waiting for 3. With `singleBallBursts` on (auto): any ball a beam sees (`!storage.isEmpty()`).
 8. **Fire**: `fireControl.update(...)`, then `shooter.setBoost(isFiring())`.
@@ -65,8 +65,8 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 
 | Guard | What happens |
 |---|---|
-| No alliance | No aim: turret to 0, wheel off, nothing fires. |
-| Wrong half, passing off | Aim mode NONE: no aim, turret to 0, wheel off, nothing fires. |
+| No alliance (only if something cleared the blue default) | No aim: turret to 0, wheel at the last RPM or `IDLE_RPM`, nothing fires. |
+| Wrong half, passing off | Aim mode NONE: no aim, turret to 0, wheel at the last RPM or `IDLE_RPM`, nothing fires. |
 | Alliance, pose not trusted | Aims and spins up from the guessed pose, but `canFire()` is false, so no burst starts. Zone fire isn't wanted at all then, since a burst that only waits would stop the intake. |
 | NaN pose or velocity | No aim. A burst already going keeps the last good targets, but the rail pauses (not aimed). The pose isn't saved. |
 | Shooter watchdog | Power over 0.5 for `Shooter.WATCHDOG_MS` (500) while RPM stays under 100: shooter off until the OpMode restarts. |
@@ -86,7 +86,7 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 
 `robot/FireControl.java` runs each burst in two steps, the cases of `FireControl.update`: WAIT, FIRE. Its tests are in `FireControlTest`.
 
-- **Hold RB** (or sit in the zone with zone fire on). A burst starts once a ball is at slot 1 (light yellow or green). The wheel is usually at speed already, since it spins whenever a ball is stored.
+- **Hold RB** (or sit in the zone with zone fire on). A burst starts once a ball is at slot 1 (light yellow or green). The wheel is usually at speed already, since it spins all OpMode.
 - **WAIT**: the shot must stay ready for `READY_HOLD_MS` (40 ms). Then it feeds at once.
 - **FIRE**: the rail feeds without stopping while RB is held: the transfer and intake at the feed power, and `transfer2` forward into the shooter. The feed power (`ShotTables.SHOT_FEED_POWER`, by distance) sets the gap between balls. The wheel sags as balls go through, and ready is not asked again. The rail pauses (transfer stopped, `transfer2` back to idle reverse, burst still live) only while the aim is off or the wheel is more than `BURST_RPM_FLOOR` (600) under target, and goes again when both are back. Running out of balls doesn't end the burst.
 - **Letting go**: let go (or leave the zone, with zone fire on and RB not held) and the burst ends at once: the rail stops, `transfer2` goes back to idle reverse, and the rail collects again. A shoot/pass switch and `stopAfterOneShot` with a counted shot end it the same way. Shots are counted only during FIRE.
@@ -101,7 +101,7 @@ Warnings come from `Robot.warnings()`, with text in `robot/Warning.java`. Teleme
 
 ### 2e. Stop
 
-After the loop: `feedback.stop()` ends the rumble, and `robot.stop()` calls `drive.stop()`, which stops the `Follower`. Letting go of a path makes Pedro put back any speed limit the path wrote into the Foresight settings. It also calls `intake.stop()` and `transfer.off()`, which sets both transfer motors to 0 (`transfer2` otherwise idles backward). It touches nothing else.
+After the loop: `feedback.stop()` ends the rumble, and `robot.stop()` calls `drive.stop()`, which stops the `Follower`. Letting go of a path makes Pedro put back any speed limit the path wrote into the Foresight settings. It also calls `intake.stop()`, `transfer.off()`, which sets both transfer motors to 0 (`transfer2` otherwise idles backward), and `shooter.stop()`, which sets the wheel's power to 0 at once (it coasts down), so nothing is powered between AUTO and TELEOP (G403). It touches nothing else.
 
 ## 3. Commands for autonomous
 
@@ -128,7 +128,7 @@ while (opModeIsActive()) {
 robot.stop();                               // puts back any path speed limit
 ```
 
-With no alliance, auto sits still: shooting at the wrong goal is worse. `Robot.update()` saves the trusted pose each loop and `preselectTeleOp = "Main TeleOp"` queues TeleOp, so TeleOp starts with auto's pose and alliance.
+The alliance starts blue, so pick red in init for a red match. With no alliance at all (only if something cleared it), auto sits still: shooting at the wrong goal is worse. `Robot.update()` saves the trusted pose each loop and `preselectTeleOp = "Main TeleOp"` queues TeleOp, so TeleOp starts with auto's pose and alliance.
 
 ### 3b. `RobotCommands`
 
@@ -159,7 +159,7 @@ With no alliance, auto sits still: shooting at the wrong goal is worse. `Robot.u
 
 ### 3d. AgateFlow commands
 
-AgateFlow plans paths around obstacles on the fly. **No match OpMode uses it yet**, and it has only been checked on the desktop (JUnit and a simulated drivetrain), not on the robot.
+AgateFlow plans paths around obstacles on the fly. **Match OpModes use it only to park** (the Zenith autos' `ParkGuard`, 3f), and it has only been checked on the desktop (JUnit and a simulated drivetrain), not on the robot.
 
 ```java
 AgateFlowCommands agateFlow = new AgateFlowCommands(robot.drive.follower(), robot.voltage::get, robot.drive);
@@ -182,11 +182,11 @@ What a `DriveRoute` does while driving (more in the comment at the top of `Drive
 - **Deadline**: `TIMEOUT_SCALE` (1.5) times the first estimate plus `TIMEOUT_EXTRA_SECONDS` (1), counted from the first plan. Replans for a push can move it at most `REPLAN_EXTRA_SECONDS` (5) later. A detour around a new zone gets its own plan's time, at most `MAX_DETOURS` (3) times. A robot still getting closer at the deadline gets up to `MAX_OVERTIME_SECONDS` (3) more.
 - **Ends** with `status()` ARRIVED, NO_PLAN, TIMED_OUT or STOPPED. Anything but ARRIVED holds where it is, and `problem()` says why. Clean legs teach `EtaCalibration` how real times compare to predicted ones.
 
-`ParkGuard` (`agateflow/ParkGuard.java`) makes sure auto ends parked:
+`ParkGuard` (`agateflow/ParkGuard.java`) makes sure auto ends parked. Every Zenith auto with a park waypoint runs one (3f):
 
 - Build it with `commands.parkGuard(agateFlow, PARK_ROUTE, () -> 30 - matchTime.seconds())`. Call `park.update()` every loop, before `Scheduler.execute()`.
 - Every `REFRESH_MS` (250) it re-estimates the park drive from where the robot is. It waits while a drive's own plan is being made, since they share one planning thread.
-- When the time left drops to the estimate plus `MARGIN_SECONDS` (0.75) and the planning time, it schedules the park drive at `PRIORITY` 1000, requiring the drive and every subsystem passed in. That interrupts every auto command using them, and their `end()` runs, so shoot is let go. With no good estimate yet it parks `FALLBACK_SECONDS` (5) before the end. Already within 2 in. of the park spot: it doesn't start.
+- When the time left drops to the estimate plus `MARGIN_SECONDS` (1.5) and the planning time, it schedules the park drive at `PRIORITY` 1000, requiring the drive and every subsystem passed in. That interrupts every auto command using them, and their `end()` runs, so shoot is let go. With no good estimate yet it parks `FALLBACK_SECONDS` (5) before the end. Whatever the estimate says, it starts no later than `MIN_PARK_LEAD_SECONDS` (3) before the end, even when the robot is already within 2 in. of the park spot (then the drive is short and holds it there).
 - A park drive that ends without arriving (no plan, out of time, interrupted, never let start) is started again while more than 0.5 s is left.
 - The flower intake is held up for the whole park drive. If it was down at a FLOWER, the plan backs out with it still reaching ahead while it comes up.
 
@@ -220,17 +220,18 @@ sequential(commands.withFlowerIntake(toFlower), commands.waitUntilFull(1500), co
 
 An auto made in Zenith is a file, `autos/<name>.auto.json`: a list of steps (drive a path, run a named command, wait, run steps in parallel). `deploy` copies it into the app's assets and writes a small OpMode for it. That OpMode extends `zenith/ZenithAuto`, which does the same job as `AutoTemplate`, in this order:
 
-1. INIT: `AllianceSelector` picks the alliance. If it changes, the routine is built again from the file. With no alliance, the auto sits still and shows a warning.
+1. INIT: `AllianceSelector` picks the alliance. It starts blue (`RobotState.DEFAULT_ALLIANCE`). If it changes, the routine is built again from the file. With no alliance at all (only if something cleared it), the auto sits still and shows a warning.
 2. Build: `TeamZenithRobot` makes the `Robot` and registers the named commands (`shoot`, `shootAll`, `shootAllWithRetry`, `shootContinuous`, `flowerDown`, `flowerUp`, `waitUntilFull`, `unjam`) and the conditions (`storageEmpty`, `storageFull`, `canFire`). They are `RobotCommands` under other names. The file is read here, so a bad file fails at init, not in the match. A path step with markers is refused (see `CLAUDE.md`, Zenith).
 3. Poses: the file's poses are centre-origin and for red. `ZenithAuto.alliance()` moves them to our corner frame (`ZenithFrame`) and flips them once for blue. The start goes in through `Robot.setPose(pose, true)`, because `setStartPose` would flip it a second time.
 4. Start: the routine is scheduled as one Ivy command.
-5. The loop is `periodic` (empty), `Scheduler.execute()`, then `afterLoop`, which is `robot.update()`. That is the same order as the auto loop in 3a, so `follower.update()` runs once per loop.
+5. The loop is `periodic` (the `ParkGuard`'s `update()`, if there is one), `Scheduler.execute()`, then `afterLoop`, which is `robot.update()` and the telemetry. That is the same order as the auto loop in 3a, so `follower.update()` runs once per loop.
 6. Each path step is a Pedro path with a time limit: its own `timeoutS`, or `PATH_TIMEOUT_SECONDS` divided by the path's speed fraction. `atSpeed` lowers Foresight's top speed for that path only.
-7. Stop: `onStop` calls `robot.stop()`, which puts back any speed limit.
+7. Park: the waypoint named `park-` + the auto's name in `autos/waypoints.json` (like `park-solo-auto`) is where it parks. `ZenithAuto.loadParkPose()` reads it at init with Zenith's `AutoFile.loadWaypoints` and moves it to our frame (`ZenithFrame.toPedro`), still written for red: AgateFlow's `Route` flips it for blue. At Start, `TeamZenithRobot.onStart` builds a `ParkGuard` to it (`RobotCommands.parkGuard`), counting down from `AUTO_SECONDS` (30). When time runs short, it interrupts the routine (Zenith's path step holds and lets go of the path, so its speed limit comes off) and drives there with AgateFlow, trying again until parked. A routine that finishes early just sits until then. Its line on the Driver Station is `ParkGuard.describe()`. No such waypoint: no `ParkGuard`, the auto runs as written, and the Driver Station says "no park pose for <auto>".
+8. Stop: `onStop` calls `robot.stop()`, which puts back any speed limit and stops the wheel and the rail.
 
-Our autos: "Garden Flowers" (`autos/garden-flowers.auto.json`): a 0.1 s wait so `Robot.update()` reads the beams (a `shootAll` as the very first command otherwise sees empty storage and ends at once), `shootAll` the preload at the start, the GARDEN POLLEN intake first (facing 180), one straight line out of the corner (holding 180 for 4 in., then turning, then front first) to a shoot stop 8 in. short of the far-wall FLOWER (facing 90) and `shootAll`, `flowerDown` and straight into that FLOWER, `waitUntilFull` (1 s at most), straight back to the shoot stop with `flowerUp` running alongside and `shootAll`, then a curve down to the alliance-wall FLOWER's line, ending level on it at 180, and a separate 12 in. straight line (`IntakePoses.FLOWER_APPROACH`) into that FLOWER with `flowerDown` as the line starts, `waitUntilFull`, back out about halfway to the start without turning (still 180) with `flowerUp`, and `shootAll`.
+Our autos: "Solo Auto" (`autos/solo-auto.auto.json`): a 0.1 s wait so `Robot.update()` reads the beams (a `shootAll` as the very first command otherwise sees empty storage and ends at once), `shootAll` the preload at the start, the GARDEN POLLEN intake first (facing 180), one straight line out of the corner (holding 180 for 4 in., then turning, then front first) to a shoot stop 8 in. short of the far-wall FLOWER (facing 90) and `shootAll`, `flowerDown` and straight into that FLOWER, `waitUntilFull` (1 s at most), straight back to the shoot stop with `flowerUp` running alongside and `shootAll`, then a curve down to the alliance-wall FLOWER's line, ending level on it at 180, and a separate 12 in. straight line (`IntakePoses.FLOWER_APPROACH`) into that FLOWER with `flowerDown` as the line starts, `waitUntilFull`, back out about halfway to the start without turning (still 180) with `flowerUp`, and `shootAll`. "Solo Auto - Path Only" (`autos/solo-path.auto.json`) drives the same paths in the same order with no commands and no waits, for testing the drive: nothing fires and the flower intake never moves.
 
-Pose handoff to TeleOp is the same as in 3a. The same OpMode runs in the desktop sim (`ZenithAutoHeadlessTest`): the sim overrides `buildRobot()` to hand in a simulated follower and mechanisms, and the rest of the code is the real code.
+Pose handoff to TeleOp is the same as in 3a. The same OpMode runs in the desktop sim (`ZenithAutoHeadlessTest`): the sim overrides `buildRobot()` to hand in a simulated follower and mechanisms, and `parkGuardOn()` to leave the `ParkGuard` out (AgateFlow plans on its own thread, which the sim refuses). The rest of the code is the real code.
 
 ## 4. Ivy gotchas we code around
 

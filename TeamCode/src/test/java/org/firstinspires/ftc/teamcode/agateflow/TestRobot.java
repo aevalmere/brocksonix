@@ -71,7 +71,7 @@ public final class TestRobot {
         private final double replanEvery = AgateFlowCommands.REPLAN_EVERY_MS, offPath = AgateFlowCommands.REPLAN_OFF_PATH;
         private final int maxDetours = AgateFlowCommands.MAX_DETOURS;
         private final double parkMargin = ParkGuard.MARGIN_SECONDS, parkRefresh = ParkGuard.REFRESH_MS;
-        private final double parkFallback = ParkGuard.FALLBACK_SECONDS;
+        private final double parkFallback = ParkGuard.FALLBACK_SECONDS, parkFloor = ParkGuard.MIN_PARK_LEAD_SECONDS;
         private final Alliance alliance = RobotState.alliance;
         private final LongSupplier clock = DriveRoute.NOW;
 
@@ -97,6 +97,7 @@ public final class TestRobot {
             ParkGuard.MARGIN_SECONDS = parkMargin;
             ParkGuard.REFRESH_MS = parkRefresh;
             ParkGuard.FALLBACK_SECONDS = parkFallback;
+            ParkGuard.MIN_PARK_LEAD_SECONDS = parkFloor;
             RobotState.alliance = alliance;
             DriveRoute.NOW = clock;
             DriveModel.forgetReadings();

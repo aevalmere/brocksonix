@@ -18,7 +18,8 @@ import java.util.function.DoubleSupplier;
  * Ivy commands that drive with AgateFlow: give a Route, get a Command that
  * plans from wherever the robot is when it starts, drives every leg, replans if
  * a zone appears in the way or the robot gets pushed off, and times itself out
- * from its own estimate (see DriveRoute). Not used by any OpMode yet.
+ * from its own estimate (see DriveRoute). The Zenith autos use it only to park
+ * (ParkGuard, set up in TeamZenithRobot).
  *
  * <pre>
  * AgateFlowCommands agateFlow = new AgateFlowCommands(robot.drive.follower(), robot.voltage::get, robot.drive);

@@ -4,7 +4,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 
 ## Init
 
-- **D-pad up** on either gamepad toggles alliance (the first press picks red). Both gamepads light up red or blue, or white when nothing is picked. An alliance can't be picked after Start.
+- **The alliance starts BLUE.** The init screen shows `Alliance : BLUE (default) - D-pad up to switch`. **For a red match, press D-pad up** on either gamepad; each press switches red/blue, and the `(default)` goes away. Right after auto it says `(kept from auto)` instead. Both gamepads light up red or blue. The alliance can't be changed after Start. Test OpModes use the same alliance, so they are blue unless a match OpMode switched it (they used red before Dec 2026).
 - Right after auto (pose saved under 60 s ago), TeleOp keeps auto's alliance and pose. Otherwise the pose is unknown: driver 2 relocalizes in a corner before shooting. Switching alliance drops a saved pose, since it is in the other alliance's frame.
 - Button presses made during init are thrown away at Start (`resetEdgeDetection()`), so a press in init can't relocalize, pick the up cell, move the flower intake or turn zone fire on in the first loop. In init only D-pad up (alliance) does anything.
 - **Without a saved pose, set the robot down with the intake facing you.** TeleOp guesses that heading, and field-centric driving uses it right away. If the robot faced another way at Start, the stick directions are off by that much (stick up can even drive toward you) until you relocalize in a corner. The init screen and the `POSE_UNKNOWN` warning both say this.
@@ -32,7 +32,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 
 | Input | Action |
 |---|---|
-| **LB** / **RB** | Pick the up cell: the HIVE cell on the driver's left / right. Red: LB = FAR, RB = AUDIENCE. Blue: LB = AUDIENCE, RB = FAR. Ignored without an alliance |
+| **LB** / **RB** | Pick the up cell: the HIVE cell on the driver's left / right. Red: LB = FAR, RB = AUDIENCE. Blue: LB = AUDIENCE, RB = FAR. Ignored without an alliance (only if something cleared the blue default) |
 | Left stick X | Turret trim while held: stick left = counter-clockwise, up to 4°/s at full stick (`MainTeleOp.TURRET_TRIM_RATE_DEG_PER_SEC`) |
 | Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`) |
 | D-pad down | Relocalize: **left** corner on our wall, intake facing the driver (`Corner.NEAR_LEFT`) |
@@ -59,7 +59,8 @@ The HIVE tips during the match, so one of our two cells is up. Its opening faces
 | On the other half | **Pass** to the pass target on the robot's own half (see Other elements) |
 | On the other half, with `FireControl.PASS_ENABLED` false | Nothing |
 
-- "Firing" is RB, or zone fire while in the zone. Nothing fires without an alliance and a trusted pose.
+- "Firing" is RB, or zone fire while in the zone. Nothing fires without an alliance and a trusted pose (the alliance is blue unless switched in init, so check it).
+- **The wheel spins all the time**, from the first loop after Start to the end of the OpMode, with or without balls, since the heavy flywheel is slow to spin up. With no shot to aim at, it keeps the last shot's RPM (2200, `ShotTables.IDLE_RPM`, before the first). Only the watchdog (`SHOOTER_OFF`) stops it before the end.
 - The robot decides this every loop, fire held or not, so the wheel is already at the speed of the shot or the pass when you press RB.
 - Driving across the half line mid-burst closes the burst, since the wheel needs a different speed. The next burst starts when its own shot is ready.
 - Passes use `ShotTables.PASS_RPM` and `PASS_FEED_POWER`, which are placeholders (`TUNING_GUIDE.md`, step 7). A ball that leaves the field is a MAJOR FOUL (G405), so check them before relying on passes, or set `PASS_ENABLED` false. A pass outside the table's distances is out of range and doesn't fire.
@@ -89,11 +90,11 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 
 | Warning | Shows when | Buzzes |
 |---|---|---|
-| `NO_ALLIANCE` | No alliance was picked in init. Restart the OpMode and pick one | yes |
+| `NO_ALLIANCE` | No alliance at all. It starts blue, so this only shows if something cleared it. Restart the OpMode | yes |
 | `POSE_UNKNOWN` | The pose isn't trusted. Relocalize in a corner. Until then, driving assumes the intake faced you at Start | yes |
 | `POSE_NAN` | Odometry glitch. Nothing is aimed or saved until it clears | yes |
 | `OUT_OF_RANGE` | The target is outside the shot table's distances | no |
-| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.MIN_DEG` to `MAX_DEG`): turn the robot toward it. The turret waits at the nearest limit | no |
+| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -54.5° to +393.2°, so only with a narrower servo range): turn the robot toward it. The turret waits at the nearest limit | no |
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
 | `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances out of order | yes |
 
@@ -102,7 +103,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 From the 2026-27 Competition Manual (TU04). The code is built around them:
 
 - **Wired gamepads only.** Both plug into the Driver Hub by USB cable (R901). Wireless and Bluetooth gamepads are not allowed (R904). Any wired gamepad works, but the light only shows on PlayStation-style ones.
-- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up if balls are stored and an alliance is picked.
+- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up (always: to the aim's RPM, or `ShotTables.IDLE_RPM`). At the end of every OpMode `Robot.stop()` sets the shooter's power to 0 with the drive, intake and transfer, so the wheel only coasts during the AUTO to TELEOP transition.
 - **If INIT ever moves something** (R103 allows setting servos to a still position in INIT), it must be done before INIT ends, and after auto the drive team must wait until TELEOP has started before pressing INIT (G403). Check on the robot: `TUNING_GUIDE.md`, step 10.
 - **No endgame.** TELEOP is 2:00 with no named ENDGAME, and the code has no match timer. Watch the field clock for the 1:00 cue.
 - **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal and Zone fire lines and the loop time. The shooting zone drawing is Panels only, for practice.

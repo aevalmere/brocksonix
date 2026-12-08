@@ -21,8 +21,9 @@ import java.io.UncheckedIOException;
 
 /**
  * A Zenith auto OpMode as zenith deploy writes one (a ZenithAuto naming a file and
- * TeamZenithRobot), with three changes for the sim:
+ * TeamZenithRobot), with four changes for the sim:
  * - Robot gets SimFollower's follower (buildRobot), since Constants.create() needs the real hardware.
+ * - No ParkGuard (parkGuardOn): it plans on AgateFlow's own thread.
  * - Every step is wrapped to record when it starts and ends. It wraps
  *   TeamZenithRobot.step, so paths keep their default timeout.
  * - Each loop records where the follower thinks the robot is, where it really is
@@ -67,6 +68,12 @@ public class TracedZenithAuto extends ZenithAuto {
     protected Robot buildRobot() {
         simRobot = new Robot(hardwareMap, SimFollower.create(hardwareMap));
         return simRobot;
+    }
+
+    /** No ParkGuard in the sim yet: AgateFlow plans on its own thread, and failOnOpModeThreads would fail the run. */
+    @Override
+    protected boolean parkGuardOn() {
+        return false;
     }
 
     @Override

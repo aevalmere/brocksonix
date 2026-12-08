@@ -19,7 +19,8 @@ import java.util.function.DoubleSupplier;
 
 /**
  * ParkGuard on the simulated robot, on a virtual clock: it starts parking when the
- * time left gets down to the park estimate plus the margin, interrupting what the
+ * time left gets down to the park estimate plus the margin (or the floor,
+ * MIN_PARK_LEAD_SECONDS, if that is later), interrupting what the
  * auto is doing, and gets there in time; and it starts the park drive again when it
  * finds no plan or is interrupted.
  */
@@ -63,6 +64,8 @@ public class ParkGuardTest {
 
     @Test
     public void startsParkingWhenTheTimeLeftIsTheEstimatePlusTheMarginAndGetsThere() {
+        // The floor is its own test: here it must not decide when parking starts.
+        ParkGuard.MIN_PARK_LEAD_SECONDS = 0;
         // The auto is busy with something that never ends, using the drive and the shooter.
         final EndCondition[] autoEnded = {null};
         Command auto = Command.build().setEnd(how -> autoEnded[0] = how).requiring(driveSubsystem, shooter);
@@ -92,6 +95,33 @@ public class ParkGuardTest {
         assertEquals(drive.problem(), DriveRoute.Status.ARRIVED, drive.status());
         assertTrue(Math.hypot(robot.pose().x() - PARK.x(), robot.pose().y() - PARK.y()) < 1.5);
         assertTrue("parked with " + left.getAsDouble() + " s left", left.getAsDouble() > 0);
+    }
+
+    @Test
+    public void parksByTheFloorWhenTheEstimateIsTooSmall() {
+        // A short park with no margin: the estimate alone would start it with about a second left.
+        ParkGuard.MARGIN_SECONDS = 0;
+        ParkGuard.MIN_PARK_LEAD_SECONDS = 4;
+        Pose near = new Pose(START.x(), START.y() + 8, START.heading());
+        DoubleSupplier left = secondsLeft(ParkGuard.FALLBACK_SECONDS + 1);
+        ParkGuard park = new ParkGuard(agateFlow, new Route().to(near), left, shooter);
+
+        double leftBefore = Double.NaN;
+        for (int i = 0; i < 1000 && park.state() == ParkGuard.State.WATCHING; i++) {
+            leftBefore = left.getAsDouble();
+            loop(park);
+        }
+        assertEquals(ParkGuard.State.PARKING, park.state());
+        assertTrue("the estimate alone is under the floor: " + park.parkSeconds() + " s",
+                park.parkSeconds() < ParkGuard.MIN_PARK_LEAD_SECONDS - 1);
+        // It started in the loop the time left first got down to the floor.
+        assertTrue(String.format("started with %.3f s left", leftBefore),
+                leftBefore <= ParkGuard.MIN_PARK_LEAD_SECONDS && leftBefore > ParkGuard.MIN_PARK_LEAD_SECONDS - 0.1);
+
+        DriveRoute drive = park.parkDrive();
+        for (int i = 0; i < 1000 && drive.status() != DriveRoute.Status.ARRIVED; i++) loop(park);
+        assertEquals(drive.problem(), DriveRoute.Status.ARRIVED, drive.status());
+        assertTrue(Math.hypot(robot.pose().x() - near.x(), robot.pose().y() - near.y()) < 1.5);
     }
 
     @Test

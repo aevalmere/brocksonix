@@ -53,6 +53,14 @@ public final class ShotTables {
     public static double SHOT_MIN_DISTANCE = 20;
     public static double SHOT_MAX_DISTANCE = 72;
 
+    // TODO(7): Set to the RPM the robot shoots at most, so the wheel is near speed when the first aim comes. 2200 scored in Shooter Test one tile off the GARDEN at the AUDIENCE cell.
+    /**
+     * The wheel spins from Start to the end of the OpMode (Robot.update()). Before the first aim
+     * (no alliance yet, a NaN pose, the wrong half with passing off) it spins at this RPM; after
+     * that it keeps the last aim's RPM. The wheel is heavy, so spinning up from 0 is slow.
+     */
+    public static double IDLE_RPM = 2200;
+
     // TODO(7): Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
     /**
      * Aim shift across the cell's opening, in inches. A shot from the side aims this far toward the

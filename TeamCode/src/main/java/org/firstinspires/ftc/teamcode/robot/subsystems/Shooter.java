@@ -173,6 +173,16 @@ public class Shooter {
         openPower = Range.clip(power, -1, 1);
     }
 
+    /** End of the OpMode: target 0 and power 0, written now. The wheel coasts down (FLOAT). */
+    public void stop() {
+        openLoop = false;
+        targetRpm = 0;
+        boost = false;
+        integral = 0;
+        power = 0;
+        motor.setPower(0);
+    }
+
     public void setBoost(boolean boost) {
         this.boost = boost;
     }

@@ -64,7 +64,8 @@ public class AutoTemplate extends LinearOpMode {
         }
 
         // ---- 3. Start ----
-        // Shooting at the wrong goal is worse than sitting still.
+        // Shooting at the wrong goal is worse than sitting still. The alliance starts blue
+        // (RobotState.DEFAULT_ALLIANCE), so this only guards against something clearing it.
         if (RobotState.alliance == null) {
             while (opModeIsActive()) {
                 screen.addLine("!! NO ALLIANCE PICKED: auto is doing nothing. Stop, restart the OpMode and pick one in init.");

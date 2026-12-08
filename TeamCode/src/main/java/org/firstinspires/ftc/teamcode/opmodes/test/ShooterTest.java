@@ -37,7 +37,7 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
  * the screen shows the pose and the distance to the cell; Panels' field page draws
  * the robot and the cell. Find the RPM that scores, and put the distance and RPM into
  * ShotTables.SHOT_RPM (also live in Panels). Tune KS/KV/KP live in Panels (Shooter). The cell belongs
- * to TestPose.alliance(): the alliance last picked, red if there is none.
+ * to TestPose.alliance(): the alliance last picked, else blue (RobotState.DEFAULT_ALLIANCE).
  *
  * No break beams needed. Cross: wheel on/off. The target is TARGET_RPM (Panels);
  * D-pad up/down changes it by a big step, left/right by a small one.

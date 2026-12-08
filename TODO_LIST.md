@@ -4,9 +4,9 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**132 left.**
+**128 left.**
 
-## Phase 1: TeleOp, bare minimum (54 left)
+## Phase 1: TeleOp, bare minimum (49 left)
 
 ### 1. Wiring and configuration
 
@@ -40,14 +40,8 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 5. Turret
 
-- [ ] [Turret.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L42) `CENTER_POSITION`: Turret Test, raw mode: find the servo position where the shooter points straight out the robot's front.
-- [ ] [Turret.java:45](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L45) `DEG_PER_POSITION`: Turret Test, raw mode: move the position by 0.1 and measure how far the turret turns. Degrees turned / 0.1 = this.
-- [ ] [Turret.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L48) `REVERSED`: Turret Test, aiming mode: a positive target must turn the turret counter-clockwise (seen from above). Flip if it turns the other way.
-- [ ] [Turret.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L50) `TURRET2_REVERSED`: Turret Test, raw mode: turret2 only (TURRET1_ON false), move the stick: it must turn the turret the same way as turret alone. Flip if not, before setting TURRET2_OFFSET.
-- [ ] [Turret.java:53](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L53) `TURRET2_OFFSET`: Turret Test, raw mode: turret only (TURRET2_ON false), note the angle; then turret2 only (TURRET1_ON false), move this until the angle matches.
-- [ ] [Turret.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L56) `MIN_DEG`: Turret Test, aiming mode: the farthest it may turn each way without hitting a stop or pulling wires. Keep both inside the servo's range.
-- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
-- [ ] [Turret.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L64) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
+- [ ] [Turret.java:69](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L69) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
+- [ ] [Turret.java:73](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L73) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
 
 ### 6. Shooter
 
@@ -75,10 +69,11 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [FireControl.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L54) `PASS_ENABLED`: ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
 - [ ] [ShotTables.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L29) `SHOT_RPM`: Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. Add rows where the RPM changes fast.
 - [ ] [ShotTables.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L51) `SHOT_MIN_DISTANCE`: Set to the closest and farthest distances where SHOT_RPM's shots really score.
-- [ ] [ShotTables.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L56) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
-- [ ] [ShotTables.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L74) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
-- [ ] [ShotTables.java:81](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L81) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
-- [ ] [ShotTables.java:91](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L91) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
+- [ ] [ShotTables.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L56) `IDLE_RPM`: Set to the RPM the robot shoots at most, so the wheel is near speed when the first aim comes. 2200 scored in Shooter Test one tile off the GARDEN at the AUDIENCE cell.
+- [ ] [ShotTables.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L64) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
+- [ ] [ShotTables.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L82) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
+- [ ] [ShotTables.java:89](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L89) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
+- [ ] [ShotTables.java:99](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L99) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
 
 ### 8. Field and relocalizing
 
@@ -94,13 +89,13 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [AutoTemplate.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoTemplate.java#L38) `START_X`: Measure where the robot starts on the field. Center of the turret, with the robot sitting in place.
 - [ ] [AutoTemplate.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoTemplate.java#L42) `SHOOT_X`: Pick where to shoot from and check the distance to the cell is inside the ShotTables range.
 - [ ] [AutoTemplate.java:46](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoTemplate.java#L46) `DRIVE_TIMEOUT_MS`: Time the drive to the shooting spot, then add margin. Pedro never gives up on a path by itself, so without a limit a blocked robot waits there all auto.
-- [ ] [AutoTemplate.java:83](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoTemplate.java#L83) `schedule()`: Replace this placeholder with the real routine.
+- [ ] [AutoTemplate.java:84](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/auto/AutoTemplate.java#L84) `schedule()`: Replace this placeholder with the real routine.
 - [ ] [RobotCommands.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L42) `SHOOT_ONE_TIMEOUT_MS`: Time a normal 1-ball shot, then add margin. Long enough that a good shot never times out, short enough that a misfeed doesn't eat the auto.
 - [ ] [RobotCommands.java:44](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L44) `SHOOT_ALL_TIMEOUT_MS`: Time a full burst the same way.
 - [ ] [RobotCommands.java:46](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L46) `LAST_BALL_MS`: shootAll with 4 balls: watch the last ball. Raise it until the last ball always reaches the wheel before the rail stops; lower it to end bursts sooner.
 - [ ] [RobotCommands.java:52](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L52) `RETRY_UNJAM_MS`: Jam a ball on purpose and run shootAllWithRetry. Raise until the retry frees it, but balls must not come out of the intake.
 - [ ] [RobotCommands.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L54) `SHOOT_RETRIES`: Each retry can cost RETRY_UNJAM_MS + SHOOT_ALL_TIMEOUT_MS. Set to 0 if retries never fix anything.
-- [ ] [TeamZenithRobot.java:46](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L46) `PATH_TIMEOUT_SECONDS`: Time the longest path in your autos at full speed, then add margin. Too short cuts real paths; too long lets a stuck robot push.
+- [ ] [TeamZenithRobot.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L54) `PATH_TIMEOUT_SECONDS`: Time the longest path in your autos at full speed, then add margin. Too short cuts real paths; too long lets a stuck robot push.
 
 ### 10. Before competition
 
@@ -120,7 +115,7 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [ShotSolver.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L58) `USE_ACCEL`: Only if the aim twitches while driving at a steady speed: raise ACCEL_FILTER toward 0.9, or set this false.
 - [ ] [ShotSolver.java:63](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L63) `MAX_ACCEL`: Only if hard brakes still land behind the cell after VELOCITY_LATENCY_SEC: raise it toward DriveModel.TRACTION_ACCEL.
 - [ ] [ShotSolver.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L66) `MAX_ANGULAR_ACCEL`: Only if PREDICT's turret aim lags when the robot starts or stops spinning hard: raise it. If the aim twitches while turning steadily, lower it.
-- [ ] [ShotTables.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L67) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
+- [ ] [ShotTables.java:75](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L75) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
 - [ ] [TurnPredictor.java:35](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L35) `MAX_TURN_RATE_DEG_PER_SEC`: Continuous Test, robot on the field: hold the turn stick fully (no drive stick, slow mode off) and read "Yaw rate measured" once it is steady.
 - [ ] [TurnPredictor.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L38) `TURN_TIME_CONSTANT_SEC`: Continuous Test: snap the turn stick fully and back. "Yaw rate predicted" should rise and fall with "Yaw rate measured": raise this if predicted gets there first, lower it if measured does.
 - [ ] [TurnPredictor.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L41) `LEAD_SEC`: Continuous Test, tracking on: turn in place. Raise until the orange turret line stops trailing the yellow line, lower if it runs ahead.
@@ -144,7 +139,7 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [Drive.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L57) `HEADING_KD`: Raise if the heading hold overshoots and swings back; lower if it feels sluggish.
 - [ ] [Drive.java:62](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Drive.java#L62) `HOLD_HEADING_BELOW_DEG_PER_SEC`: Spin fast and let go of the turn stick. Lower if it snaps back toward where you let go.
 
-## Phase 4: AgateFlow and auto pickups (36 left)
+## Phase 4: AgateFlow and auto pickups (37 left)
 
 ### 13. AgateFlow setup
 
@@ -179,14 +174,15 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [AgateFlow.java:95](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlow.java#L95) `WALL_GAP`: Raise it if rubbing a wall slows the robot down or drags its heading round.
 - [ ] [AgateFlow.java:103](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlow.java#L103) `WALL_CONTACT_SPEED`: Lower it if the odometry pods skip or the robot jolts when it reaches a wall; raise it if wall runs are slow.
 - [ ] [AgateFlow.java:110](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlow.java#L110) `SAFETY_MARGIN`: Raise if the robot brushes zones on planned paths, lower if paths go needlessly wide.
-- [ ] [AgateFlowCommands.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L41) `TIMEOUT_SCALE`: Watch a few autos: raise if a drive times out close to its target, lower if a stuck robot waits too long.
-- [ ] [AgateFlowCommands.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L47) `TIMEOUT_EXTRA_SECONDS`: Check together with TIMEOUT_SCALE on the robot.
-- [ ] [AgateFlowCommands.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L49) `REPLAN_EXTRA_SECONDS`: Check on the robot with something pushing it off its path: the drive should still end.
-- [ ] [AgateFlowCommands.java:55](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L55) `MAX_DETOURS`: In a test OpMode, drop a vision zone in the robot's way a few times in one drive. It should go round each one and still end.
-- [ ] [AgateFlowCommands.java:63](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L63) `MAX_OVERTIME_SECONDS`: Watch drives that run past their deadline: raise this if one still closing in on its stop gives up, lower it if a crawling robot holds up the auto.
-- [ ] [AgateFlowCommands.java:69](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L69) `STOP_BRAKING_POWER`: In a test OpMode, add a vision zone 15 in. in front of the robot while it drives at full speed. It should stop short and straight, and the battery reading shouldn't drop under 9 V. Lower this if the wheels skid or the hub browns out.
-- [ ] [AgateFlowCommands.java:81](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L81) `REPLAN_OFF_PATH`: Push the robot off its path by hand while it drives: it should replan once it is this far off, and not from normal wobble.
+- [ ] [AgateFlowCommands.java:42](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L42) `TIMEOUT_SCALE`: Watch a few autos: raise if a drive times out close to its target, lower if a stuck robot waits too long.
+- [ ] [AgateFlowCommands.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L48) `TIMEOUT_EXTRA_SECONDS`: Check together with TIMEOUT_SCALE on the robot.
+- [ ] [AgateFlowCommands.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L50) `REPLAN_EXTRA_SECONDS`: Check on the robot with something pushing it off its path: the drive should still end.
+- [ ] [AgateFlowCommands.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L56) `MAX_DETOURS`: In a test OpMode, drop a vision zone in the robot's way a few times in one drive. It should go round each one and still end.
+- [ ] [AgateFlowCommands.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L64) `MAX_OVERTIME_SECONDS`: Watch drives that run past their deadline: raise this if one still closing in on its stop gives up, lower it if a crawling robot holds up the auto.
+- [ ] [AgateFlowCommands.java:70](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L70) `STOP_BRAKING_POWER`: In a test OpMode, add a vision zone 15 in. in front of the robot while it drives at full speed. It should stop short and straight, and the battery reading shouldn't drop under 9 V. Lower this if the wheels skid or the hub browns out.
+- [ ] [AgateFlowCommands.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/AgateFlowCommands.java#L82) `REPLAN_OFF_PATH`: Push the robot off its path by hand while it drives: it should replan once it is this far off, and not from normal wobble.
 - [ ] [EtaCalibration.java:19](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/EtaCalibration.java#L19) `TIME_SCALE`: After a few autos with AgateFlow, copy the learned TIME_SCALE from Panels into the code here.
-- [ ] [ParkGuard.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L48) `MARGIN_SECONDS`: Run an auto that runs long and check it ends parked with a little time to spare. Raise if it's late, lower if it parks too early.
-- [ ] [ParkGuard.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L51) `REFRESH_MS`: Run an auto that replans a lot. Raise this if replans come back late (they share the planning thread with park estimates), lower it if parking starts much earlier than needed.
-- [ ] [ParkGuard.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L54) `FALLBACK_SECONDS`: Block the park route with a vision zone in a test auto and check the robot still parks in time once it is clear.
+- [ ] [ParkGuard.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L49) `MARGIN_SECONDS`: Run an auto that runs long and check it ends parked with a little time to spare. Raise if it's late, lower if it parks too early.
+- [ ] [ParkGuard.java:52](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L52) `MIN_PARK_LEAD_SECONDS`: Run an auto that runs long from far away and check it parks in time. Raise if it's late even with a good estimate, lower if parking cuts off scoring it had time for.
+- [ ] [ParkGuard.java:55](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L55) `REFRESH_MS`: Run an auto that replans a lot. Raise this if replans come back late (they share the planning thread with park estimates), lower it if parking starts much earlier than needed.
+- [ ] [ParkGuard.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/agateflow/ParkGuard.java#L58) `FALLBACK_SECONDS`: Block the park route with a vision zone in a test auto and check the robot still parks in time once it is clear.

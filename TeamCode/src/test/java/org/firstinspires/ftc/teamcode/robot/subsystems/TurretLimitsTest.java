@@ -1,90 +1,178 @@
 package org.firstinspires.ftc.teamcode.robot.subsystems;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-/** Turret: which angle inside the limits it picks, the servo position for an angle and back, and the angle estimate. */
+/**
+ * Turret: the measured servo positions, the travel limits worked out from the servo-safe range,
+ * which angle inside the limits it picks, and the angle estimate. Tests that change a number
+ * put every one back afterwards.
+ */
 public class TurretLimitsTest {
     private static final double EPS = 1e-9;
+    private static final double MEASURED_EPS = 1e-6;
 
-    private double min, max, center, degPerPosition, turret2Offset;
+    /** Turret Test, raw mode (Dec 2026): {angle in degrees, turret's servo position}. */
+    private static final double[][] MEASURED = {
+            {0, 0.15}, {90, 0.34}, {180, 0.53}, {270, 0.72}, {360, 0.91},
+    };
+
+    private double center, degPerPosition, turret2Offset, minServo, maxServo;
     private boolean reversed, turret2Reversed;
 
     @Before
     public void setUp() {
-        min = Turret.MIN_DEG;
-        max = Turret.MAX_DEG;
         center = Turret.CENTER_POSITION;
         degPerPosition = Turret.DEG_PER_POSITION;
         reversed = Turret.REVERSED;
         turret2Offset = Turret.TURRET2_OFFSET;
         turret2Reversed = Turret.TURRET2_REVERSED;
-        Turret.CENTER_POSITION = 0.5;
-        Turret.DEG_PER_POSITION = 300;
-        Turret.REVERSED = false;
-        Turret.TURRET2_OFFSET = 0;
-        Turret.TURRET2_REVERSED = false;
+        minServo = Turret.MIN_SERVO_POSITION;
+        maxServo = Turret.MAX_SERVO_POSITION;
     }
 
     @After
     public void putBack() {
-        Turret.MIN_DEG = min;
-        Turret.MAX_DEG = max;
         Turret.CENTER_POSITION = center;
         Turret.DEG_PER_POSITION = degPerPosition;
         Turret.REVERSED = reversed;
         Turret.TURRET2_OFFSET = turret2Offset;
         Turret.TURRET2_REVERSED = turret2Reversed;
+        Turret.MIN_SERVO_POSITION = minServo;
+        Turret.MAX_SERVO_POSITION = maxServo;
+    }
+
+    /** Simple numbers for the tests that check the math, not the robot. */
+    private static void useSimpleNumbers() {
+        Turret.CENTER_POSITION = 0.5;
+        Turret.DEG_PER_POSITION = 300;
+        Turret.REVERSED = false;
+        Turret.TURRET2_OFFSET = 0;
+        Turret.TURRET2_REVERSED = false;
+        Turret.MIN_SERVO_POSITION = 0;
+        Turret.MAX_SERVO_POSITION = 1;
+    }
+
+    @Test
+    public void allFiveMeasuredPointsMatch() {
+        for (double[] point : MEASURED) {
+            assertEquals("position for " + point[0], point[1], Turret.positionFor(point[0]), MEASURED_EPS);
+            assertEquals("angle for " + point[1], point[0], Turret.angleFor(point[1]), MEASURED_EPS);
+        }
+    }
+
+    @Test
+    public void limitsComeFromTheServoSafeRange() {
+        // turret2 = 1 - p + 0.015 <= 0.98 means p >= 0.035; turret <= 0.98 means p <= 0.98.
+        assertEquals(0.035, Turret.minPosition(), EPS);
+        assertEquals(0.98, Turret.maxPosition(), EPS);
+        assertEquals(-54.47, Turret.minDeg(), 0.01);
+        assertEquals(393.16, Turret.maxDeg(), 0.01);
+        assertTrue(Turret.turret2Position(Turret.positionFor(Turret.minDeg())) <= 0.98 + EPS);
+        assertTrue(Turret.turret2Position(Turret.positionFor(Turret.maxDeg())) <= 0.98 + EPS);
+    }
+
+    @Test
+    public void everyAimIsReachableWithBothServosSafe() {
+        for (int aim = -180; aim <= 180; aim++) {
+            double angle = Turret.reachableAngle(aim, 0);
+            assertFalse("aim " + aim, Double.isNaN(angle));
+            assertTrue("aim " + aim, angle >= Turret.minDeg() - EPS && angle <= Turret.maxDeg() + EPS);
+            double turret = Turret.positionFor(angle);
+            double turret2 = Turret.turret2Position(turret);
+            assertTrue("turret at aim " + aim, turret >= 0 && turret <= 0.98 + EPS);
+            assertTrue("turret2 at aim " + aim, turret2 >= 0 && turret2 <= 0.98 + EPS);
+            // Not clipped: the position really points at the aim.
+            assertEquals("aim " + aim, angle, Turret.angleFor(turret), MEASURED_EPS);
+        }
+    }
+
+    @Test
+    public void rightTheShortWayGoesToTwoSeventy() {
+        // -90 is below the low limit (about -54.5), so it can only be 270: position 0.72.
+        assertEquals(270, Turret.reachableAngle(-90, 0), EPS);
+        assertEquals(0.72, Turret.positionFor(Turret.reachableAngle(-90, 0)), MEASURED_EPS);
+        assertEquals(270, Turret.reachableAngle(-90, 300), EPS);
+    }
+
+    @Test
+    public void inTheOverlapItPicksTheNearerWay() {
+        // 20 is also reachable as 380.
+        assertEquals(380, Turret.reachableAngle(20, 380), EPS);
+        assertEquals(20, Turret.reachableAngle(20, 10), EPS);
+        assertEquals(-30, Turret.reachableAngle(-30, 0), EPS);
+        assertEquals(330, Turret.reachableAngle(-30, 250), EPS);
+    }
+
+    @Test
+    public void lessThanATurnLeavesAGap() {
+        // 0.6 limits both servos, and turret2 is mirrored: turret2 <= 0.6 means turret >= 0.415.
+        // That leaves 0.415..0.6, about 125.5 to 213.2 degrees.
+        Turret.MAX_SERVO_POSITION = 0.6;
+        assertEquals(0.415, Turret.minPosition(), EPS);
+        assertEquals(0.6, Turret.maxPosition(), EPS);
+        assertEquals(180, Turret.reachableAngle(180, 0), EPS);
+        assertEquals(200, Turret.reachableAngle(-160, 0), EPS);
+        assertTrue(Double.isNaN(Turret.reachableAngle(90, 0)));
+        assertEquals(Turret.minDeg(), Turret.nearestLimit(90), EPS);
+        assertEquals(Turret.maxDeg(), Turret.nearestLimit(-100), EPS);
+    }
+
+    @Test
+    public void aGapAimWaitsAtTheNearestLimit() {
+        useSimpleNumbers();
+        Turret.MIN_SERVO_POSITION = 0.2;
+        Turret.MAX_SERVO_POSITION = 0.8;
+        // Limits -90 and 90: 170 is nearer 90, -120 nearer -90.
+        assertEquals(-90, Turret.minDeg(), EPS);
+        assertEquals(90, Turret.maxDeg(), EPS);
+        assertTrue(Double.isNaN(Turret.reachableAngle(170, 0)));
+        assertEquals(90, Turret.nearestLimit(170), EPS);
+        assertEquals(-90, Turret.nearestLimit(-120), EPS);
+        assertEquals(0.8, Turret.positionFor(1000), EPS);
+        assertEquals(0.2, Turret.positionFor(-1000), EPS);
+    }
+
+    @Test
+    public void reversedFlipsTheLimits() {
+        useSimpleNumbers();
+        Turret.MIN_SERVO_POSITION = 0.2;
+        Turret.MAX_SERVO_POSITION = 0.9;
+        Turret.REVERSED = true;
+        // Positions 0.2..0.9 now mean 90..-120 degrees.
+        assertEquals(-120, Turret.minDeg(), EPS);
+        assertEquals(90, Turret.maxDeg(), EPS);
+        assertEquals(0.2, Turret.positionFor(90), EPS);
     }
 
     @Test
     public void turret2GetsTheSamePositionPlusItsOffset() {
+        useSimpleNumbers();
         Turret.TURRET2_OFFSET = 0.02;
         assertEquals(0.72, Turret.turret2Position(0.7), EPS);
     }
 
     @Test
     public void reversedTurret2IsMirroredThenOffset() {
+        useSimpleNumbers();
         Turret.TURRET2_REVERSED = true;
         assertEquals(0.3, Turret.turret2Position(0.7), EPS);
         assertEquals(0.5, Turret.turret2Position(0.5), EPS);
         Turret.TURRET2_OFFSET = 0.02;
         assertEquals(0.32, Turret.turret2Position(0.7), EPS);
-        // Still clipped to the servo's range.
-        assertEquals(1.0, Turret.turret2Position(0.0), EPS);
-    }
-
-    @Test
-    public void insideTheLimitsGoesStraightThere() {
-        Turret.MIN_DEG = -150;
-        Turret.MAX_DEG = 150;
-        assertEquals(90, Turret.reachableAngle(90, 0), EPS);
-        assertEquals(-120, Turret.reachableAngle(-120, 0), EPS);
-    }
-
-    @Test
-    public void behindTheTurretCannotBeReached() {
-        Turret.MIN_DEG = -150;
-        Turret.MAX_DEG = 150;
-        assertTrue(Double.isNaN(Turret.reachableAngle(170, 0)));
-        assertTrue(Double.isNaN(Turret.reachableAngle(-170, 0)));
-    }
-
-    @Test
-    public void moreThanOneTurnPicksTheNearerWay() {
-        // 400 degrees of travel: -170 is also reachable as 190.
-        Turret.MIN_DEG = -200;
-        Turret.MAX_DEG = 200;
-        assertEquals(190, Turret.reachableAngle(-170, 150), EPS);
-        assertEquals(-170, Turret.reachableAngle(-170, -100), EPS);
+        // Still clipped to the safe range.
+        Turret.MAX_SERVO_POSITION = 0.98;
+        assertEquals(0.98, Turret.turret2Position(0.0), EPS);
     }
 
     @Test
     public void positionFollowsTheAngleAndClips() {
+        useSimpleNumbers();
         assertEquals(0.5, Turret.positionFor(0), EPS);
         assertEquals(0.8, Turret.positionFor(90), EPS);
         Turret.REVERSED = true;
@@ -106,6 +194,7 @@ public class TurretLimitsTest {
 
     @Test
     public void angleForIsTheInverseOfPositionFor() {
+        useSimpleNumbers();
         assertEquals(45, Turret.angleFor(Turret.positionFor(45)), EPS);
         Turret.REVERSED = true;
         assertEquals(-60, Turret.angleFor(Turret.positionFor(-60)), EPS);
