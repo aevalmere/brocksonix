@@ -80,7 +80,7 @@ Letting go stops the rail and ends the burst at once, and `transfer2` goes back 
 Why it works this way:
 
 - The fire rate comes from the transfer power, not from stopping between balls. The first version fed one ball, waited for the wheel to dip, paused 60 ms and waited for the wheel to be ready again, so every ball paid for the wheel's recovery. Now the rail doesn't stop between balls, and how far apart they go is set by one number per distance that we tune with real shots (step 7).
-- The wheel slowing as balls go through is expected. Each ball takes some speed, and boost (full power whenever the wheel is more than 1000 RPM under target) pulls it back up. The ready check only starts a burst; it isn't asked again.
+- The wheel slowing as balls go through is expected. Each ball takes some speed, and the strong P term (full power about 60 RPM under target) pulls it back up. The ready check only starts a burst; it isn't asked again.
 - The rail pauses for only two reasons, and the burst stays live while it does (the transfer stops and `transfer2` goes back to holding): the turret is off target (or past its limits), or the wheel has sagged more than 600 RPM under its target (`BURST_RPM_FLOOR`), far more than a normal burst should. It goes on by itself as soon as both are back.
 - Switching between shoot and pass mid-burst ends the burst the same way, since the wheel needs a different speed. In TeleOp that happens when the robot drives across the half line. The new burst starts like any other.
 
@@ -112,7 +112,7 @@ The Driver Station shows the Goal and Zone fire lines in competition mode too. P
 
 ### Flywheel at speed before the trigger
 
-`robot/subsystems/Shooter` uses GNCE Ditto's control: feedforward (`KV`, power per RPM of target) plus a strong P term, with the power allowed to go negative so the motor brakes the wheel down to a lower target, scaled for battery voltage (capped at 1.5×, so a bad 0 V reading can't run away). During a burst, boost switches to full power whenever the wheel falls more than 1000 RPM below target, so it recovers between balls as fast as the motor can. The wheel spins up whenever a ball is stored and stays up through the whole burst, so it is ready when the trigger is pulled and isn't cut while the last ball goes through.
+`robot/subsystems/Shooter` uses GNCE Ditto's control: feedforward (`KV`, power per RPM of target) plus a strong P term, scaled for battery voltage (capped at 1.5×, so a bad 0 V reading can't run away). Unlike Ditto, the power never goes negative: driving the wheel backward to slow it draws about 15 A at 3750 RPM (battery plus the motor's own back-voltage, across 1.3 Ω), more than a stalled motor, so over target the wheel coasts. The P term already gives full power about 60 RPM under target, so the wheel recovers between balls as fast as the motor can without a separate boost mode. The wheel spins up whenever a ball is stored and stays up through the whole burst, so it is ready when the trigger is pulled and isn't cut while the last ball goes through.
 
 ### Flywheel anticipation
 

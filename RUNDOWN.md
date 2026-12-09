@@ -58,7 +58,7 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
    - `aimed()`: an aim that is in range, `canFire()` (alliance and trusted pose), and `turret.onTarget()` (the encoder's angle within `ON_TARGET_DEG`, 3°, and the aim inside `Turret.minDeg()` to `maxDeg()`).
    - The wheel: `shooter.atSpeed()` (within `RPM_TOLERANCE`, 90).
    - Enough balls: in TeleOp a ball at slot 1 (`storage.slot1Occupied()`), so 1 is enough: the beams (slots 1, 3, 4) can't tell 1 stacked ball from 2, and waiting for 2 would mean waiting for 3. With `singleBallBursts` on (auto): any ball a beam sees (`!storage.isEmpty()`).
-8. **Fire**: `fireControl.update(...)`, then `shooter.setBoost(isFiring())`.
+8. **Fire**: `fireControl.update(...)`.
 9. **Intake and transfer**, first match wins, the same call on both: `unjamHeld` runs them backwards (`reverse()`). Feeding runs them at the aim's feed power (`feed(...)`), and `transfer2` forward into the shooter. A burst going but waiting or paused: stopped (`stop()`; the rail holds balls back). Otherwise they collect (`intake.collect(storage.isFull())`, `transfer.collect(storage.slot1Occupied())`). Every branch but feeding runs `transfer2` backward at `Transfer.TRANSFER2_IDLE_POWER`, so a ball at slot 1 can't creep into the wheel.
 10. **Write**: `flowerIntake.update()`, `shooter.update()`, `turret.update()` (picks the angle inside the limits and writes both turret servos). `Robot` doesn't pick the flower intake's position, even with storage full: it writes what LB or an auto command last set.
 11. **Save**: the pose goes to `RobotState` only if trusted and not NaN.
@@ -76,7 +76,7 @@ Drive powers: `driverOne` only tells the `Follower` what to do (`follower.manual
 |---|---|---|
 | `Drive` | Odometry, in `follower.update()` | Four drive motors |
 | `Storage` | Three break beams (slots 1, 3, 4), debounced | Nothing |
-| `Shooter` | Wheel speed, in `readSensors()` | The wheel motor (`shooter`), in `update()`: kF (fixed friction push) + kV + kP + kI + kD + kA, times voltage compensation, from `MIN_POWER` (-1, brakes) to 1 (GNCE Ditto's: only kV and kP are on). Boost: full power when 1000+ RPM under target. |
+| `Shooter` | Wheel speed, in `readSensors()` | The wheel motor (`shooter`), in `update()`: kF (fixed friction push) + kV + kP + kI + kD + kA, times voltage compensation, from `MIN_POWER` (0: over target the wheel coasts, never driven backward) to 1 (GNCE Ditto's gains: only kV and kP are on). No boost: kP already gives full power about 60 RPM under target. A lowered target slides down at `RAMP_DOWN_RPM_PER_SEC` (the controller follows `sentRpm()`); `atSpeed()` checks the true target. |
 | `Turret` | Nothing (its angle is an estimate, moved in `readSensors()`) | Two positional servos (`turret`, `turret2`), the same position, in `update()` |
 | `Intake` | Nothing | Intake motor (slots 3-4), right inside `collect`, `feed`, `reverse`, `stop` (no `update()`) |
 | `Transfer` | Nothing | Both transfer motors, right inside `collect`, `feed`, `reverse`, `stop`, `off` (no `update()`): `transfer` (slots 1-2) collects, holds, feeds and reverses; `transfer2`, the gate at slot 1, runs forward only in `feed` and backward at its idle power in the others |

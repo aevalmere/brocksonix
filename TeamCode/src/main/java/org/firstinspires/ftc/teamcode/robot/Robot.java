@@ -323,7 +323,6 @@ public class Robot {
         boolean enoughBalls = singleBallBursts ? !storage.isEmpty() : storage.slot1Occupied();
         fireControl.update(wanted, enoughBalls, stopAfterOneShot,
                 ready, aimed, shooter.rpm(), shooter.effectiveTargetRpm());
-        shooter.setBoost(isFiring());
 
         // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then feed
         // (transfer2 forward into the shooter). Then stopped while a burst waits or pauses, so balls stay

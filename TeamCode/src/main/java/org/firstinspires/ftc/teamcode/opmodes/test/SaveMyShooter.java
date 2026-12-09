@@ -6,7 +6,6 @@ import com.bylazar.telemetry.PanelsTelemetry;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.field.Cell;
@@ -40,13 +39,10 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
  * MOTOR_TEST (wheel off): the shooter motor runs open loop at MOTOR_TEST_POWER, for checking
  * Shooter.REVERSED and ENCODER_REVERSED.
  *
- * No braking, no boost: Shooter may push the wheel down at full reverse power (Shooter.MIN_POWER
- * -1), and in boost it gives full power far below target. Here boost is never on, and
- * Shooter.MIN_POWER is set to 0 just for this test's Shooter.update() (put back right after,
- * so the Panels value and other OpModes are untouched): over target the power only drops to 0,
- * so the wheel coasts down. The target goes up at once but comes down at most
- * RAMP_DOWN_RPM_PER_SEC. Turning WHEEL_ON off coasts (power 0), and turning it back on starts
- * the slide from the speed the wheel is at. This test only: Shooter itself is unchanged.
+ * Shooter itself does what this test used to do on its own, in every OpMode: no braking
+ * (MIN_POWER 0), no boost, and a lowered target slides down at Shooter.RAMP_DOWN_RPM_PER_SEC
+ * (Panels page "Shooter") while atSpeed() checks the true target. Turning WHEEL_ON off coasts
+ * (power 0), and turning it back on starts the slide from the speed the wheel is at.
  *
  * WHEEL_ON and MOTOR_TEST go back to false at every Init, so nothing spins
  * at Start: turn them on in Panels after Start.
@@ -58,8 +54,6 @@ public class SaveMyShooter extends LinearOpMode {
     public static boolean WHEEL_ON = false;
     /** Wheel target while WHEEL_ON. */
     public static double TARGET_RPM = 2200;
-    /** The wheel's target drops at most this fast, RPM per second. Lower = gentler. */
-    public static double RAMP_DOWN_RPM_PER_SEC = 3000;
     /** Intake and transfer power while feeding, and the intake's power while the wheel is off. */
     public static double FEED_POWER = 1.0;
     /** Wheel off only: run the shooter motor open loop at MOTOR_TEST_POWER. Set false at every Init. */
@@ -85,16 +79,9 @@ public class SaveMyShooter extends LinearOpMode {
         screen.addLine("No gamepad: set WHEEL_ON, TARGET_RPM and FEED_POWER in Panels after Start.");
         screen.update();
 
-        // The target actually sent to Shooter, sliding down toward TARGET_RPM.
-        double commandedRpm = 0;
-        ElapsedTime loopTimer = new ElapsedTime();
-
         waitForStart();
         testPose.startOr(Corner.NEAR_RIGHT, ShooterTest.POSE_MAX_AGE_SEC);
-        loopTimer.reset();
         while (opModeIsActive()) {
-            double dt = Math.min(loopTimer.seconds(), 0.1);
-            loopTimer.reset();
             bulkReads.clear();
             shooter.readSensors();
             Pose pose = testPose.update();
@@ -104,19 +91,10 @@ public class SaveMyShooter extends LinearOpMode {
 
             boolean fire = WHEEL_ON;
             if (TARGET_RPM < 0) TARGET_RPM = 0;
-            if (!fire) {
-                // Coasting: follow the wheel, so turning it back on doesn't brake from a coasting speed.
-                commandedRpm = Math.max(shooter.rpm(), 0);
-            } else if (TARGET_RPM >= commandedRpm) {
-                commandedRpm = TARGET_RPM;
-            } else {
-                commandedRpm = Math.max(TARGET_RPM, commandedRpm - RAMP_DOWN_RPM_PER_SEC * dt);
-            }
-
             if (!fire && MOTOR_TEST) {
                 shooter.setTestPower(MOTOR_TEST_POWER);
             } else {
-                shooter.setTargetRpm(fire ? commandedRpm : 0);
+                shooter.setTargetRpm(fire ? TARGET_RPM : 0);
             }
 
             if (fire) {
@@ -127,11 +105,7 @@ public class SaveMyShooter extends LinearOpMode {
                 transfer.collect(true);
             }
 
-            // Coast only: the controller may cut the power to 0 but never brakes (see the top comment).
-            double savedMinPower = Shooter.MIN_POWER;
-            Shooter.MIN_POWER = 0;
             shooter.update();
-            Shooter.MIN_POWER = savedMinPower;
 
             if (poseOk) {
                 // The same distance Shooter Test and the shot solver use: to the shifted aim point.
@@ -147,8 +121,8 @@ public class SaveMyShooter extends LinearOpMode {
             testPose.addTelemetry(screen);
             ShooterTest.drawField(poseOk ? pose : null, cell, null);
             screen.addData("Wheel (WHEEL_ON)", fire ? "on, firing nonstop" : "off");
-            screen.addData("Target RPM (TARGET_RPM)", "%.0f, sent %.0f (slides down at RAMP_DOWN_RPM_PER_SEC %.0f)",
-                    TARGET_RPM, fire ? commandedRpm : 0, RAMP_DOWN_RPM_PER_SEC);
+            screen.addData("Target RPM (TARGET_RPM)", "%.0f, sent %.0f (slides down at Shooter.RAMP_DOWN_RPM_PER_SEC %.0f)",
+                    TARGET_RPM, shooter.sentRpm(), Shooter.RAMP_DOWN_RPM_PER_SEC);
             screen.addData("Feed power, intake + transfer (FEED_POWER)", "%.2f", FEED_POWER);
             screen.addData("Motor check (MOTOR_TEST, wheel off)", MOTOR_TEST && !fire
                     ? String.format("on, %.2f power", MOTOR_TEST_POWER) : "off");

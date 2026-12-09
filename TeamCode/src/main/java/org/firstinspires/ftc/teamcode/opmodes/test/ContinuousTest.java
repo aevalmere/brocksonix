@@ -60,8 +60,7 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * The "Intake" and "Transfer" lines say what each motor is doing and why.
  *
  * Wheel: Cross turns it on and off. It runs closed loop at the RPM for the distance
- * the robot sits at from the cell (ShotTables.SHOT_RPM, through ShotSolver), with the
- * boost while firing, like Shooter Test. The turret aims at the cell shifted toward the HIVE
+ * the robot sits at from the cell (ShotTables.SHOT_RPM, through ShotSolver), like Shooter Test. The turret aims at the cell shifted toward the HIVE
  * wall that faces the robot (ShotTables.AIM_SHIFT_IN). Outside SHOT_MIN_DISTANCE to
  * SHOT_MAX_DISTANCE the distance line says so (Main TeleOp would not fire there). D-pad up/down
  * trims by ShooterTest.RPM_STEP_BIG on top, to check a spot: stand on it, trim until it scores,
@@ -205,7 +204,6 @@ public class ContinuousTest extends LinearOpMode {
 
             // Wheel: closed loop, so its watchdog runs too.
             shooter.setTargetRpm(wheelOn ? tableRpm : 0);
-            shooter.setBoost(fire);
 
             // Rail. What each rail motor is doing and why, for the Intake and Transfer lines.
             // Every branch but feeding runs transfer2 backward, so no ball creeps into the wheel.

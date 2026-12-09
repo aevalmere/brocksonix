@@ -19,9 +19,11 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * is fixed, so RPM is the only thing that changes how far a ball goes.
  *
  * Control is GNCE Ditto's (their final Shooter.java, linked below): a feedforward of kV x target,
- * the power the wheel needs at that speed, plus a strong kP x error, scaled for battery voltage,
- * and the power may go negative, so the motor brakes the wheel down to a lower target or after an
- * overshoot instead of letting it coast. Their kV and kP were per encoder tick/s; ours are per RPM
+ * the power the wheel needs at that speed, plus a strong kP x error, scaled for battery voltage.
+ * Unlike Ditto, the power never goes below MIN_POWER (0): over target the wheel coasts down
+ * instead of being driven backward. Driving it backward at 3750 RPM draws about 15 A (the
+ * battery's 12 V plus the motor's own 7.3 V across 1.3 ohms), more than a stalled motor, and
+ * burns the wheel's energy as heat. Their kV and kP were per encoder tick/s; ours are per RPM
  * (1 RPM = 28 / 60 ticks/s on this motor), so kV 0.000388 became 0.000181 and kP 0.015 became 0.007.
  * They ran no kF, kI or kD; ours are still there, at 0, for a wheel that needs them:
  * power = kF + kV * target + kP * error + kI * integral + kD part + kA * how fast the target changes.
@@ -33,8 +35,9 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * the robot drives closer or farther, so it doesn't lag behind. It is 0 when the target
  * holds still, so it never biases a shot. It is GNCE Ditto's
  * FLYWHEEL_ACCEL_KFF: https://github.com/GNCE/DECODEv2-Ditto/blob/c78b5268930d55c6d5a59c23922d9a8baf9f96e6/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/subsystems/Shooter.java
- * While a burst is firing, "boost" switches to full power whenever the wheel
- * drops below target, so it recovers between balls as fast as possible.
+ * No boost: kP alone reaches full power about 60 RPM under target (kV x target is about 0.6
+ * at 3200, and 0.007 x 60 adds the other 0.4), so a separate full-power mode far under target
+ * changed nothing.
  *
  * Call readSensors() at the start of each loop (after the bulk-read clear) and
  * update() at the end. That way atSpeed() and rpm() are this loop's values when
@@ -64,9 +67,11 @@ public class Shooter {
     // TODO(6): Only if it still settles off target after KV and KP: raise a little until it reaches target.
     /** Power per RPM-second of built-up error. Ditto: none. */
     public static double KI = 0;
-    // TODO(6): If braking makes the wheel jerk or the motor whines at a steady target, raise toward 0 (0 = coast, never brake).
-    /** Least power the controller may give: below 0 brakes the wheel (Ditto: -1). */
-    public static double MIN_POWER = -1;
+    /**
+     * Least power the controller may give. 0: over target the wheel coasts, the battery gives
+     * nothing. Below 0 drives the wheel backward to slow it (Ditto: -1), up to about 15 A.
+     */
+    public static double MIN_POWER = 0;
     // TODO(6): Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
     /**
      * Power per RPM-per-second the wheel speeds up (brakes the climb). Keep it 0 or tiny. The RPM
@@ -96,9 +101,15 @@ public class Shooter {
      * atSpeed() on and off. FireControl.READY_HOLD_MS then makes it hold before a burst starts.
      */
     public static double RPM_TOLERANCE = 90;
-    // TODO(6): Fire 4 balls: quick recovery between balls, no big overshoot.
-    /** In boost, full power whenever the wheel is more than this far below target. */
-    public static double BOOST_BELOW_RPM = 1000;
+
+    // TODO(6): Shooter Test: drop TARGET_RPM by 500 and watch the RPM come down. Lower (gentler) if it dips under the new target; raise if the wheel gets there long before "At speed" turns true.
+    /**
+     * After the target drops, the controller's target slides down at most this fast, RPM per
+     * second, so the wheel eases down instead of the power cutting out at once. A rise is taken at
+     * once. atSpeed() always checks the true target, never the sliding one, so nothing fires while
+     * the wheel is still above the RPM the shot needs. 0 or less: no slide.
+     */
+    public static double RAMP_DOWN_RPM_PER_SEC = 3000;
 
     // Runaway watchdog. With the encoder unplugged (RPM reads 0) or ENCODER_REVERSED wrong
     // (RPM reads negative), the controller thinks the wheel is stuck and holds full power forever.
@@ -133,8 +144,10 @@ public class Shooter {
     private final ElapsedTime loopTimer = new ElapsedTime();
 
     private double targetRpm = 0;
+    // The target the controller follows: equal to the true target, except after the true target
+    // drops, when it slides down at RAMP_DOWN_RPM_PER_SEC. 0 while the wheel is off.
+    private double sentRpm = 0;
     private double trimRpm = 0;
-    private boolean boost = false;
     private double rpm = 0;
     private double power = 0;
     private double lastTarget = 0;
@@ -177,14 +190,10 @@ public class Shooter {
     public void stop() {
         openLoop = false;
         targetRpm = 0;
-        boost = false;
+        sentRpm = 0;
         integral = 0;
         power = 0;
         motor.setPower(0);
-    }
-
-    public void setBoost(boolean boost) {
-        this.boost = boost;
     }
 
     public void addTrim(double rpm) {
@@ -197,6 +206,11 @@ public class Shooter {
 
     public double effectiveTargetRpm() {
         return targetRpm > 0 ? targetRpm + trimRpm : 0;
+    }
+
+    /** The target the controller is following now: the true target, or above it while sliding down to it. */
+    public double sentRpm() {
+        return sentRpm;
     }
 
     public double rpm() {
@@ -231,16 +245,14 @@ public class Shooter {
             output = openPower;
             wasRunaway = false;
             integral = 0;
+            sentRpm = 0;
         } else {
-            double target = effectiveTargetRpm();
-            if (target <= 0) {
+            updateSentRpm(dt);
+            if (sentRpm <= 0) {
                 power = 0;
                 integral = 0;
-            } else if (boost && rpm < target - BOOST_BELOW_RPM) {
-                // Full power: the integral holds its value, more of it would only overshoot later.
-                power = 1;
             } else {
-                power = pidPower(target, dt);
+                power = pidPower(sentRpm, dt);
             }
             checkWatchdog();
             output = power;
@@ -278,6 +290,25 @@ public class Shooter {
         return Range.clip(result, low, 1);
     }
 
+    /**
+     * Moves sentRpm toward the true target: up at once, down at most RAMP_DOWN_RPM_PER_SEC.
+     * Turning the wheel on starts from the speed it is coasting at, so a still-spinning wheel
+     * slides down to the target instead of the power cutting out.
+     */
+    private void updateSentRpm(double dt) {
+        double target = effectiveTargetRpm();
+        if (target <= 0) {
+            sentRpm = 0;
+        } else if (sentRpm <= 0) {
+            sentRpm = Math.max(target, rpm);
+        } else if (target >= sentRpm || RAMP_DOWN_RPM_PER_SEC <= 0) {
+            sentRpm = target;
+        } else {
+            sentRpm = Math.max(target, sentRpm - RAMP_DOWN_RPM_PER_SEC * Math.min(dt, MAX_INTEGRAL_DT));
+        }
+        if (Double.isNaN(sentRpm)) sentRpm = target;
+    }
+
     /** How fast the wheel speeds up, smoothed, for the kD part. */
     private void updateAcceleration(double dt) {
         double raw = (dt > 0.001 && dt < 0.1) ? (rpm - lastRpm) / dt : 0;
@@ -311,14 +342,18 @@ public class Shooter {
     }
 
     public void addTelemetry(Telemetry telemetry) {
-        telemetry.addData("Shooter RPM", "%.0f / %.0f (trim %+.0f)", rpm, effectiveTargetRpm(), trimRpm);
+        if (sentRpm > effectiveTargetRpm() + 1) {
+            telemetry.addData("Shooter RPM", "%.0f / %.0f (trim %+.0f), sliding down, now %.0f", rpm, effectiveTargetRpm(), trimRpm, sentRpm);
+        } else {
+            telemetry.addData("Shooter RPM", "%.0f / %.0f (trim %+.0f)", rpm, effectiveTargetRpm(), trimRpm);
+        }
         if (!openLoop && power > 0.3 && rpm < -WATCHDOG_MIN_RPM) {
             telemetry.addLine("!! Shooter RPM reads negative while it pushes: flip ENCODER_REVERSED (Panels, Shooter).");
         }
         if (openLoop) {
             telemetry.addData("Shooter power", "open-loop test, %.2f", openPower);
         } else {
-            telemetry.addData("Shooter power", "%.2f%s (target changing %+.0f rpm/s)", power, boost ? " boost" : "", targetRate);
+            telemetry.addData("Shooter power", "%.2f (target changing %+.0f rpm/s)", power, targetRate);
             telemetry.addData("Shooter parts", "F %.2f  P %.2f  I %.2f  D %.2f", partF, partP, partI, partD);
         }
         if (watchdogTripped) {

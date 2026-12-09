@@ -137,7 +137,6 @@ public class ShooterTest extends LinearOpMode {
             } else {
                 shooter.setTargetRpm(on ? TARGET_RPM : 0);
             }
-            shooter.setBoost(fire);
             // Shown only: feeding runs with the wheel either way, like before.
             boolean locked = turret.onTarget();
 

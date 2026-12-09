@@ -4,9 +4,9 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**128 left.**
+**127 left.**
 
-## Phase 1: TeleOp, bare minimum (49 left)
+## Phase 1: TeleOp, bare minimum (48 left)
 
 ### 1. Wiring and configuration
 
@@ -50,30 +50,29 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [FireControl.java:68](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L68) `SHOT_DIP_RPM`: Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
 - [ ] [FireControl.java:75](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L75) `DIP_WINDOW_MS`: Shooter Test: longer than a ball's dip takes to reach SHOT_DIP_RPM (watch the RPM as a ball goes through), and far shorter than the wheel takes to coast down SHOT_DIP_RPM with the power off (Cross turns the wheel off: do it at full speed and time it).
 - [ ] [FireControl.java:78](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L78) `NO_SHOT_WARN_MS`: Main TeleOp, hold RB with balls loaded: a bit longer than the slowest time from the rail starting to the first shot counted.
-- [ ] [Shooter.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L47) `REVERSED`: Shooter Test, hold Square at low power: the wheel must turn the shooting direction. true is a guess for the new shooter.
-- [ ] [Shooter.java:49](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L49) `ENCODER_REVERSED`: RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
-- [ ] [Shooter.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L54) `KV`: Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
-- [ ] [Shooter.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L61) `KP`: Raise until it gets back fast after a ball; lower if the power jumps around a lot at a steady target.
-- [ ] [Shooter.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L64) `KI`: Only if it still settles off target after KV and KP: raise a little until it reaches target.
-- [ ] [Shooter.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L67) `MIN_POWER`: If braking makes the wheel jerk or the motor whines at a steady target, raise toward 0 (0 = coast, never brake).
-- [ ] [Shooter.java:70](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L70) `KD`: Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
-- [ ] [Shooter.java:79](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L79) `D_FILTER`: Only with KD on: raise (smoother) if the D part jumps around.
-- [ ] [Shooter.java:92](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L92) `RPM_TOLERANCE`: Largest RPM error that still scores at mid range. Not under 90: the RPM reading moves in steps of about 43.
-- [ ] [Shooter.java:99](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L99) `BOOST_BELOW_RPM`: Fire 4 balls: quick recovery between balls, no big overshoot.
-- [ ] [Shooter.java:110](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L110) `WATCHDOG_MS`: Only if the watchdog trips on a normal spin-up: raise this, or lower WATCHDOG_MIN_RPM.
-- [ ] [Shooter.java:155](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L155) `setZeroPowerBehavior()`: Shooter Test, wheel on: D-pad down once or twice and time the 100 to 200 RPM coast-down. Driving toward the HIVE and trimming down both lower the target, and atSpeed() holds off a burst until the wheel gets there. If that takes too long, tell the programmers to add braking or a small reverse power.
+- [ ] [Shooter.java:50](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L50) `REVERSED`: Shooter Test, hold Square at low power: the wheel must turn the shooting direction. true is a guess for the new shooter.
+- [ ] [Shooter.java:52](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L52) `ENCODER_REVERSED`: RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
+- [ ] [Shooter.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L57) `KV`: Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
+- [ ] [Shooter.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L64) `KP`: Raise until it gets back fast after a ball; lower if the power jumps around a lot at a steady target.
+- [ ] [Shooter.java:67](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L67) `KI`: Only if it still settles off target after KV and KP: raise a little until it reaches target.
+- [ ] [Shooter.java:75](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L75) `KD`: Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
+- [ ] [Shooter.java:84](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L84) `D_FILTER`: Only with KD on: raise (smoother) if the D part jumps around.
+- [ ] [Shooter.java:97](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L97) `RPM_TOLERANCE`: Largest RPM error that still scores at mid range. Not under 90: the RPM reading moves in steps of about 43.
+- [ ] [Shooter.java:105](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L105) `RAMP_DOWN_RPM_PER_SEC`: Shooter Test: drop TARGET_RPM by 500 and watch the RPM come down. Lower (gentler) if it dips under the new target; raise if the wheel gets there long before "At speed" turns true.
+- [ ] [Shooter.java:121](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L121) `WATCHDOG_MS`: Only if the watchdog trips on a normal spin-up: raise this, or lower WATCHDOG_MIN_RPM.
+- [ ] [Shooter.java:168](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L168) `setZeroPowerBehavior()`: Shooter Test, wheel on: D-pad down once or twice and time the 100 to 200 RPM coast-down. Driving toward the HIVE and trimming down both lower the target, and atSpeed() holds off a burst until the wheel gets there. If that takes too long, tell the programmers to add braking or a small reverse power.
 
 ### 7. Shot tables
 
 - [ ] [Field.java:68](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/field/Field.java#L68) `PASS_TARGET_RED_X`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: pick where passes should land, set X and Y, and check real passes land there on both halves and none leaves the field (G405).
 - [ ] [FireControl.java:54](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L54) `PASS_ENABLED`: ShotTables.PASS_RPM is a placeholder. Until it is filled from real passes, check no pass from the wrong half can leave the field (G405), or set this false.
 - [ ] [ShotTables.java:29](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L29) `SHOT_RPM`: Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. Add rows where the RPM changes fast.
-- [ ] [ShotTables.java:51](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L51) `SHOT_MIN_DISTANCE`: Set to the closest and farthest distances where SHOT_RPM's shots really score.
-- [ ] [ShotTables.java:56](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L56) `IDLE_RPM`: Set to the RPM the robot shoots at most, so the wheel is near speed when the first aim comes. 2200 scored in Shooter Test one tile off the GARDEN at the AUDIENCE cell.
-- [ ] [ShotTables.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L64) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
-- [ ] [ShotTables.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L82) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
-- [ ] [ShotTables.java:89](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L89) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
-- [ ] [ShotTables.java:99](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L99) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
+- [ ] [ShotTables.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L61) `SHOT_MIN_DISTANCE`: Set to the closest and farthest distances where SHOT_RPM's shots really score.
+- [ ] [ShotTables.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L66) `IDLE_RPM`: Set to the RPM the robot shoots at most, so the wheel is near speed when the first aim comes. 2200 scored in Shooter Test one tile off the GARDEN at the AUDIENCE cell.
+- [ ] [ShotTables.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L74) `AIM_SHIFT_IN`: Fire from the GARDEN corner and from straight beside the HIVE. Balls hit the near side of the opening = raise it; bounce off the far wall and out = lower it. 0 turns the shift off.
+- [ ] [ShotTables.java:92](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L92) `SHOT_FEED_POWER`: Lower at long range if back-to-back balls miss because RPM hasn't recovered.
+- [ ] [ShotTables.java:99](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L99) `PASS_RPM`: Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
+- [ ] [ShotTables.java:109](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L109) `PASS_FEED_POWER`: Lower it if back-to-back passes land short or scatter.
 
 ### 8. Field and relocalizing
 
@@ -115,13 +114,13 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [ShotSolver.java:58](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L58) `USE_ACCEL`: Only if the aim twitches while driving at a steady speed: raise ACCEL_FILTER toward 0.9, or set this false.
 - [ ] [ShotSolver.java:63](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L63) `MAX_ACCEL`: Only if hard brakes still land behind the cell after VELOCITY_LATENCY_SEC: raise it toward DriveModel.TRACTION_ACCEL.
 - [ ] [ShotSolver.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotSolver.java#L66) `MAX_ANGULAR_ACCEL`: Only if PREDICT's turret aim lags when the robot starts or stops spinning hard: raise it. If the aim twitches while turning steadily, lower it.
-- [ ] [ShotTables.java:75](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L75) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
+- [ ] [ShotTables.java:85](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/ShotTables.java#L85) `SHOT_FLIGHT_TIME`: Slow-motion video of shots at near, mid and far distances.
 - [ ] [TurnPredictor.java:35](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L35) `MAX_TURN_RATE_DEG_PER_SEC`: Continuous Test, robot on the field: hold the turn stick fully (no drive stick, slow mode off) and read "Yaw rate measured" once it is steady.
 - [ ] [TurnPredictor.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L38) `TURN_TIME_CONSTANT_SEC`: Continuous Test: snap the turn stick fully and back. "Yaw rate predicted" should rise and fall with "Yaw rate measured": raise this if predicted gets there first, lower it if measured does.
 - [ ] [TurnPredictor.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/shot/TurnPredictor.java#L41) `LEAD_SEC`: Continuous Test, tracking on: turn in place. Raise until the orange turret line stops trailing the yellow line, lower if it runs ahead.
-- [ ] [Shooter.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L82) `KA`: Main TeleOp: drive straight toward and away from the HIVE while watching Shooter RPM. Raise from 0 until the wheel keeps up with the target without overshooting it.
-- [ ] [Shooter.java:85](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L85) `TARGET_RATE_FILTER`: Raise (smoother) if the kA part jumps around; lower if it reacts too late.
-- [ ] [Shooter.java:88](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L88) `MAX_TARGET_RATE`: With KA on, drive full speed straight at the HIVE and watch "target changing" in telemetry. Set this a little above the biggest number you see.
+- [ ] [Shooter.java:87](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L87) `KA`: Main TeleOp: drive straight toward and away from the HIVE while watching Shooter RPM. Raise from 0 until the wheel keeps up with the target without overshooting it.
+- [ ] [Shooter.java:90](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L90) `TARGET_RATE_FILTER`: Raise (smoother) if the kA part jumps around; lower if it reacts too late.
+- [ ] [Shooter.java:93](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L93) `MAX_TARGET_RATE`: With KA on, drive full speed straight at the HIVE and watch "target changing" in telemetry. Set this a little above the biggest number you see.
 
 ### 12. Driver feel, feedback and loop time
 

@@ -31,21 +31,31 @@ public final class ShotTables {
      * Flywheel RPM by distance to the aim point, for the topspin undershooter's fixed hood.
      * The distance is the one the shot solver aims at: the cell shifted by AIM_SHIFT_IN, and with
      * LEAD on, led for the robot's motion.
-     * Measured (Dec 2026): 31 in = straight in front of the cell, one tile from the far wall;
-     * 47 in = the tile intersection one tile from the far wall and one from our alliance wall,
-     * 48 deg off the front.
-     * The 20, 60 and 72 rows come from a ballistics model (drag, the cell opening's shape from the
-     * field CAD) fitted to those two shots. In the model the RPM rises about 50 per inch and
-     * doesn't flatten past 47 in. The angle off the front changes the RPM by less than 100,
-     * well inside the range of RPMs that score, so one table by distance is enough.
-     * 72 in needs more than the wheel's top speed (about 1 / Shooter.KV): check it.
+     * Measured (Dec 8 2026, Shooter Test, on the current shooter; distances to the aim point):
+     * 28.4 in = red/blue center line (x 70.75), back of the robot on the first tile line from the
+     * far wall, intake toward the HIVE, 27 deg off the front: 4100.
+     * 39.9 in = pose 74.2, 126.0 on blue, 14 deg off the front: 3200.
+     * 50.3 in = red/blue center line, back on the far wall, intake toward the HIVE, 15 deg: 3450.
+     * 70.2 in = the GARDEN corner on the far wall, same heading, back in the corner, 47 deg: 3750.
+     * The RPM is lowest near 40-45 in and climbs fast closer in: with a fixed hood, a close shot
+     * has to rise steeply to the opening's height, so the ball needs more speed. The other rows
+     * come from a fixed-angle, no-drag model fitted to the four shots
+     * (RPM = sqrt(d^2 / (a d - b)), least squares), with the model's misses at the measured shots
+     * blended in between them, so the curve goes through each measured row. In the model no speed
+     * reaches the opening below about 22 in, and 24 in needs more than the wheel's top speed.
+     * Past 70.2 in the table holds 3750. The older 31 and 47 in shots (3700, 4500) were on the
+     * old shooter and are replaced.
      */
     public static double[][] SHOT_RPM = {
-            {20, 3250},
-            {31, 3700},
-            {47, 4500},
-            {60, 5150},
-            {72, 5770},
+            {26, 4750},
+            {28.4, 4100},
+            {32, 3625},
+            {35, 3410},
+            {39.9, 3200},
+            {45, 3300},
+            {50.3, 3450},
+            {60, 3580},
+            {70.2, 3750},
     };
 
     // TODO(7): Set to the closest and farthest distances where SHOT_RPM's shots really score.
