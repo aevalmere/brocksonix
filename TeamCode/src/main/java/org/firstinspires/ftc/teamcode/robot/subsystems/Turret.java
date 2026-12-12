@@ -50,7 +50,7 @@ public class Turret {
     // To measure again: note the position at each of the five, check they still step evenly, then
     // CENTER_POSITION = the 0 deg position and DEG_PER_POSITION = 90 / the step.
     /** Servo position at 0 degrees (shooter out the front). */
-    public static double CENTER_POSITION = 0.43;
+    public static double CENTER_POSITION = 0.08;
     /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.186 (about 483.9). */
     public static double DEG_PER_POSITION = 90 / 0.186;
     /** False: a higher position turns the turret counter-clockwise (seen from above), as measured. */
@@ -60,7 +60,7 @@ public class Turret {
     // Measured with TURRET2_REVERSED true: turret only (TURRET2_ON false), note the angle; then
     // turret2 only (TURRET1_ON false), move this until the angle matches.
     /** Added to turret2's position only (after TURRET2_REVERSED), in servo units, so the two servos agree on the same angle. */
-    public static double TURRET2_OFFSET = 0.015;
+    public static double TURRET2_OFFSET = 0.02;
     /**
      * The positions neither servo is ever sent past. Above 0.98 the servo misbehaves (both are the
      * same model). The turret's travel limits come from these (minDeg(), maxDeg()).

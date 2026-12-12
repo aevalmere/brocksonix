@@ -34,7 +34,7 @@ public class Transfer {
     public static boolean REVERSED_2 = true;
 
     // TODO(3): Lower it if balls jam or bounce.
-    /** Collecting power. Feeding a shot uses ShotTables.SHOT_FEED_POWER / PASS_FEED_POWER instead (0.9). */
+    /** Collecting power. Feeding a shot uses ShotTables.SHOT_FEED_POWER / PASS_FEED_POWER instead (0.6). */
     public static double COLLECT_POWER = 0.5;
     // TODO(3): Storage Test: the shortest time that leaves the first ball seated at slot 1. Lower it if the ball gets pushed into transfer2.
     /** After the slot 1 beam first sees a ball, the transfer keeps collecting this long (ms), then holds 0. */
@@ -45,8 +45,8 @@ public class Transfer {
     public static double REVERSE_POWER = -1.0;
 
     // TODO(3): Shooter Test, wheel on, hold RB with balls loaded: every ball must go into the wheel. Lower it only if balls bounce off the wheel.
-    /** transfer2 while feeding a shot: pushes the ball at slot 1 into the shooter. */
-    public static double TRANSFER2_SHOOT_POWER = 1.0;
+    /** transfer2 while feeding a shot: pushes the ball at slot 1 into the shooter. 0.8 since Dec 12 2026, was 1.0 (the user's call). */
+    public static double TRANSFER2_SHOOT_POWER = 0.8;
     // TODO(3): Storage Test, balls loaded, not shooting: the least backward power (toward 0) that keeps the ball at slot 1 out of the wheel without fighting the transfer.
     /** transfer2 at every other time after Start, negative: holds balls back from the shooter. */
     public static double TRANSFER2_IDLE_POWER = -0.3;
