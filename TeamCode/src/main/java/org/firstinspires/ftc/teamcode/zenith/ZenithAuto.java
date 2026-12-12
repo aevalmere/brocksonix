@@ -70,6 +70,11 @@ public abstract class ZenithAuto extends AutoFromFile {
         return true;
     }
 
+    /** This auto's file name without the ending ("solo-auto"). autoName() is protected in Zenith's class. */
+    String fileName() {
+        return autoName();
+    }
+
     /** The waypoint in autos/waypoints.json that names this auto's park pose. */
     String parkWaypointName() {
         return "park-" + autoName();

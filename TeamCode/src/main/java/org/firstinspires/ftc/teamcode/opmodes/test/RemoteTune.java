@@ -148,7 +148,7 @@ public class RemoteTune extends LinearOpMode {
     /** After the spin's power, turn 0 through the sticks' path this long (the slow-down is logged), then hold. */
     public static double SPIN_COAST_SEC = 1.0;
     /** "wheel power": the most open-loop power the laptop may ask for (Shooter Tune's MAX_REMOTE_POWER). */
-    public static double MAX_WHEEL_POWER = 0.8;
+    public static double MAX_WHEEL_POWER = 1.0;
     /** "wheel target": the highest RPM the laptop may ask for (Shooter Tune's MAX_REMOTE_RPM). */
     public static double MAX_WHEEL_RPM = 4500;
 

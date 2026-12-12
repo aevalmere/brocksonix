@@ -18,17 +18,29 @@ import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 import java.util.List;
 
 /**
- * The Limelight 3A, looking straight up, tells which of our HIVE's two cells is up.
+ * The Limelight 3A, on the turret and tilted up 32 degrees (it looks where the shooter aims),
+ * tells which of our HIVE's two cells is up.
  *
- * Each cell has 4 AprilTags on its underside, facing down. The HIVE is a seesaw on a pivot
- * 43.95 in. above the tiles: the up cell's tags are above the pivot, the down cell's below.
- * The camera looks up, so a tag's distance along the lens axis is its height above the lens.
- * One visible tag of ours is enough: above the pivot, its cell is up; below, the other one is.
- * Tags within HEIGHT_BAND_IN of the pivot (the HIVE mid-tip) don't count.
+ * Each cell has 4 AprilTags on its underside, facing down. The HIVE is a seesaw: a down
+ * cell's underside tilts away from the camera, and on the robot its tags were never decoded
+ * (Dec 12 2026). So seeing a cell's tags at all means that cell is up; no height is needed.
+ * Seeing tags of both our cells in one frame (mid-tip) decides nothing.
  *
- * The answer must stay the same for CONFIRM_MS before upCell() changes, and it is kept while
- * no tag is seen (the robot is not always under the HIVE). Each change after the first
- * answer counts as a tip (tips()).
+ * Not seeing a cell proves nothing by itself: the robot may simply not be under it. Only a
+ * caller that knows the camera is under that cell can say "then it is down": lookingAt(cell)
+ * starts the clock, and after LOOK_MS of fresh frames without that cell's tags, inferDown(cell)
+ * sets the other cell up (auto's lookForFarCell / lookForAudienceCell do this at a stop chosen
+ * to see that cell). A frame that is missing or stale restarts the clock.
+ *
+ * Two guards, since a blind camera also "sees nothing": no inference until the camera has
+ * decoded at least one HIVE tag (any of 30-45, either alliance) this OpMode, so a wrong
+ * pipeline or tag size can't call cells down; and lookForCell only looks from behind the first
+ * tile line from the wall behind the cell (LOOK_LINE_IN: the camera tilts up 32 degrees, so closer
+ * in the tags are too steep) and within MAX_LOOK_DISTANCE_IN of it. Each later look decides again from
+ * what the camera sees then, so one wrong inference is fixed at the next look.
+ *
+ * A seen answer must stay the same for CONFIRM_MS before upCell() changes, and it is kept while
+ * no tag is in view. Each change after the first answer counts as a tip (tips()).
  *
  * Limelight setup (its web page, once): an AprilTag pipeline in slot PIPELINE, family 36h11,
  * tag size 82.55 mm (the default 101.6 is wrong for this game), "Full 3D" on. Without
@@ -42,19 +54,31 @@ public class HiveCamera {
     public static boolean ON = true;
     /** The Limelight pipeline slot (0 to 9) with the AprilTag pipeline. */
     public static int PIPELINE = 0;
-    /** Tiles to the lens, in inches. Rough is fine: Hive Camera Test sets the rule from heights read with this same number. */
+    /** Tiles to the lens, in inches. Only for the heights shown on the test screen; the rule doesn't use it. */
     public static double LENS_HEIGHT_IN = 10;
-    // TODO(8): In Hive Camera Test, press Square under a cell that is up and Circle under it when it is down. Copy the number it shows.
-    /** A tag higher than this above the tiles is on the up cell. Starts at the pivot's height. */
-    public static double UP_ABOVE_HEIGHT_IN = 43.95;
-    /** Tags this close to UP_ABOVE_HEIGHT_IN are not counted, in inches. */
-    public static double HEIGHT_BAND_IN = 2;
+    // TODO(8): In Hive Camera Test, park under a cell tipped down and hold Square or Circle: raise this if a frame of the up cell ever gets called down.
+    /** Fresh frames without a cell's tags for this long, while looking at it, mean it is down, ms. */
+    public static double LOOK_MS = 500;
     // TODO(8): Raise if the up cell flickers while the HIVE swings, lower if a tip shows late.
     public static double CONFIRM_MS = 150;
+    // TODO(8): In Hive Camera Test, find where an up cell's tags start to show; move this to match.
+    /**
+     * The camera sees a cell's tags only from behind the first tile line (23.58 in from the wall
+     * behind the cell). Auto's look spots sit with the robot's centre on that line, and a path
+     * stops about an inch off its end, so this allows 2.4 in past it, in.
+     */
+    public static double LOOK_LINE_IN = 26;
+    // TODO(8): In Hive Camera Test, back away from an up cell until its tags stop showing; set this a few inches closer.
+    /** Farther than this from a cell, not seeing it proves nothing (the tags are too small or too slanted to read), in. */
+    public static double MAX_LOOK_DISTANCE_IN = 70;
     /** A camera frame older than this is ignored, ms. */
     public static double MAX_AGE_MS = 250;
 
-    /** Tag ids from the SDK's BIOBUZZ library: "RED SCORING" 30-33, "RED AUDIENCE" 34-37, "BLUE AUDIENCE" 38-41, "BLUE SCORING" 42-45. */
+    /**
+     * Tag ids, as in the Competition Manual (TU06, Section 9, p. 76): 30-33 red cell opposite the audience,
+     * 34-37 red audience side, 38-41 blue audience side, 42-45 blue opposite the audience. The SDK's
+     * library calls the far ones "RED SCORING" and "BLUE SCORING".
+     */
     static final int FIRST_ID = 30, LAST_ID = 45;
     private static final int MAX_TAGS = 16;
 
@@ -74,6 +98,12 @@ public class HiveCamera {
     private int tips = 0;
     private double lastChangeMs = Double.NaN;
     private boolean changed = false;
+    private boolean inferred = false;
+    // Some HIVE tag was decoded this OpMode, so the pipeline works. Package-private for the tests.
+    boolean provenWorking = false;
+    // Per cell (Cell.ordinal()): seen in this frame, and since when the camera has looked without seeing it.
+    private final boolean[] seenNow = new boolean[2];
+    private final double[] unseenSinceMs = new double[2];
 
     /** Starts the Limelight if it is in the configuration. It only reads, so INIT is fine. */
     public HiveCamera(HardwareMap hardwareMap) {
@@ -93,13 +123,21 @@ public class HiveCamera {
         changed = false;
         fresh = false;
         seenCount = 0;
-        if (limelight == null || !ON) return;
+        seenNow[0] = seenNow[1] = false;
+        double now = clock.milliseconds();
+        if (limelight == null || !ON) {
+            restartLooking(now);
+            return;
+        }
         if (pipelineSent != PIPELINE) {
             limelight.pipelineSwitch(PIPELINE);
             pipelineSent = PIPELINE;
         }
         LLResult result = limelight.getLatestResult();
-        if (result == null || !result.isValid() || result.getStaleness() > MAX_AGE_MS) return;
+        if (result == null || !result.isValid() || result.getStaleness() > MAX_AGE_MS) {
+            restartLooking(now);
+            return;
+        }
         fresh = true;
 
         Cell answer = null;
@@ -114,12 +152,20 @@ public class HiveCamera {
             seenIds[seenCount] = tag.getFiducialId();
             seenHeights[seenCount] = height;
             seenCount++;
-            Cell vote = vote(cellOf(alliance, tag.getFiducialId()), height);
-            if (vote == null) continue;
-            if (answer != null && answer != vote) disagree = true;
-            answer = vote;
+            if (tag.getFiducialId() >= FIRST_ID && tag.getFiducialId() <= LAST_ID) provenWorking = true;
+            Cell cell = cellOf(alliance, tag.getFiducialId());
+            if (cell == null) continue;
+            seenNow[cell.ordinal()] = true;
+            unseenSinceMs[cell.ordinal()] = now;
+            if (answer != null && answer != cell) disagree = true;
+            answer = cell;
         }
-        accept(disagree ? null : answer, clock.milliseconds());
+        accept(disagree ? null : answer, now);
+    }
+
+    /** No frame to trust: the camera can't vouch that a cell is missing, so both clocks start over. */
+    private void restartLooking(double nowMs) {
+        unseenSinceMs[0] = unseenSinceMs[1] = nowMs;
     }
 
     /** Which of our cells a tag is under, or null for the other alliance's tags and any other id. */
@@ -138,20 +184,13 @@ public class HiveCamera {
         return names[(id - FIRST_ID) / 4];
     }
 
-    /** The up cell one tag says: its own cell when the tag is high, the other when low, null in between. */
-    static Cell vote(Cell tagCell, double heightIn) {
-        if (tagCell == null || Double.isNaN(heightIn)) return null;
-        if (heightIn > UP_ABOVE_HEIGHT_IN + HEIGHT_BAND_IN) return tagCell;
-        if (heightIn < UP_ABOVE_HEIGHT_IN - HEIGHT_BAND_IN) return other(tagCell);
-        return null;
-    }
-
-    static Cell other(Cell cell) {
+    public static Cell other(Cell cell) {
         return cell == Cell.FAR ? Cell.AUDIENCE : Cell.FAR;
     }
 
     /** One frame's answer (null: nothing decided). A new answer must hold for CONFIRM_MS to become the up cell. */
     void accept(Cell answer, double nowMs) {
+        if (answer == upCell && answer != null) inferred = false;
         if (answer == null || answer == upCell) {
             candidate = null;
             return;
@@ -161,11 +200,77 @@ public class HiveCamera {
             candidateSinceMs = nowMs;
         }
         if (nowMs - candidateSinceMs < CONFIRM_MS) return;
-        if (upCell != null) tips++;
-        upCell = answer;
         candidate = null;
+        setUp(answer, false, nowMs);
+    }
+
+    private void setUp(Cell cell, boolean byInference, double nowMs) {
+        inferred = byInference;
+        if (cell == upCell) return;
+        if (upCell != null) tips++;
+        upCell = cell;
         lastChangeMs = nowMs;
         changed = true;
+    }
+
+    /** Starts the clock for "looking at this cell": call once when the camera is in place under it. */
+    public void lookingAt(Cell cell) {
+        lookingAt(cell, clock.milliseconds());
+    }
+
+    void lookingAt(Cell cell, double nowMs) {
+        unseenSinceMs[cell.ordinal()] = nowMs;
+    }
+
+    /** This frame showed this cell's tags. */
+    public boolean sees(Cell cell) {
+        return seenNow[cell.ordinal()];
+    }
+
+    /** How long fresh frames have shown nothing of this cell, ms (since lookingAt, a sighting or a bad frame). */
+    public double unseenForMs(Cell cell) {
+        return clock.milliseconds() - unseenSinceMs[cell.ordinal()];
+    }
+
+    /**
+     * The camera looked at this cell for LOOK_MS and never saw it, so it is down and the other is
+     * up. Only the caller knows the camera was under it. Returns false (and changes nothing) when
+     * it hasn't looked long enough, or the camera hasn't read a HIVE tag yet this OpMode.
+     */
+    public boolean inferDown(Cell cell) {
+        return inferDown(cell, clock.milliseconds());
+    }
+
+    boolean inferDown(Cell cell, double nowMs) {
+        if (!provenWorking || nowMs - unseenSinceMs[cell.ordinal()] < LOOK_MS) return false;
+        candidate = null;
+        setUp(other(cell), true, nowMs);
+        return true;
+    }
+
+    /** For the desktop tests: one frame, as update() would see it (null: a missing or stale frame). */
+    void frame(Cell seen, boolean freshFrame, double nowMs) {
+        seenNow[0] = seenNow[1] = false;
+        if (!freshFrame) {
+            restartLooking(nowMs);
+            return;
+        }
+        if (seen != null) {
+            provenWorking = true;
+            seenNow[seen.ordinal()] = true;
+            unseenSinceMs[seen.ordinal()] = nowMs;
+        }
+        accept(seen, nowMs);
+    }
+
+    /** The last answer came from not seeing a cell, not from seeing one. */
+    public boolean upCellInferred() {
+        return inferred;
+    }
+
+    /** The camera has read a HIVE tag this OpMode, so not seeing one can mean something. */
+    public boolean provenWorking() {
+        return provenWorking;
     }
 
     /** The cell the camera last saw up, or null if it has not seen one yet. Kept while no tag is in view. */
@@ -254,9 +359,9 @@ public class HiveCamera {
     public String status() {
         if (limelight == null) return "no Limelight in the configuration";
         if (!ON) return "off";
-        String sees = !fresh ? "no frame" : seenCount + " tags";
-        if (upCell == null) return "up cell not seen yet | " + sees;
-        return upCell + " up, " + tips + " tips | " + sees;
+        String sees = (!fresh ? "no frame" : seenCount + " tags") + (provenWorking ? "" : ", no HIVE tag read yet");
+        if (upCell == null) return "up cell not known yet | " + sees;
+        return upCell + " up (" + (inferred ? "inferred" : "seen") + "), " + tips + " tips | " + sees;
     }
 
     public void addTelemetry(Telemetry telemetry) {

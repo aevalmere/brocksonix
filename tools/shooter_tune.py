@@ -206,10 +206,11 @@ def coast_step(w, dt, k, b):
 
 
 def wheel_step(w, uv, dt, m):
-    """Wheel speed after dt seconds with power*volts = uv held: pushed or coasting, whichever is faster."""
+    """Wheel speed after dt seconds with power*volts = uv held: pushed or coasting, whichever is faster.
+    Backward power (uv under 0, Shooter.MIN_POWER below 0) brakes, so the coast floor doesn't apply."""
     s = m["G"] * uv - m["c"]
     driven = s + (w - s) * math.exp(-dt / m["tau"])
-    if m.get("coast_b") is not None:
+    if uv >= 0 and m.get("coast_b") is not None:
         driven = max(driven, coast_step(w, dt, m["coast_k"], m["coast_b"]))
     return max(driven, 0.0)
 
@@ -219,6 +220,7 @@ def simulate_open(t, uv, w0, m):
     dt = np.diff(t)
     a = np.exp(-dt / m["tau"]).tolist()
     s = (m["G"] * uv[:-1] - m["c"]).tolist()
+    braking = (uv[:-1] < 0).tolist()
     has_coast = m.get("coast_b") is not None
     if has_coast:
         k, b = m["coast_k"], m["coast_b"]
@@ -231,7 +233,7 @@ def simulate_open(t, uv, w0, m):
     w[0] = x = float(w0)
     for i in range(len(dt)):
         x = s[i] + (x - s[i]) * a[i]
-        if has_coast:
+        if has_coast and not braking[i]:
             coast = (w[i] + off) * ec[i] - off if ec is not None else w[i] - bdt[i]
             if coast > x:
                 x = coast

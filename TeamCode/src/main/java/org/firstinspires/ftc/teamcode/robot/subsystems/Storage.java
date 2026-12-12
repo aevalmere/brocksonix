@@ -32,7 +32,7 @@ import org.firstinspires.ftc.teamcode.util.Debouncer;
  */
 @Configurable
 public class Storage {
-    /** Checked on the robot in Breakbeam Test: the Adafruit receivers read low when the beam is blocked. */
+    /** Checked on the robot in Breakbeam + Encoder Test: the Adafruit receivers read low when the beam is blocked. */
     public static boolean BLOCKED_READS_LOW = true;
     // TODO(3): Raise (in ms) if the ball count flickers.
     public static double DEBOUNCE_MS = 30;

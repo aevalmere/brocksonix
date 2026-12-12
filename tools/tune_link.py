@@ -7,6 +7,7 @@ watches the wheel, and sets the next ones, with no reinstall and no typing in Pa
     python tools/tune_link.py list Shooter
     python tools/tune_link.py watch [--seconds N] [--out file.csv]
     python tools/tune_link.py autotune [--rounds 3] [--yes]
+    python tools/tune_link.py brake [--high 3925 --low 3100 --levels 0,-0.2,-0.5,-1]
     python tools/tune_link.py --selftest              # no robot: a fake robot on this computer
 Options: --host (default 192.168.43.1, the robot's Wi-Fi), --port (8765), --adb-forward (through
 adb over USB: forwards the port and talks to localhost).
@@ -19,6 +20,10 @@ score. It never goes past the 6 dB / 45 deg loop margins of the fitted wheel. At
 gains are left set on the robot, the wheel is off, and the Java lines to paste are printed. Ctrl-C
 or any error turns the wheel off and puts the original gains back. Every captured stream is
 saved under .claude/shooterlogs/ in ShooterLog's format, so shooter_tune.py reads it too.
+
+brake (same OpMode, REMOTE on) drops the target from --high to --low at each Shooter.MIN_POWER in
+--levels, times how long the wheel takes to come down, and says which level to use. It puts
+MIN_POWER back as it was.
 
 The same autotune runs against Remote Tune as "python tools/remote_tune.py shooter": there the wheel
 commands go as "wheel target ...", "wheel power ...", "wheel off", "wheel phase ...", and the wheel is
@@ -49,7 +54,7 @@ PING_EVERY_S = 0.5                  # the robot turns the wheel off after 2 s of
 REPLY_TIMEOUT_S = 3.0
 GAIN_KEYS = ("KF", "KV", "KP", "KI")
 STEP_TARGETS = (2500, 3200, 3750, 3200, 2500)
-# ShooterTune.OPEN_LOOP_POWERS plus two steps up to full power; the robot clips them to its MAX_REMOTE_POWER.
+# ShooterTune.OPEN_LOOP_POWERS plus two steps up to full power; the robot clips them to its MAX_REMOTE_POWER (1.0 since Dec 12 2026).
 STAIRCASE_POWERS = (0.30, 0.40, 0.50, 0.60, 0.70, 0.85, 1.00)
 STAIRCASE_STEP_S = 4.0
 COAST_S = 5.0
@@ -325,6 +330,63 @@ def feed_test(link, rpm, seconds):
     return path
 
 
+# ---------------------------------------------------------------- brake
+
+BRAKE_LEVELS = (0.0, -0.2, -0.5, -1.0)
+BRAKE_TOL_RPM = 30
+
+
+def brake_test(link, high, low, levels, reps=2, hold=4.0, out=print, prefix=""):
+    """How fast the wheel comes down from high to low RPM at each Shooter.MIN_POWER (0 coasts, below
+    0 brakes). Closed loop with the gains on the robot. Prints a table and the level it would pick:
+    the gentlest one within 0.1 s of the fastest that dips no further under the target than coasting
+    does (one reading step allowed). MIN_POWER is put back to what it was; nothing is left changed.
+    Needs Shooter Tune with REMOTE on (or Remote Tune with prefix "wheel ")."""
+    if not prefix and link.get("ShooterTune.REMOTE") is not True:
+        raise LinkError("turn REMOTE on first (Triangle in Shooter Tune)")
+    original = float(link.get("Shooter.MIN_POWER"))
+    results = []
+    try:
+        link.ok("stream on 1")
+        link.cmd(prefix + "phase 3")
+        for level in levels:
+            level = min(0.0, max(-1.0, float(level)))
+            link.set("Shooter.MIN_POWER", level)
+            times, lowest, sag = [], [], []
+            for _ in range(reps):
+                link.cmd(f"{prefix}target {high}")
+                wait_robot(link, hold)
+                link.capture = []
+                link.cmd(f"{prefix}target {low}")
+                wait_robot(link, hold)
+                rows, link.capture = link.capture, None
+                if not rows:
+                    raise LinkError("no stream rows during the drop")
+                t0 = rows[0][0]
+                reached = next((r[0] - t0 for r in rows if r[3] - low <= BRAKE_TOL_RPM), None)
+                times.append(hold if reached is None else reached)
+                lowest.append(min(r[3] for r in rows))
+                sag.append(rows[0][5] - min(r[5] for r in rows))
+            results.append({"min_power": level, "time_s": sum(times) / len(times), "lowest_rpm": min(lowest),
+                            "sag_v": max(sag)})
+            out(f"   MIN_POWER {level:5.2f}: {results[-1]['time_s']:.2f} s to within {BRAKE_TOL_RPM} RPM of {low:.0f}, "
+                f"lowest {results[-1]['lowest_rpm']:.0f}, battery down {results[-1]['sag_v']:.2f} V")
+    finally:
+        link.capture = None
+        if not link.closed:
+            link.request(f"cmd {prefix}off")
+            link.request(f"cmd {prefix}phase 0")
+            link.request(f"set Shooter.MIN_POWER {original}")
+            link.request("stream off")
+    fastest = min(r["time_s"] for r in results)
+    floor = max((r["lowest_rpm"] for r in results if r["min_power"] == 0.0), default=low - BRAKE_TOL_RPM) - st.STEP_RPM / 2
+    good = [r for r in results if r["time_s"] <= fastest + 0.1 and r["lowest_rpm"] >= floor]
+    pick = max(good or results, key=lambda r: r["min_power"]) if good else min(results, key=lambda r: r["time_s"])
+    out(f"MIN_POWER is back at {original:g} on the robot. Pick: {pick['min_power']:g} "
+        f"({pick['time_s']:.2f} s). To use it: set Shooter.MIN_POWER {pick['min_power']:g}, then copy it into Shooter.java.")
+    return {"results": results, "pick": pick, "original": original}
+
+
 # ---------------------------------------------------------------- autotune
 
 def cost_of(sc, tol):
@@ -413,7 +475,7 @@ def autotune(link, args, out=print, prefix="", limits=None):
                             "(Triangle, Panels, or: python tools/tune_link.py set ShooterTune.REMOTE true)")
         limits = link.list("ShooterTune")
     targets = [min(t, limits.get("MAX_REMOTE_RPM", 4500)) for t in args.targets]
-    powers = [min(p, limits.get("MAX_REMOTE_POWER", 0.8)) for p in STAIRCASE_POWERS]
+    powers = [min(p, limits.get("MAX_REMOTE_POWER", 1.0)) for p in STAIRCASE_POWERS]
     shooter = link.list("Shooter")
     original = dict(st.DEFAULTS)
     original.update({k: float(v) for k, v in shooter.items() if k in st.DEFAULTS})
@@ -537,7 +599,7 @@ class FakeRobot:
         self.fields = {
             "Shooter": {"KF": gains["KF"], "KV": gains["KV"], "KP": gains["KP"], "KI": gains["KI"], "KD": 0.0,
                         "MIN_POWER": 0.0, "RPM_TOLERANCE": 90.0, "RAMP_DOWN_RPM_PER_SEC": 3000.0, "LOG": True},
-            "ShooterTune": {"REMOTE": remote, "MAX_REMOTE_POWER": 0.8, "MAX_REMOTE_RPM": 4500.0,
+            "ShooterTune": {"REMOTE": remote, "MAX_REMOTE_POWER": 1.0, "MAX_REMOTE_RPM": 4500.0,
                             "REMOTE_TIMEOUT_SEC": 2.0},
         }
         self.mode, self.power_cmd, self.target_cmd, self.phase = "off", 0.0, 0.0, 0
@@ -767,6 +829,15 @@ def selftest(args):
         check("wheel off at the end", robot.mode == "off")
         check("captures saved", len(res["saved"]) >= 3 and all(Path(p).exists() for p in res["saved"]), str(len(res["saved"])))
         cap = st.read_log(res["saved"][0])
+
+        print("brake test on the fake robot")
+        link = Link("127.0.0.1", robot.port)
+        before = robot.fields["Shooter"]["MIN_POWER"]
+        br = brake_test(link, 3600, 2800, [0.0, -0.3], reps=1, out=lambda text="": print("   | " + text))
+        link.close()
+        check("braking comes down faster than coasting", br["results"][1]["time_s"] < br["results"][0]["time_s"],
+              f"{br['results'][1]['time_s']:.2f} vs {br['results'][0]['time_s']:.2f} s")
+        check("MIN_POWER put back, wheel off", robot.fields["Shooter"]["MIN_POWER"] == before and robot.mode == "off")
         check("a saved capture scores in shooter_tune", st.score(cap, 90)["steps"] != [])
     finally:
         robot.close()
@@ -780,7 +851,7 @@ def selftest(args):
 
 def main():
     ap = argparse.ArgumentParser(description="Live shooter tuning over the robot's tune link (TuneLink.java).")
-    ap.add_argument("verb", nargs="?", choices=["get", "set", "list", "watch", "feed", "autotune"])
+    ap.add_argument("verb", nargs="?", choices=["get", "set", "list", "watch", "feed", "autotune", "brake"])
     ap.add_argument("words", nargs="*", help="get NAME | set NAME VALUE | list CLASS")
     ap.add_argument("--host", default=DEFAULT_HOST)
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -793,6 +864,10 @@ def main():
     ap.add_argument("--targets", type=lambda s: [float(x) for x in s.split(",")], default=list(STEP_TARGETS),
                     help="autotune: closed-loop targets, comma-separated (default 2500,3200,3750,3200,2500)")
     ap.add_argument("--hold", type=float, default=3.0, help="autotune: seconds at each target")
+    ap.add_argument("--high", type=float, default=3925, help="brake: the RPM to drop from")
+    ap.add_argument("--low", type=float, default=3100, help="brake: the RPM to drop to")
+    ap.add_argument("--levels", type=lambda s: [float(x) for x in s.split(",")], default=list(BRAKE_LEVELS),
+                    help="brake: the MIN_POWER values to try (default 0,-0.2,-0.5,-1)")
     ap.add_argument("--yes", action="store_true", help="autotune: don't ask before spinning the wheel")
     ap.add_argument("--verbose", action="store_true", help="autotune: print shooter_tune's full fit report")
     ap.add_argument("--aggressive", action="store_true", help="the KP rule's fastest setting (shooter_tune --aggressive)")
@@ -822,6 +897,9 @@ def main():
             watch(link, args.seconds, args.out, args.every)
         elif args.verb == "feed":
             feed_test(link, args.rpm, args.seconds or 60.0)
+        elif args.verb == "brake":
+            print(f"connected: {link.hello}")
+            brake_test(link, args.high, args.low, args.levels)
         elif args.verb == "autotune":
             print(f"connected: {link.hello}")
             autotune(link, args)

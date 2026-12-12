@@ -156,7 +156,7 @@ The rules say the robot must sit still once INIT is done (G304.H), and nothing m
 
 ### Safe pose hand-off
 
-`robot/RobotState` carries the alliance, target cell and pose from auto into TeleOp. Only trusted poses are saved, and a saved pose expires after 60 s. The age is measured with `System.nanoTime()`, because the Control Hub's wall clock can jump when it syncs. So auto's pose reaches TeleOp, but a guess or last match's pose never does. The test OpModes use the same class differently (`opmodes/test/TestPose`): they save every pose and read it back with `lastPose()` at any age, so one pose follows the robot from test to test. Switching alliance in init drops the saved pose, since it is in the other alliance's frame.
+`robot/RobotState` carries the alliance, target cell and pose from auto into TeleOp. Only trusted poses are saved, a pose the robot can't be at (like the (0, 0, 0) a reset Pinpoint reads) is refused, and a saved pose expires after 60 s. The age is measured with `System.nanoTime()`, because the Control Hub's wall clock can jump when it syncs. So auto's pose reaches TeleOp, but a guess or last match's pose never does. The test OpModes use the same class differently (`opmodes/test/TestPose`): they save every pose and read it back with `lastPose()` at any age, so one pose follows the robot from test to test. Switching alliance in init drops the saved pose, since it is in the other alliance's frame.
 
 ### NaN poses
 

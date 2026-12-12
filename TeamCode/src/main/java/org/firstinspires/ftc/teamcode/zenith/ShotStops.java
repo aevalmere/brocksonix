@@ -9,71 +9,150 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Where an auto file shoots from, worked out at init. It walks the file's steps in the
- * order they are written and remembers, for every shooting command, where the path
- * before it ends. TeamZenithRobot uses it to aim the turret and set the wheel for the
+ * Where an auto file shoots from, worked out at init. It walks the file's steps and
+ * remembers, for every shooting command, where the path before it ends, and which stops
+ * can come next as the auto runs (a branch's two sides never follow each other). TeamZenithRobot uses it to aim the turret and set the wheel for the
  * next shot while the robot is still driving there (Robot.aimFrom), and to turn the
  * wheel off once no shots are left (Robot.wheelOff).
+ *
+ * The hive camera's looks (lookForFarCell, lookForAudienceCell) are aim stops too: the camera
+ * rides on the turret, so the turret is pre-aimed at the cell from the look's stop on the way
+ * there. They count for the preset only, never as shots, so they don't keep the wheel on.
  *
  * Poses here are still in the file's frame (center origin, written for red).
  *
  * A stop is unknown (null) when the file doesn't say where the robot will be:
  * shootContinuous fires along a path, and after a branch the two sides may end in
- * different places. The robot then aims live on the way, as it did before.
+ * different places. Right before a branch whose two sides stop in different places, the
+ * next stop is unknown too. The robot then aims live on the way, as it did before. A
+ * branch whose two sides end at the same spot keeps it.
  */
 final class ShotStops {
     /** The named commands that fire (TeamZenithRobot.registerCommands). */
     private static final List<String> SHOOTING = Arrays.asList("shoot", "shootAll", "shootAllWithRetry", "shootPreload", "shootContinuous");
+    /** The named commands that look at the HIVE with the turret's camera (TeamZenithRobot.registerCommands). */
+    private static final List<String> LOOKING = Arrays.asList("lookForFarCell", "lookForAudienceCell");
 
+    // Every aim stop (shot or look) in file order, with where it is taken from and whether it fires.
     private final List<String> ids = new ArrayList<>();
     private final List<Pose> poses = new ArrayList<>();
+    private final List<Boolean> shots = new ArrayList<>();
+    // The stops that can run next after each stop (by index), as the auto runs, not as the file
+    // is written: a branch's two sides never follow each other. startNext: the first ones.
+    private final List<List<Integer>> next = new ArrayList<>();
+    private final List<Integer> startNext = new ArrayList<>();
+
+    /** Where the walk is: the robot's pose (null: unknown) and the stops still waiting for their next one (-1: Start). */
+    private static final class Flow {
+        Pose at;
+        List<Integer> waiting;
+
+        Flow(Pose at, List<Integer> waiting) {
+            this.at = at;
+            this.waiting = waiting;
+        }
+
+        Flow copy() {
+            return new Flow(at, new ArrayList<>(waiting));
+        }
+    }
 
     private ShotStops() {}
 
     static ShotStops of(Pose start, List<AutoFile.Step> steps) {
         ShotStops stops = new ShotStops();
-        stops.walk(steps, start);
+        stops.walk(steps, new Flow(start, new ArrayList<>(Arrays.asList(-1))));
         return stops;
     }
 
     /** Is this step a shooting command? */
     boolean isShot(String stepId) {
+        int i = ids.indexOf(stepId);
+        return i >= 0 && shots.get(i);
+    }
+
+    /** Is this step a shot or a look, after which the turret is preset for the next one? */
+    boolean isAimStop(String stepId) {
         return ids.contains(stepId);
     }
 
-    /** Is there a shooting command after this step? A null id asks about the whole file. */
+    /** Can a shooting command (not a look) still run after this step? A null id asks about the whole file. */
     boolean anyAfter(String stepId) {
-        return ids.indexOf(stepId) + 1 < ids.size();
+        List<Integer> toVisit = new ArrayList<>(nextOf(stepId));
+        boolean[] seen = new boolean[ids.size()];
+        while (!toVisit.isEmpty()) {
+            int i = toVisit.remove(toVisit.size() - 1);
+            if (seen[i]) continue;
+            seen[i] = true;
+            if (shots.get(i)) return true;
+            toVisit.addAll(next.get(i));
+        }
+        return false;
     }
 
-    /** Where the next shot after this step is taken from, or null if unknown or there is none. A null id gives the first. */
+    /**
+     * Where the next shot or look after this step is taken from, or null if unknown or there is
+     * none. Right before a branch whose sides stop in different places, that is unknown too. A
+     * null id gives the first.
+     */
     Pose poseAfter(String stepId) {
-        return anyAfter(stepId) ? poses.get(ids.indexOf(stepId) + 1) : null;
+        List<Integer> candidates = nextOf(stepId);
+        if (candidates.isEmpty()) return null;
+        Pose first = poses.get(candidates.get(0));
+        for (int i : candidates) {
+            if (!samePlace(first, poses.get(i))) return null;
+        }
+        return first;
     }
 
-    /** Adds the steps' shots and returns where the robot is after them (null: unknown). */
-    private Pose walk(List<AutoFile.Step> steps, Pose at) {
+    private List<Integer> nextOf(String stepId) {
+        if (stepId == null) return startNext;
+        int i = ids.indexOf(stepId);
+        return i < 0 ? new ArrayList<Integer>() : next.get(i);
+    }
+
+    /** Adds the steps' aim stops and moves the flow past them. */
+    private void walk(List<AutoFile.Step> steps, Flow flow) {
         for (AutoFile.Step step : steps) {
             if (step instanceof AutoFile.PathStep) {
-                at = endOf((AutoFile.PathStep) step, at);
+                flow.at = endOf((AutoFile.PathStep) step, flow.at);
             } else if (step instanceof AutoFile.CommandStep) {
                 String name = ((AutoFile.CommandStep) step).name;
-                if (SHOOTING.contains(name)) {
+                if (SHOOTING.contains(name) || LOOKING.contains(name)) {
+                    int index = ids.size();
                     ids.add(step.id);
-                    poses.add(name.equals("shootContinuous") ? null : at);
+                    poses.add(name.equals("shootContinuous") ? null : flow.at);
+                    shots.add(SHOOTING.contains(name));
+                    next.add(new ArrayList<Integer>());
+                    for (int waiting : flow.waiting) {
+                        (waiting < 0 ? startNext : next.get(waiting)).add(index);
+                    }
+                    flow.waiting = new ArrayList<>(Arrays.asList(index));
                 }
             } else if (step instanceof AutoFile.SequenceStep) {
-                at = walk(((AutoFile.SequenceStep) step).steps, at);
+                walk(((AutoFile.SequenceStep) step).steps, flow);
             } else if (step instanceof AutoFile.ParallelStep) {
                 // Only one child drives (they all need the drive), so in order is good enough.
-                at = walk(((AutoFile.ParallelStep) step).steps, at);
+                walk(((AutoFile.ParallelStep) step).steps, flow);
             } else if (step instanceof AutoFile.BranchStep) {
-                Pose afterThen = walk(((AutoFile.BranchStep) step).then, at);
-                Pose afterElse = walk(((AutoFile.BranchStep) step).otherwise, at);
-                at = afterThen == afterElse ? afterThen : null;
+                Flow afterThen = flow.copy();
+                walk(((AutoFile.BranchStep) step).then, afterThen);
+                Flow afterElse = flow.copy();
+                walk(((AutoFile.BranchStep) step).otherwise, afterElse);
+                flow.at = samePlace(afterThen.at, afterElse.at) ? afterThen.at : null;
+                flow.waiting = new ArrayList<>(afterThen.waiting);
+                for (int waiting : afterElse.waiting) {
+                    if (!flow.waiting.contains(waiting)) flow.waiting.add(waiting);
+                }
             }
         }
-        return at;
+    }
+
+    /** Both known and at the same pose (to 0.01 in and 0.01 rad). */
+    static boolean samePlace(Pose a, Pose b) {
+        if (a == null || b == null) return false;
+        return Math.abs(a.x() - b.x()) < 0.01 && Math.abs(a.y() - b.y()) < 0.01
+                && Math.abs(a.heading() - b.heading()) < 0.01;
     }
 
     /** Where a path leaves the robot: its last point, at the heading its heading mode ends on. */

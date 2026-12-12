@@ -229,7 +229,7 @@ public final class RemoteCommand {
 
     /**
      * A wheel value clipped to 0..max, for Remote Tune's reply. clipReply gives Shooter Tune's
-     * reply text: "ok power 0.8 (clipped)".
+     * reply text: "ok power 1.0 (clipped)".
      */
     public static double clip(double asked, double max) {
         return Math.max(0, Math.min(max, asked));

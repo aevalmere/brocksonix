@@ -21,8 +21,8 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  *
  * Control is GNCE Ditto's (their final Shooter.java, linked below): a feedforward of kV x target,
  * the power the wheel needs at that speed, plus a strong kP x error, scaled for battery voltage.
- * Unlike Ditto, the power never goes below MIN_POWER (0): over target the wheel coasts down
- * instead of being driven backward. Driving it backward at 3750 RPM draws about 15 A (the
+ * Unlike Ditto, the power never goes below MIN_POWER (-0.2 since Dec 12 2026, a light brake;
+ * it was 0, coasting only). Driving it backward at full power at 3750 RPM draws about 15 A (the
  * battery's 12 V plus the motor's own 7.3 V across 1.3 ohms), more than a stalled motor, and
  * burns the wheel's energy as heat. Their kV and kP were per encoder tick/s; ours are per RPM
  * (1 RPM = 28 / 60 ticks/s on this motor), so kV 0.000388 became 0.000181 and kP 0.015 became 0.007.
@@ -36,8 +36,8 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * the robot drives closer or farther, so it doesn't lag behind. It is 0 when the target
  * holds still, so it never biases a shot. It is GNCE Ditto's
  * FLYWHEEL_ACCEL_KFF: https://github.com/GNCE/DECODEv2-Ditto/blob/c78b5268930d55c6d5a59c23922d9a8baf9f96e6/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/config/subsystems/Shooter.java
- * No boost: kP alone reaches full power about 60 RPM under target (kV x target is about 0.6
- * at 3200, and 0.007 x 60 adds the other 0.4), so a separate full-power mode far under target
+ * No boost: kP alone reaches full power about 120 RPM under target (kF + kV x target is about
+ * 0.68 at 3200, and 0.0026 x 120 adds the other 0.32), so a separate full-power mode far under target
  * changed nothing.
  *
  * Call readSensors() at the start of each loop (after the bulk-read clear) and
@@ -60,7 +60,8 @@ public class Shooter {
     /** Fixed friction push, the same at any target (only while the target is above 0). Ditto: none. */
     // Measured Dec 10 2026 after the shooter rebuild (Shooter Tune over the tune link: the power it took to hold 2500, 3000, 3450, 3750 and 4100 RPM for 9 s each, as one straight line): 0.1085.
     // Measured Dec 10 2026 (tune link autotune, staircase 0.3 to 0.8 and a coast-down, wheel fit G 421.1 RPM/V, c 528 RPM, tau 2.9 s): 0.10458.
-    public static double KF = 0.10458;
+    // Measured Dec 12 2026 with the copper tape (tune link autotune, staircase 0.3 to 1.0 and a coast-down, wheel fit G 462.6 RPM/V, c 580 RPM, tau 1.225 s, delay 40 ms, fit error 29 RPM): 0.10451.
+    public static double KF = 0.10451;
     // TODO(6): Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
     /**
      * Power per RPM of target: the power the wheel needs at that speed. Ditto's 0.000388 per tick/s
@@ -69,21 +70,26 @@ public class Shooter {
      */
     // Measured Dec 10 2026, same holds: 0.0001817 (holding 3450 takes 0.73 power at 12 V; full power reaches about 4350 RPM at 12.3 V).
     // Measured Dec 10 2026 (same autotune): 0.0001979. With it the wheel settles on target (+3 RPM) instead of 34 RPM under.
-    public static double KV = 0.0001979;
+    // Measured Dec 12 2026 (same autotune, the first staircase up to full power: 4261 RPM at 0.85, 5057 at 1.00): 0.0001802. Each staircase step sits within 91 RPM of the line.
+    public static double KV = 0.0001802;
     // TODO(6): Raise until it gets back fast after a ball; lower if the power jumps around a lot at a steady target.
     /** Power per RPM of error. Ditto's 0.015 per tick/s = 0.007 per RPM: full power at about 140 RPM short. */
     // Dec 10 2026, same run: 0.0038 to 0.0045 all beat 0.007 (half the power chatter); the reading is about 0.1 s late, which is what limits it.
     // Measured Dec 10 2026 after the rebuild (steps 2500, 3200, 3750 with 6 s holds): 0.003 gets to a new target as fast as 0.0045 with a third less power swing; 0.007 overshot 100 RPM, 0.0018 was slower.
     // Measured Dec 10 2026 (same autotune, steps 2500, 3200, 3750, 3200, 2500): 0.00354 scored best of 0.00296 to 0.00709; 0.00709 had twice the power chatter.
-    public static double KP = 0.00354;
+    // Measured Dec 12 2026 (same autotune, steps 2500, 3200, 3750, 3200, 2500): 0.00260 scored best of 0.00182 to 0.00365 and beat the old 0.00354 with the old KV (overshoot 29 RPM, not 57; rise 0.78 s, not 0.85; steady error 9 RPM, not 20).
+    public static double KP = 0.00260;
     // TODO(6): Only if it still settles off target after KV and KP: raise a little until it reaches target.
     /** Power per RPM-second of built-up error. Ditto: none. */
     public static double KI = 0;
     /**
      * Least power the controller may give. 0: over target the wheel coasts, the battery gives
-     * nothing. Below 0 drives the wheel backward to slow it (Ditto: -1), up to about 15 A.
+     * nothing. Below 0 drives the wheel backward to slow it (Ditto: -1), up to about 15 A at -1.
+     * With these gains the power only goes below 0 when the wheel is more than about 250 RPM over
+     * target, so it brakes after a big drop in target and never during a burst.
      */
-    public static double MIN_POWER = 0;
+    // Measured Dec 12 2026 (Shooter Tune over the tune link, target 3925 to 3100, twice each): 0 took 2.2 s to come within 30 RPM, -0.2 took 0.6 s with the same lowest reading (3086) and the battery down 0.15 V at most. -0.5 and -1 were no faster (the sliding target keeps the power above about -0.4) and dipped to 3043.
+    public static double MIN_POWER = -0.2;
     // TODO(6): Leave at 0 unless it overshoots after KV, KP and KI are tuned, and then only up to about 0.0002.
     /**
      * Power per RPM-per-second the wheel speeds up (brakes the climb). Keep it 0 or tiny. The RPM
@@ -121,6 +127,7 @@ public class Shooter {
      * once. atSpeed() always checks the true target, never the sliding one, so nothing fires while
      * the wheel is still above the RPM the shot needs. 0 or less: no slide.
      */
+    // Measured Dec 12 2026 (same autotune's coast-down, 5100 to 3214 RPM): with no power the wheel loses 0.046 x RPM + 190 RPM/s, 328 RPM/s at 3000. With MIN_POWER -0.2 it comes down about 1400 RPM/s, still under 3000, so this slide is not what limits it.
     public static double RAMP_DOWN_RPM_PER_SEC = 3000;
 
     /**
@@ -157,7 +164,7 @@ public class Shooter {
     // getVelocity() is ticks per second over the hub's last 50 ms, so it moves in steps of
     // 20 ticks/s: 20 * 60 / 28 = about 43 RPM per step. Full speed is 2800 ticks/s, far under
     // 32767, where the hub's 16-bit velocity would wrap around.
-    private static final double TICKS_PER_REV = 28;
+    public static final double TICKS_PER_REV = 28;
     // Finer than the 0.01 default. 0.01 power is about 60 RPM of wheel speed, so small
     // gain edits in Panels would look dead.
     private static final double MIN_POWER_CHANGE = 0.002;

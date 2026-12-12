@@ -1,18 +1,25 @@
 package org.firstinspires.ftc.teamcode.zenith;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.pedropathing.math.Pose;
 
 import org.horizon36596.zenith.AutoFile;
+import org.horizon36596.zenith.AutoSource;
 import org.junit.Test;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.Arrays;
 
 /**
  * The heading a path ends on, which is the heading the robot shoots from at the stop after
- * it. The walk over a whole file is checked by the headless sim (ZenithAutoHeadlessTest).
+ * it, and Smart Auto's hive camera looks as aim stops (the turret is pre-aimed at the cell on
+ * the drive in) that never count as shots. The rest of the walk is checked by the headless sim.
  */
 public class ShotStopsTest {
     private static final double EPS = 1e-9;
@@ -55,5 +62,53 @@ public class ShotStopsTest {
         assertEquals(1, ShotStops.endHeading(heading("somethingNew", 0, 0, 0), FROM, TO), EPS);
         assertEquals(1, ShotStops.endHeading(null, FROM, TO), EPS);
         assertTrue(Double.isNaN(ShotStops.endHeading(null, FROM, new Pose(0, 10, Double.NaN))));
+    }
+
+    @Test
+    public void branchSidesEndingAtTheSameSpotKeepIt() {
+        assertTrue(ShotStops.samePlace(new Pose(1, 2, 3), new Pose(1.001, 2, 3)));
+        assertFalse(ShotStops.samePlace(new Pose(1, 2, 3), new Pose(1, 2.5, 3)));
+        assertFalse(ShotStops.samePlace(new Pose(1, 2, 3), null));
+    }
+
+    @Test
+    public void smartAutoPreAimsEachLookAndFollowsTheBranches() throws IOException {
+        AutoFile smart = AutoFile.load(AutoSource.directory(new File(repoRoot(), "autos")), "smart-auto");
+        ShotStops stops = ShotStops.of(smart.startPose, smart.steps);
+
+        // After the preload the next aim stop is the GARDEN's look at the AUDIENCE look spot, never a shot.
+        assertTrue(stops.isAimStop("lookAfterGarden"));
+        assertFalse(stops.isShot("lookAfterGarden"));
+        assertPose(58, 23.58, stops.poseAfter("shootPreload"));
+
+        // Before afterGarden the next shot is on one side or the other: unknown, so it aims live.
+        assertNull(stops.poseAfter("lookAfterGarden"));
+
+        // Either GARDEN shot is followed by the FAR look, not by the other side's shot.
+        assertPose(58, 117.92, stops.poseAfter("shootGardenAudience"));
+        assertPose(58, 117.92, stops.poseAfter("shootGarden"));
+        // Either far FLOWER shot is followed by the AUDIENCE look.
+        assertPose(58, 23.58, stops.poseAfter("shootFarFlowerAudience"));
+        assertPose(58, 23.58, stops.poseAfter("shootFarFlower"));
+
+        // Looks don't keep the wheel on, and a last shot on either side turns it off.
+        assertTrue(stops.anyAfter("lookAfterAllianceFlower"));
+        assertFalse(stops.anyAfter("shootAllianceFlowerFar"));
+        assertFalse(stops.anyAfter("shootAllianceFlower"));
+    }
+
+    /** A pose in the file's frame, given in our field frame (inches). */
+    private static void assertPose(double fieldX, double fieldY, Pose pose) {
+        assertNotNull(pose);
+        assertEquals(fieldX - 70.75, pose.x(), 0.01);
+        assertEquals(fieldY - 70.75, pose.y(), 0.01);
+    }
+
+    /** The folder with zenith.json, from wherever Gradle runs the tests. */
+    private static File repoRoot() {
+        File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        while (dir != null && !new File(dir, "zenith.json").isFile()) dir = dir.getParentFile();
+        if (dir == null) throw new IllegalStateException("zenith.json not found above " + System.getProperty("user.dir"));
+        return dir;
     }
 }

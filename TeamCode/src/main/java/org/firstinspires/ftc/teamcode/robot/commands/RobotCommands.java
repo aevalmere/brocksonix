@@ -18,7 +18,10 @@ import org.firstinspires.ftc.teamcode.agateflow.DriveRoute;
 import org.firstinspires.ftc.teamcode.agateflow.ParkGuard;
 import org.firstinspires.ftc.teamcode.agateflow.Route;
 import org.firstinspires.ftc.teamcode.robot.Robot;
+import org.firstinspires.ftc.teamcode.field.Cell;
+import org.firstinspires.ftc.teamcode.field.Field;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
+import org.firstinspires.ftc.teamcode.robot.subsystems.HiveCamera;
 import org.firstinspires.ftc.teamcode.util.Angles;
 
 import java.util.function.DoubleSupplier;
@@ -67,6 +70,9 @@ public class RobotCommands {
     // TODO(9): Time the preload at Start a few times (the Driver Station's Shot line says what it waits on). Lower this once it always fires well inside it.
     /** shootPreload() waits this long for the first ball to feed before giving up, ms. */
     public static double PRELOAD_READY_TIMEOUT_MS = 15000;
+    // TODO(9): Run shootAll with one ball sitting where no beam sees it. Lower this until that ball still always gets out.
+    /** shootAll() with beams that never saw a ball: feed this long, then stop, ms. */
+    public static double SHOOT_ALL_BLIND_FEED_MS = 1000;
     // TODO(9): Time a 4-ball preload burst from the first feed. Set this a little longer.
     /** shootPreload() with beams that never saw a ball: feed this long, then stop, ms. */
     public static double PRELOAD_BLIND_FEED_MS = 2000;
@@ -298,30 +304,29 @@ public class RobotCommands {
     }
 
     /**
-     * Fires every stored ball in one burst. Ends when storage is empty and the burst
-     * is over, or when it is out of time (SHOOT_READY_TIMEOUT_MS to start feeding, then
-     * SHOOT_ALL_TIMEOUT_MS).
+     * Fires until the balls are out. It holds shoot from the start and fires as if loaded
+     * (Robot.assumeLoaded): the beams sit at slots 1, 3 and 4, so a ball they miss used to end
+     * this at once, with nothing fired.
+     * - It gives up if the rail hasn't fed after SHOOT_READY_TIMEOUT_MS (wheel or turret not ready).
+     * - Once feeding, it ends LAST_BALL_MS after storage reads empty; if the beams never saw a
+     *   ball, after SHOOT_ALL_BLIND_FEED_MS; and at most SHOOT_ALL_TIMEOUT_MS after the first feed.
      */
     public Command shootAll() {
-        Command fire = Command.build()
-                .setStart(this::startShooting)
-                .setExecute(this::holdShootWhileBallsLeft)
-                .setDone(() -> (robot.storage.isEmpty() && !robot.isFiring()) || outOfTime(SHOOT_ALL_TIMEOUT_MS))
-                .setEnd(endCondition -> stopShooting())
-                .requiring(robot.shooter);
-        return fire;
+        return fireUntilOut(() -> SHOOT_READY_TIMEOUT_MS, () -> SHOOT_ALL_BLIND_FEED_MS);
     }
 
     /**
-     * The preload, right at Start: like shootAll, but it waits until it really fires.
-     * - It holds shoot from the start and fires as if loaded (Robot.assumeLoaded), so beams
-     *   that miss the preload can't end it before it shoots.
+     * The preload, right at Start: shootAll with more patience.
      * - It waits up to PRELOAD_READY_TIMEOUT_MS for the wheel and turret to be ready (from
      *   rest the wheel is slow), not SHOOT_READY_TIMEOUT_MS.
-     * - Once feeding, it ends LAST_BALL_MS after storage reads empty; if the beams never saw a
-     *   ball, after PRELOAD_BLIND_FEED_MS; and at most SHOOT_ALL_TIMEOUT_MS after the first feed.
+     * - With beams that never saw a ball it feeds PRELOAD_BLIND_FEED_MS.
      */
     public Command shootPreload() {
+        return fireUntilOut(() -> PRELOAD_READY_TIMEOUT_MS, () -> PRELOAD_BLIND_FEED_MS);
+    }
+
+    /** shootAll and shootPreload: hold shoot until the balls are out. The limits are read live (Panels). */
+    private Command fireUntilOut(DoubleSupplier readyTimeoutMs, DoubleSupplier blindFeedMs) {
         final ElapsedTime emptyTime = new ElapsedTime();
         final ElapsedTime fedTime = new ElapsedTime();
         final boolean[] fed = {false}, sawBalls = {false};
@@ -345,10 +350,10 @@ public class RobotCommands {
                     }
                 })
                 .setDone(() -> {
-                    if (!fed[0]) return sinceShootStart.milliseconds() > PRELOAD_READY_TIMEOUT_MS;
+                    if (!fed[0]) return sinceShootStart.milliseconds() > readyTimeoutMs.getAsDouble();
                     if (fedTime.milliseconds() > SHOOT_ALL_TIMEOUT_MS) return true;
                     if (sawBalls[0]) return robot.storage.isEmpty() && emptyTime.milliseconds() > LAST_BALL_MS;
-                    return fedTime.milliseconds() > PRELOAD_BLIND_FEED_MS;
+                    return fedTime.milliseconds() > blindFeedMs.getAsDouble();
                 })
                 .setEnd(endCondition -> stopShooting())
                 .requiring(robot.shooter);
@@ -455,6 +460,59 @@ public class RobotCommands {
         return Groups.sequential(
                 Commands.instant(() -> tipsAtStart[0] = robot.hiveCamera.tips()),
                 Commands.waitUntil(() -> robot.hiveCamera.tips() > tipsAtStart[0]).raceWith(Commands.waitMs(timeoutMs)));
+    }
+
+    /**
+     * Run with the robot stopped on the cell's side, at a stop from which the camera sees it. The
+     * camera rides on the turret (tilted up 32 degrees), so it only looks at a cell while the
+     * turret aims there: this clears aimFrom and wheelOff so the turret aims live at the cell on
+     * the robot's half, and the "not seen" clock only runs while that cell is this one and the
+     * turret is on target. Auto presets the turret at the cell on the drive there (ShotStops
+     * counts a look as an aim stop), so it is normally on target at once. Ends when the camera
+     * sees the cell up (not before watchMs: right after our own shots, the HIVE may still tip),
+     * or after HiveCamera.LOOK_MS of aimed, fresh frames without it, when it calls the cell down
+     * (the other one up). At timeoutMs with neither (no Limelight, wrong half, turret never on
+     * target) the up cell is left as it was. It ends at once, deciding nothing, at a stop where
+     * the camera can't see the cell (lookSpot). HiveCamera won't infer before it has read any
+     * HIVE tag. The cell is field-true, not written for red.
+     */
+    public Command lookForCell(Cell cell, double timeoutMs, double watchMs) {
+        ElapsedTime watching = new ElapsedTime();
+        return Groups.sequential(
+                Commands.instant(() -> {
+                    robot.aimFrom = null;
+                    robot.wheelOff = false;
+                    robot.hiveCamera.lookingAt(cell);
+                    watching.reset();
+                }),
+                Commands.waitUntil(() -> {
+                    if (!lookSpot(cell)) return true;
+                    boolean aimedThere = robot.shootingZoneCell() == cell && robot.turret.onTarget();
+                    if (!aimedThere) robot.hiveCamera.lookingAt(cell);
+                    boolean seenUp = robot.hiveCamera.upCell() == cell && robot.hiveCamera.sees(cell);
+                    return seenUp && watching.milliseconds() >= watchMs
+                            || robot.hiveCamera.unseenForMs(cell) >= HiveCamera.LOOK_MS;
+                }).raceWith(Commands.waitMs(timeoutMs)),
+                Commands.instant(() -> {
+                    if (!robot.hiveCamera.sees(cell)) robot.hiveCamera.inferDown(cell);
+                }));
+    }
+
+    /**
+     * Can the camera see this cell's tags from where the robot is? Behind the first tile line
+     * from the wall behind the cell (HiveCamera.LOOK_LINE_IN; closer in, the tags are too steep
+     * above the tilted camera) and within HiveCamera.MAX_LOOK_DISTANCE_IN of it. The audience
+     * wall is y 0 for both alliances, so this needs no flip. False with a NaN pose or no alliance.
+     */
+    private boolean lookSpot(Cell cell) {
+        if (RobotState.alliance == null) return false;
+        Pose pose = robot.drive.pose();
+        boolean behindLine = cell == Cell.AUDIENCE
+                ? pose.y() <= HiveCamera.LOOK_LINE_IN
+                : pose.y() >= Field.SIZE - HiveCamera.LOOK_LINE_IN;
+        Pose target = Field.cellTarget(RobotState.alliance, cell);
+        double distance = Math.hypot(target.x() - pose.x(), target.y() - pose.y());
+        return behindLine && distance <= HiveCamera.MAX_LOOK_DISTANCE_IN; // NaN compares false
     }
 
     /** Runs the rail and intake backwards for ms, then lets go, even if the command is cancelled. */

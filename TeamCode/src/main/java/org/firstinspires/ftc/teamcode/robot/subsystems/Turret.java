@@ -50,7 +50,7 @@ public class Turret {
     // To measure again: note the position at each of the five, check they still step evenly, then
     // CENTER_POSITION = the 0 deg position and DEG_PER_POSITION = 90 / the step.
     /** Servo position at 0 degrees (shooter out the front). */
-    public static double CENTER_POSITION = 0.462;
+    public static double CENTER_POSITION = 0.43;
     /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.186 (about 483.9). */
     public static double DEG_PER_POSITION = 90 / 0.186;
     /** False: a higher position turns the turret counter-clockwise (seen from above), as measured. */

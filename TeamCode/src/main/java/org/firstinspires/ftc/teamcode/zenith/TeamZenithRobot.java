@@ -6,10 +6,14 @@ import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.commands.Commands;
+import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.ivy.groups.Groups;
+import com.pedropathing.ivy.pedro.PedroCommands;
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
+import com.pedropathing.paths.AtomicPath;
 import com.pedropathing.paths.Path;
+import com.pedropathing.paths.curves.Line;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.agateflow.AgateFlowCommands;
@@ -20,6 +24,7 @@ import org.firstinspires.ftc.teamcode.field.Cell;
 import org.firstinspires.ftc.teamcode.opmodes.teleop.MainTeleOp;
 import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
+import org.firstinspires.ftc.teamcode.robot.subsystems.HiveCamera;
 import org.firstinspires.ftc.teamcode.robot.commands.RobotCommands;
 import org.horizon36596.zenith.AutoFile;
 import org.horizon36596.zenith.ivy.AutoFromFile;
@@ -46,6 +51,8 @@ import java.util.function.BooleanSupplier;
  * - Init writes no motor, and one servo position: the flower intake goes up (R103 allows a
  *   servo set to a still position in INIT), so it is up before the first drive. Not in a
  *   Path Only auto, which sends no servo signal at all.
+ * - "pushTo" drives a straight line to a field spot that may be past a wall, so the robot stays
+ *   pressed on the wall (the GARDEN sweep); it ends on full storage, a stall or its time limit.
  * - "settle" waits until the robot is on the end of the path it just drove (before a shot or a
  *   FLOWER), and "backUp" backs straight up from wherever the robot is (the GARDEN bounce).
  * - A path step can end on "stalled" or "fullOrStalled": the robot stopped moving on the path
@@ -159,7 +166,7 @@ public class TeamZenithRobot implements ZenithRobot {
     private ElapsedTime sinceStart;
     /** Where the file's shots are taken from (file frame). */
     private ShotStops shotStops;
-    /** The shooting step that started last. Null until the first one starts. */
+    /** The shooting or look step that started last. Null until the first one starts. */
     private String shotStep;
 
     /** zenith deploy's OpModes build it with no arguments. */
@@ -233,6 +240,16 @@ public class TeamZenithRobot implements ZenithRobot {
                 commands.waitUntilFull(NamedCommands.argDouble(args, "waitUntilFull", "timeoutMs")));
         NamedCommands.register("waitForTip", (args, ctx) ->
                 commands.waitForTip(NamedCommands.argDouble(args, "waitForTip", "timeoutMs")));
+        // Look at one cell from a stop under it: seen means up, not seen for LOOK_MS means down. Written for red.
+        // A look is an aim stop (ShotStops): when it ends, the turret is preset for the next shot or look.
+        NamedCommands.register("lookForFarCell", (args, ctx) -> Groups.sequential(
+                commands.lookForCell(fieldCell(Cell.FAR), NamedCommands.argDouble(args, "lookForFarCell", "timeoutMs"),
+                        NamedCommands.argDouble(args, "lookForFarCell", "watchMs")),
+                Commands.instant(this::presetNextShot)));
+        NamedCommands.register("lookForAudienceCell", (args, ctx) -> Groups.sequential(
+                commands.lookForCell(fieldCell(Cell.AUDIENCE), NamedCommands.argDouble(args, "lookForAudienceCell", "timeoutMs"),
+                        NamedCommands.argDouble(args, "lookForAudienceCell", "watchMs")),
+                Commands.instant(this::presetNextShot)));
         NamedCommands.registerCondition("farCellUp", () -> cellUp(Cell.FAR));
         NamedCommands.registerCondition("audienceCellUp", () -> cellUp(Cell.AUDIENCE));
         NamedCommands.register("unjam", (args, ctx) ->
@@ -245,6 +262,9 @@ public class TeamZenithRobot implements ZenithRobot {
         NamedCommands.register("backUp", (args, ctx) -> commands.backUp(NamedCommands.argDouble(args, "backUp", "inches"),
                 NamedCommands.argDouble(args, "backUp", "headingDeg"), NamedCommands.argDouble(args, "backUp", "timeoutMs")));
         NamedCommands.register("settle", (args, ctx) -> settle(NamedCommands.argDouble(args, "settle", "timeoutMs")));
+        NamedCommands.register("pushTo", (args, ctx) -> pushTo(NamedCommands.argDouble(args, "pushTo", "x"),
+                NamedCommands.argDouble(args, "pushTo", "y"), NamedCommands.argDouble(args, "pushTo", "headingDeg"),
+                NamedCommands.argDouble(args, "pushTo", "speed"), NamedCommands.argDouble(args, "pushTo", "timeoutMs")));
         NamedCommands.registerCondition("stalled", this::stalled);
         NamedCommands.registerCondition("lastPathStalled", () -> lastPathStalled);
         NamedCommands.registerCondition("fullOrStalled", () -> robot.storage.isFull() || stalled());
@@ -283,6 +303,8 @@ public class TeamZenithRobot implements ZenithRobot {
     @Override
     public void onStart(AutoFromFile opMode) {
         robot.setPose(startPose, true);
+        // For the Reset auto, which drives back to this start.
+        RobotState.noteAuto(((ZenithAuto) opMode).fileName(), startPose);
         sinceStart = new ElapsedTime();
         shotStep = null;
         presetNextShot();
@@ -294,9 +316,10 @@ public class TeamZenithRobot implements ZenithRobot {
     }
 
     /**
-     * Sets the robot up for the drive to the next shot: its turret angle and RPM held on the
-     * way, or live aiming where the file doesn't say where that shot is taken, or the wheel off
-     * when no shooting command is left. Runs at Start and each time a shooting command ends.
+     * Sets the robot up for the drive to the next shot or look: its turret angle and RPM held on
+     * the way (a look's stop pre-aims the turret, and so the camera, at that cell), or live aiming
+     * where the file doesn't say where it is taken, or the wheel off when no shooting command is
+     * left. Runs at Start and each time a shooting command or a look ends.
      */
     private void presetNextShot() {
         boolean shotsLeft = shotStops.anyAfter(shotStep);
@@ -322,9 +345,12 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     private boolean cellUp(Cell redCell) {
         Cell up = robot.hiveCamera.upCell();
-        if (up == null) return false;
-        boolean blue = RobotState.alliance == Alliance.BLUE;
-        return up == (blue ? (redCell == Cell.FAR ? Cell.AUDIENCE : Cell.FAR) : redCell);
+        return up != null && up == fieldCell(redCell);
+    }
+
+    /** A cell written for red, as it is on this alliance's field: blue's far is the audience cell. */
+    private static Cell fieldCell(Cell redCell) {
+        return RobotState.alliance == Alliance.BLUE ? HiveCamera.other(redCell) : redCell;
     }
 
     /**
@@ -336,6 +362,39 @@ public class TeamZenithRobot implements ZenithRobot {
         boolean stalled = follower().following() && sinceMoving.milliseconds() >= STALLED_MS;
         if (stalled) lastPathStalled = true;
         return stalled;
+    }
+
+    /**
+     * Drives a straight line from wherever the robot is to a spot on our field (inches, written
+     * for red, flipped for blue), turning to headingDeg over the first fifth and holding it.
+     * The spot may be past a wall: a path step can't be (Zenith refuses it, PERIMETER), and a
+     * lane that only just touches the wall let the robot drift off it. Aimed past the wall, the
+     * follower keeps pushing the robot onto it the whole way (the GARDEN sweep).
+     * Ends when storage is full, when the robot stops moving (stalled), or after timeoutMs,
+     * and holds where it is.
+     */
+    private Command pushTo(double redX, double redY, double redHeadingDeg, double speed, double timeoutMs) {
+        return Commands.lazy(() -> pushFromHere(redX, redY, redHeadingDeg, speed))
+                .raceWith(Commands.waitMs(timeoutMs), Commands.waitUntil(() -> robot.storage.isFull() || stalled()))
+                .requiring(robot.drive);
+    }
+
+    private Command pushFromHere(double redX, double redY, double redHeadingDeg, double speed) {
+        if (RobotState.alliance == null) {
+            throw new IllegalStateException("No alliance picked, so pushTo can't flip the pose.");
+        }
+        Follower follower = follower();
+        Pose from = follower.pose();
+        Pose to = RobotState.alliance.fromRed(new Pose(redX, redY, Math.toRadians(redHeadingDeg)));
+        // Pedro refuses a zero-length line. Already at the spot: just hold it.
+        if (Math.hypot(to.x() - from.x(), to.y() - from.y()) < 0.01) return PedroCommands.hold(follower, to);
+        // The heading takes the short way round.
+        double start = to.heading() + Angles.wrapRadians(from.heading() - to.heading());
+        Path line = new AtomicPath(new Line(new Pose(from.x(), from.y()), new Pose(to.x(), to.y())))
+                .linear(start, to.heading(), 0.2);
+        return PedroCommands.follow(follower, atSpeed(line, speed)).setEnd(endCondition -> {
+            if (endCondition == EndCondition.INTERRUPTED) follower.hold(follower.pose());
+        });
     }
 
     /**
@@ -445,8 +504,8 @@ public class TeamZenithRobot implements ZenithRobot {
     }
 
     /**
-     * Zenith calls this for every step. A shooting command first notes that it is the one
-     * running, so presetNextShot knows which shot comes next. Path steps get two checks here, at init:
+     * Zenith calls this for every step. A shooting command or a look first notes that it is the
+     * one running, so presetNextShot knows which shot or look comes next. Path steps get two checks here, at init:
      * - Markers are refused. Zenith's marker runner calls Follower.curveCompletion(), which
      *   our Pedro (3.0.1) doesn't have, so the auto would stop with an error on the field.
      * - A path with no timeoutS of its own gets one, so a robot that is stuck gives up and holds.
@@ -455,7 +514,7 @@ public class TeamZenithRobot implements ZenithRobot {
     @Override
     public Command step(String id, Command body) {
         AutoFile.Step step = steps.get(id);
-        if (shotStops.isShot(id)) return Groups.sequential(Commands.instant(() -> shotStep = id), body);
+        if (shotStops.isAimStop(id)) return Groups.sequential(Commands.instant(() -> shotStep = id), body);
         if (!(step instanceof AutoFile.PathStep)) return body;
         AutoFile.PathStep path = (AutoFile.PathStep) step;
         if (!path.markers.isEmpty()) {

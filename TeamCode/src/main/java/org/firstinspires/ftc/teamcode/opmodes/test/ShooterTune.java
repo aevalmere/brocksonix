@@ -77,8 +77,8 @@ public class ShooterTune extends LinearOpMode {
     public static double ENCODER_CHECK_RPM = 100;
     /** The laptop runs the wheel through the tune link (see the class comment). Off: the automatic run. */
     public static boolean REMOTE = false;
-    /** Remote: the most open-loop power the laptop may ask for. */
-    public static double MAX_REMOTE_POWER = 0.8;
+    /** Remote: the most open-loop power the laptop may ask for. 1.0 since Dec 12 2026 (it was 0.8): at 0.8 the staircase stopped near 3500 RPM, under the close shots' 3925 and up, so the fit guessed there. */
+    public static double MAX_REMOTE_POWER = 1.0;
     /** Remote: the highest target the laptop may ask for. */
     public static double MAX_REMOTE_RPM = 4500;
     // TODO(6): On the robot's Wi-Fi, check the wheel never cuts out with tune_link.py still running (it pings every 0.5 s). Raise this only if it does.

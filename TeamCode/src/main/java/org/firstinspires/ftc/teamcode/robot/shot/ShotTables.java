@@ -26,7 +26,7 @@ import org.firstinspires.ftc.teamcode.util.LookupTable;
 public final class ShotTables {
     private ShotTables() {}
 
-    // TODO(7): Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. 35.6, 42.5 and 68.1 in are measured with the new shooter: next a scoring shot near 38 in and one near 55 in, then past 75 in.
+    // TODO(7): Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. Only 48.5 in is measured since the copper tape (Dec 12 2026); 35.6, 42.5 and 68.1 in were scored before it: shoot those three again first, then near 38 in, near 55 in and past 75 in.
     /**
      * Flywheel RPM by distance to the aim point, for the topspin undershooter's fixed hood.
      * The distance is the one the shot solver aims at: the cell shifted by AIM_SHIFT_IN, and with
@@ -38,25 +38,30 @@ public final class ShotTables {
      * the cell faces, intake 90 deg from the goal: 3200 scored (Dec 11 2026).
      * 68.1 in = the Cross relocalize corner, pose 130.3, 135.4 on blue, FAR cell, 44 deg off the
      * front: 3250 scored, wheel reading 3257 (Dec 12 2026, the LUT row line).
+     * 48.5 in = Solo Auto's and Smart Auto's start pose, field (55.16, 5.87) on red, AUDIENCE cell,
+     * 3 deg off the front: 3100 scored (Dec 12 2026). The only row measured since the copper tape
+     * went in the shooter (Dec 12 2026: less grip on the ball, so less spin and friction). The
+     * three rows above were scored before the tape and are not rechecked; here the tape moved the
+     * RPM only 25 under the model's 3125.
      * Every shot from before Dec 11 was the old shooter's and is dropped.
      * The other rows are worked out, not measured (nosnarcfit, Dec 12 2026; its project is in
      * .claude/nosnarcfit/): a flight model with gravity, drag and spin and the cell's opening
-     * from the field CAD, fitted to those three shots, with the new shooter's CAD numbers
+     * from the field CAD, fitted to the three shots from before the tape, with the new shooter's CAD numbers
      * (ROBOT.md) and the flywheel's 2662 g cm^2. Each row's comment is the RPM range the model
-     * says scores there and how unsure the row is. The RPM is lowest near 48 in and climbs
+     * says scores there and how unsure the row is. The RPM is lowest near 48.5 in and climbs
      * steeply closer in (725 RPM from 42.5 to 35.6 in): with a fixed hood a close shot has to
      * rise steeply to the opening. Closer than 34 in the model is not usable (+/- 400 and worse),
      * so the table starts there. Past 82 in the table holds 3455.
      */
     public static double[][] SHOT_RPM = {
             {34.0, 4220},   // model: scores 3885 to 4620, +/- 261
-            {35.6, 3925},   // measured Dec 12. Model: scores 3570 to 4250
+            {35.6, 3925},   // measured Dec 12, before the tape. Model: scores 3570 to 4250
             {37.0, 3700},   // model: scores 3395 to 4030, +/- 123
             {40.0, 3380},   // model: scores 3180 to 3745, +/- 86
-            {42.5, 3200},   // measured Dec 11. Model: scores 3085 to 3605
-            {48.0, 3125},   // model: scores 3000 to 3450, +/- 72
+            {42.5, 3200},   // measured Dec 11, before the tape. Model: scores 3085 to 3605
+            {48.5, 3100},   // measured Dec 12, with the tape (the autos' start pose). Model: scores 3000 to 3450
             {62.0, 3185},   // model: scores 3060 to 3410, +/- 82
-            {68.1, 3250},   // measured Dec 12. Model: scores 3125 to 3450
+            {68.1, 3250},   // measured Dec 12, before the tape. Model: scores 3125 to 3450
             {80.1, 3430},   // model: scores 3285 to 3570, +/- 95
             {82.0, 3455},   // model: scores 3310 to 3595
     };
@@ -100,7 +105,7 @@ public final class ShotTables {
             {37.0, 0.28},
             {40.0, 0.32},
             {42.5, 0.35},
-            {48.0, 0.41},
+            {48.5, 0.41},
             {62.0, 0.52},
             {68.1, 0.56},
             {80.1, 0.63},

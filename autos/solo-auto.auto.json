@@ -3,7 +3,7 @@
   "formatVersion": 4,
   "name": "solo-auto",
   "title": "Solo Auto",
-  "description": "Start (the shooting spot) against the audience wall, front on the 2nd tile line, facing the GARDEN: shoot the preload, collect the GARDEN POLLEN intake first (nose tilted 35 deg toward the wall on the second half, at 0.5 speed, back to 180 at its end), (if it gets stuck on the way it stops there), back up 4.5 in from wherever it is and drive straight back in, this time all the way to the red wall (stuck again: one more back-up and drive in), and stay there until storage is full, 0.8 s at most (both lines at 180 and 0.5), a curve out of the corner, up the left side and onto the far-wall FLOWER's centre line, coasting down to a shoot stop 8 in short of the far-wall FLOWER and shoot, lower the flower intake and wait 0.8 s for it to drop, push into that FLOWER (the drive in ends as soon as the robot stops moving), back out 8 in, raise the flower intake and shoot, then curve down to the alliance-wall FLOWER's line (level at 180) and lower the flower intake there, wait 0.8 s and drive 12 in straight into it (ending as soon as the robot stops moving), back straight out the same 12 in, then raise the flower intake on the way to the audience wall lane, about halfway to the start, without turning (180), and shoot. Then, with whatever AUTO time is left, a sweep of where each HIVE tip's balls gather, intake first, each part ending early when storage is full and the ParkGuard cutting it off to park. Dump 1 (audience side): from the last shot (on the audience wall lane, facing the red corner) along the wall to the red corner, a straight pull out of the corner, a turn to face the midline on a short line back to the wall, then along the wall toward the midline (stops 4 in short). Dump 2 (far side): up the red side, nose into the far wall between the FLOWER and the midline, back round the FLOWER, along the far wall to the red corner. Before every shot and every drive into a FLOWER a settle step waits until the robot is on the end of the path it just drove.",
+  "description": "Start (the shooting spot) flush against the audience wall, front on the 2nd tile line, facing the GARDEN: shoot the preload, then straight along the wall at 180, flush on it the whole way, into the red corner over the GARDEN POLLEN (the second half at 0.5 speed, as a pushTo command aimed 1 in past both walls so the robot stays pressed on them; it stops when storage is full or the robot stops moving), back up 12.5 in, half that pass, and drive straight back in at 0.25 speed for a second pass (stuck on it: a 4.5 in back-up and one more drive in), and stay there until storage is full, 0.8 s at most. One curve up the left side to the far shot stop at field (30, 132.5), back by the far wall, 53.2 in from the FAR cell, coasting down to it, and shoot. Diagonally back onto the far-wall FLOWER's centre line, lower the flower intake and wait 0.8 s, push into that FLOWER (pushTo, aimed 4.1 in further than it should need; it ends as soon as the robot stops moving), back straight out, diagonally back to the shot stop with the flower intake coming up, and shoot. Then curve down to the alliance-wall FLOWER's line (level at 180), lower the flower intake, wait 0.8 s and push into it the same way, back straight out, then raise the flower intake on the way to the audience wall lane, without turning (180), and shoot. Then, with whatever AUTO time is left, a sweep of where each HIVE tip's balls gather, intake first, each part ending early when storage is full and the ParkGuard cutting it off to park. Dump 1 (audience side): from the last shot along the wall to the red corner, a straight pull out of the corner, a turn to face the midline on a short line back to the wall, then along the wall toward the midline (stops 4 in short). Dump 2 (far side): up the red side, nose into the far wall between the FLOWER and the midline, back round the FLOWER, along the far wall to the red corner. Before every shot and every drive into a FLOWER a settle step waits until the robot is on the end of the path it just drove.",
   "alliance": "RED",
   "start": {
     "pose": {
@@ -40,97 +40,49 @@
           "from": "current",
           "to": {
             "xIn": -38.68,
-            "yIn": -61.35,
-            "headingRad": 3.7525,
-            "provenance": "SET BY HAND: field (32.07, 9.40, 215 deg), halfway from the start to the corner; 9.40 in off the audience wall, so with the nose turned 35 deg toward the wall the front corner (9.39 in from the turret centre) touches it. Was 9.89 (0.5 in off): on the robot it ran clear of the wall (Dec 10 2026)"
+            "yIn": -64.88,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (32.07, 5.87, 180 deg), halfway from the start to the corner, side flush on the audience wall like the start pose (Field.CENTER_TO_SIDE_WALL 5.87). Was a lane at y 9.40 with the nose tilted to 215 (until Dec 12 2026)"
           }
         }
       ],
       "heading": {
-        "mode": "piecewise",
-        "ranges": [
-          {
-            "startT": 0,
-            "endT": 0.8,
-            "heading": {
-              "mode": "constant",
-              "headingRad": 3.1416
-            }
-          },
-          {
-            "startT": 0.8,
-            "endT": 1,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 3.1416,
-              "toRad": 3.7525
-            }
-          }
-        ]
+        "mode": "constant",
+        "headingRad": 3.1416
       },
-      "notes": "First half along the audience wall at full speed at 180, moving 3.5 in off the wall, and turning to 215 (nose 35 deg toward the wall and the red corner) over the last fifth, so the front corner ends on the wall."
+      "notes": "First half straight along the audience wall at full speed, flush on the wall at 180 the whole way (the user's call, Dec 12 2026: no more 215 tilt)."
     },
     {
       "id": "toGarden",
-      "kind": "path",
-      "timeoutS": 4,
-      "speedFraction": 0.5,
-      "segments": [
-        {
-          "kind": "line",
-          "from": "current",
-          "to": {
-            "xIn": -61.76,
-            "yIn": -61.35,
-            "headingRad": 3.1416,
-            "provenance": "SET BY HAND: field (8.99, 9.40, 180 deg), gardenEnd's x on the tilted lane (front corner on the audience wall); the turn back to 180 comes late enough that the front stays off the red wall"
-          }
-        }
-      ],
-      "heading": {
-        "mode": "piecewise",
-        "ranges": [
-          {
-            "startT": 0,
-            "endT": 0.85,
-            "heading": {
-              "mode": "constant",
-              "headingRad": 3.7525
-            }
-          },
-          {
-            "startT": 0.85,
-            "endT": 1,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 3.7525,
-              "toRad": 3.1416
-            }
-          }
-        ]
+      "kind": "command",
+      "name": "pushTo",
+      "args": {
+        "x": 7,
+        "y": 4.87,
+        "headingDeg": 180,
+        "speed": 0.5,
+        "timeoutMs": 4000
       },
-      "notes": "Second half, over the GARDEN POLLEN to the red corner, at 0.5 of max speed, held at 215 (nose 35 deg toward the wall, its front corner on it) and turning to 180 only over the last 15 %. Ends as soon as storage is full (4), or when the robot is stuck (stalled): then gardenBackUp backs it up from right there.",
-      "endCondition": {
-        "condition": "fullOrStalled"
-      }
+      "timeoutS": 5,
+      "notes": "Second half, over the GARDEN POLLEN into the red corner at 0.5 of max speed, flush on the audience wall at 180. A pushTo command, not a path: it aims at field (7.0, 4.87), 1 in past both walls, so the follower keeps the side pressed on the audience wall and the intake front ends on the red wall (Zenith refuses a path past a wall). Ends as soon as storage is full (4), when the robot stops against the wall (stalled), or after 4 s; gardenBackUp then backs it up from right there."
     },
     {
       "id": "gardenBackUp",
       "kind": "command",
       "name": "backUp",
       "args": {
-        "inches": 4.5,
+        "inches": 12.5,
         "headingDeg": 180,
-        "timeoutMs": 1500
+        "timeoutMs": 2000
       },
-      "timeoutS": 2,
-      "notes": "Backs up 4.5 in along the lane from wherever toGarden ended (its end, or where it got stuck), turning to 180. Skipped when storage is full."
+      "timeoutS": 2.5,
+      "notes": "Backs up 12.5 in along the wall from wherever toGarden ended, half of toGarden's 25 in pass, for a second pass over the POLLEN (the user's call, Dec 12 2026; was 4.5 in). Skipped when storage is full."
     },
     {
       "id": "gardenAgain",
       "kind": "path",
-      "timeoutS": 3,
-      "speedFraction": 0.5,
+      "timeoutS": 5,
+      "speedFraction": 0.25,
       "endCondition": {
         "condition": "fullOrStalled"
       },
@@ -140,9 +92,9 @@
           "from": "current",
           "to": {
             "xIn": -62.75,
-            "yIn": -61.35,
+            "yIn": -64.88,
             "headingRad": 3.1416,
-            "provenance": "SET BY HAND: field (8.0, 9.40, 180 deg): the intake front (7.99 in) reaches the red wall, on toGarden's lane; any further and Zenith refuses it (PERIMETER). Was 8.99 (front 1 in short)"
+            "provenance": "SET BY HAND: field (8.0, 5.87, 180 deg): the intake front (7.99 in) reaches the red wall, side flush on the audience wall; any further and Zenith refuses it (PERIMETER)"
           }
         }
       ],
@@ -150,7 +102,7 @@
         "mode": "constant",
         "headingRad": 3.1416
       },
-      "notes": "Straight back in at 180 and 0.5 of max speed, intake first, all the way to the red wall (1 in further than toGarden went), for the POLLEN left in the corner. Ends when storage is full, or when the robot stops moving against the wall (TeamZenithRobot's stalled)."
+      "notes": "The second pass: straight back in over the same half of the POLLEN at 180, flush on the wall, at 0.25 of max speed, half the first pass's speed (Dec 12 2026; was 0.5), until the intake front is on the red wall. Ends when storage is full, or when the robot stops moving against the wall (TeamZenithRobot's stalled)."
     },
     {
       "id": "gardenBounceAgain",
@@ -183,9 +135,9 @@
               "from": "current",
               "to": {
                 "xIn": -62.75,
-                "yIn": -61.35,
+                "yIn": -64.88,
                 "headingRad": 3.1416,
-                "provenance": "SET BY HAND: field (8.0, 9.40, 180 deg): the intake front (7.99 in) reaches the red wall, on toGarden's lane; any further and Zenith refuses it (PERIMETER). Was 8.99 (front 1 in short)"
+                "provenance": "SET BY HAND: field (8.0, 5.87, 180 deg): the intake front (7.99 in) reaches the red wall, side flush on the audience wall; any further and Zenith refuses it (PERIMETER)"
               }
             }
           ],
@@ -218,21 +170,21 @@
           "from": "current",
           "control": [
             {
-              "xIn": -50.75,
-              "yIn": 5.25,
-              "provenance": "SET BY HAND: field (20, 76): up the left side first, so the curve passes west of the HIVE frame's base bar (x 46 to 48.2, up to y 90.2) with about 2.5 in to spare"
+              "xIn": -44.75,
+              "yIn": -10.75,
+              "provenance": "SET BY HAND: field (26, 60): up the left side out of the corner, far enough right to pass the red-wall FLOWER's foot (x 0 to 4.9, y 44.3 to 50.3) with a few inches to spare (at x 18 Zenith measured 0.94 in)"
             },
             {
-              "xIn": -23.45,
-              "yIn": 29.25,
-              "provenance": "SET BY HAND: field (47.3, 100): on the FLOWER's centre line 17 in before the stop, so the curve comes in along that line and stops centred on the FLOWER. Any lower and the robot clips the frame's base bar"
+              "xIn": -40.75,
+              "yIn": 24.25,
+              "provenance": "SET BY HAND: field (30, 95): on the stop's x, so the curve comes in straight"
             }
           ],
           "to": {
-            "xIn": -23.45,
-            "yIn": 46.41,
+            "xIn": -40.75,
+            "yIn": 61.75,
             "headingRad": 1.5708,
-            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), 8 in short of flowerLeftWall, 3 in further off the wall than IntakePoses (Dec 9 2026: 2 in after it started too close to the FLOWER, then 1 more); 1 in closer to the FAR cell than before, about 32 in from it (ShotTables 30 to 82). TODO(9) check the shot from here"
+            "provenance": "SET BY HAND: field (30, 132.5, 90 deg), back by the far wall (the intake front 1 in off it), 53.2 in from the FAR cell (58, 87.25), the user's call, Dec 12 2026: shoot from further back. Between ShotTables.SHOT_RPM's 48 and 62 in rows, which are worked out, not measured. The first stop (47.3, 117.16) was 31.8 in from the cell, under SHOT_MIN_DISTANCE 34, so the aim was never valid and it did not shoot. TODO(9) check the shot from here"
           }
         }
       ],
@@ -249,31 +201,15 @@
           },
           {
             "startT": 0.07,
-            "endT": 0.18,
+            "endT": 0.45,
             "heading": {
               "mode": "linear",
               "fromRad": -3.1416,
-              "toRad": -5.0108
+              "toRad": -4.7124
             }
           },
           {
-            "startT": 0.18,
-            "endT": 0.8,
-            "heading": {
-              "mode": "tangent"
-            }
-          },
-          {
-            "startT": 0.8,
-            "endT": 0.93,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 1.1629,
-              "toRad": 1.5708
-            }
-          },
-          {
-            "startT": 0.93,
+            "startT": 0.45,
             "endT": 1,
             "heading": {
               "mode": "constant",
@@ -282,7 +218,7 @@
           }
         ]
       },
-      "notes": "One curve out of the corner up the left side, round the HIVE frame's base bar, to the shoot stop before the far-wall FLOWER, bending onto the FLOWER's centre line (x 47.3) for the last stretch so it stops centred on it; turns 180 to 90 clockwise, intake swinging away from the walls, done by 93 % of the way. TeamZenithRobot.COAST_STOP_STEPS names this step: it coasts down to the stop instead of braking from full speed, which tipped the robot (Dec 10 2026)."
+      "notes": "One curve out of the corner straight up the left side to the far shot stop back by the far wall, 53.2 in from the FAR cell and well west of the HIVE frame. Holds 180 for the first 7 %, then one steady turn to 90 (clockwise, intake swinging away from the walls) done by 45 % of the way. TeamZenithRobot.COAST_STOP_STEPS names this step: it coasts down to the stop instead of braking from full speed, which tipped the robot (Dec 10 2026)."
     },
     {
       "id": "settleForGardenShot",
@@ -299,6 +235,28 @@
       "name": "shootAll",
       "timeoutS": 9,
       "notes": "Fires every stored ball. RobotCommands.shootAll ends itself: SHOOT_READY_TIMEOUT_MS 5 s to start feeding (the wheel spins up from rest at Start), then SHOOT_ALL_TIMEOUT_MS 3 s. The 9 s timeout is a backstop."
+    },
+    {
+      "id": "toFarFlowerLine",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 46.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), on the far-wall FLOWER's centre line, 11 in short of IntakePoses.flowerPose(LEFT_WALL) (47.3, 128.16): where the flower intake comes down before the drive in"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Diagonally from the shot stop by the far wall back onto the far-wall FLOWER's centre line, held at 90, flower intake still up."
     },
     {
       "id": "flowerDownFar",
@@ -323,25 +281,17 @@
     },
     {
       "id": "intoFarFlower",
-      "kind": "path",
-      "timeoutS": 2.5,
-      "segments": [
-        {
-          "kind": "line",
-          "from": "current",
-          "to": {
-            "ref": "flowerLeftWall"
-          }
-        }
-      ],
-      "heading": {
-        "mode": "constant",
-        "headingRad": 1.5708
+      "kind": "command",
+      "name": "pushTo",
+      "args": {
+        "x": 47.3,
+        "y": 132.3,
+        "headingDeg": 90,
+        "speed": 0.6,
+        "timeoutMs": 2500
       },
-      "notes": "Straight in, intake first, at full speed, flower intake already down. Ends at the waypoint or as soon as the robot stops moving (stalled): the lowered flower intake meets the FLOWER first, so the robot may stop short and must not keep pushing. waitUntilFull after it does the intake until 4.",
-      "endCondition": {
-        "condition": "stalled"
-      }
+      "timeoutS": 3,
+      "notes": "Straight into the far-wall FLOWER, intake first, flower intake already down. A pushTo command aimed at field (47.3, 132.3), 4.1 in past IntakePoses.flowerPose (further than it should need: halfway between 3 in and the wall itself, the user's call, Dec 12 2026), so it always reaches the FLOWER and the FLOWER stops it. Ends when the robot stops moving (stalled), on full storage, or after 2.5 s, and then holds where it is, not the spot it aimed at. waitUntilFull after it does the intake until 4."
     },
     {
       "id": "fillAtFarFlower",
@@ -353,7 +303,7 @@
       "notes": "Waits for storage to fill, at most 1 s."
     },
     {
-      "id": "backToShootStop",
+      "id": "backOutFarFlower",
       "kind": "path",
       "timeoutS": 2.5,
       "segments": [
@@ -362,9 +312,9 @@
           "from": "current",
           "to": {
             "xIn": -23.45,
-            "yIn": 46.41,
+            "yIn": 45.41,
             "headingRad": 1.5708,
-            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), 8 in short of flowerLeftWall, 3 in further off the wall than IntakePoses (Dec 9 2026: 2 in after it started too close to the FLOWER, then 1 more); 1 in closer to the FAR cell than before, about 32 in from it (ShotTables 30 to 82). TODO(9) check the shot from here"
+            "provenance": "SET BY HAND: field (47.3, 116.16, 90 deg): straight back out of the FLOWER along its centre line, 1 in past toFarFlowerLine's end (Zenith doesn't see pushTo move, and refuses a zero-length line)"
           }
         }
       ],
@@ -372,7 +322,44 @@
         "mode": "constant",
         "headingRad": 1.5708
       },
-      "notes": "Straight back out 8 in to the shoot stop, flower intake still down."
+      "notes": "Straight back out of the FLOWER with the flower intake still down."
+    },
+    {
+      "id": "leaveFarFlower",
+      "kind": "parallel",
+      "mode": "deadline",
+      "deadline": "farFlowerToShootStop",
+      "steps": [
+        {
+          "id": "farFlowerToShootStop",
+          "kind": "path",
+          "timeoutS": 3,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -40.75,
+                "yIn": 61.75,
+                "headingRad": 1.5708,
+                "provenance": "SET BY HAND: field (30, 132.5, 90 deg), back by the far wall (the intake front 1 in off it), 53.2 in from the FAR cell (58, 87.25), the user's call, Dec 12 2026: shoot from further back. Between ShotTables.SHOT_RPM's 48 and 62 in rows, which are worked out, not measured. The first stop (47.3, 117.16) was 31.8 in from the cell, under SHOT_MIN_DISTANCE 34, so the aim was never valid and it did not shoot. TODO(9) check the shot from here"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 1.5708
+          },
+          "notes": "Diagonally back to the far shot stop by the far wall, held at 90."
+        },
+        {
+          "id": "flowerUpFar",
+          "kind": "command",
+          "name": "flowerUp",
+          "notes": "Raises the flower intake once the robot has backed out of the FLOWER."
+        }
+      ],
+      "notes": "Back to the far shot stop, the flower intake coming up as the drive starts."
     },
     {
       "id": "settleForFarFlowerShot",
@@ -382,12 +369,6 @@
         "timeoutMs": 1000
       },
       "notes": "On the shoot stop again before the shot."
-    },
-    {
-      "id": "flowerUpFar",
-      "kind": "command",
-      "name": "flowerUp",
-      "notes": "Raises the flower intake once the robot is out of the FLOWER (waits RobotCommands.FLOWER_RAISE_MS)."
     },
     {
       "id": "shootFarFlower",
@@ -429,60 +410,23 @@
         "ranges": [
           {
             "startT": 0,
-            "endT": 0.0232,
+            "endT": 0.5,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 1.5708
+            }
+          },
+          {
+            "startT": 0.5,
+            "endT": 0.9,
             "heading": {
               "mode": "linear",
               "fromRad": 1.5708,
-              "toRad": 1.4617
-            }
-          },
-          {
-            "startT": 0.0232,
-            "endT": 0.0463,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 1.4617,
-              "toRad": 1.4533
-            }
-          },
-          {
-            "startT": 0.0463,
-            "endT": 0.519,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 1.4533,
-              "toRad": 1.453
-            }
-          },
-          {
-            "startT": 0.519,
-            "endT": 0.788,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 1.453,
-              "toRad": 1.5708
-            }
-          },
-          {
-            "startT": 0.788,
-            "endT": 0.8576,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 1.5708,
-              "toRad": 2.7489
-            }
-          },
-          {
-            "startT": 0.8576,
-            "endT": 0.8965,
-            "heading": {
-              "mode": "linear",
-              "fromRad": 2.7489,
               "toRad": 3.1416
             }
           },
           {
-            "startT": 0.8965,
+            "startT": 0.9,
             "endT": 1,
             "heading": {
               "mode": "constant",
@@ -491,7 +435,7 @@
           }
         ]
       },
-      "notes": "Curve down the left side, ending level on y 47.3, 12 in out from the FLOWER, at heading 180 (turns 90 to 180 counter-clockwise)."
+      "notes": "Curve from the far shot stop down the left side, ending level on y 47.3, 12 in out from the FLOWER, at heading 180: held at 90 for the first half, then one steady turn to 180 (counter-clockwise) done by 90 % of the way."
     },
     {
       "id": "flowerDownAlliance",
@@ -516,25 +460,17 @@
     },
     {
       "id": "intoAllianceFlower",
-      "kind": "path",
-      "timeoutS": 2,
-      "segments": [
-        {
-          "kind": "line",
-          "from": "current",
-          "to": {
-            "ref": "flowerAllianceWall"
-          }
-        }
-      ],
-      "heading": {
-        "mode": "constant",
-        "headingRad": 3.1416
+      "kind": "command",
+      "name": "pushTo",
+      "args": {
+        "x": 9.2,
+        "y": 47.3,
+        "headingDeg": 180,
+        "speed": 0.6,
+        "timeoutMs": 2500
       },
-      "notes": "Straight 12 in (IntakePoses.FLOWER_APPROACH) along y 47.3 into the FLOWER, intake first, square and level, at full speed, flower intake already down. Ends at the waypoint or as soon as the robot stops moving (stalled), so it doesn't push when the flower intake holds it off the FLOWER. waitUntilFull after it does the intake until 4.",
-      "endCondition": {
-        "condition": "stalled"
-      }
+      "timeoutS": 3,
+      "notes": "Straight along y 47.3 into the alliance-wall FLOWER, intake first, flower intake already down. A pushTo command aimed at field (9.2, 47.3), 4.1 in past IntakePoses.flowerPose (further than it should need: halfway between 3 in and the wall itself, the user's call, Dec 12 2026), so the FLOWER stops it. Ends when the robot stops moving (stalled), on full storage, or after 2.5 s, and then holds where it is."
     },
     {
       "id": "fillAtAllianceFlower",
@@ -554,10 +490,10 @@
           "kind": "line",
           "from": "current",
           "to": {
-            "xIn": -42.41,
+            "xIn": -41.41,
             "yIn": -23.45,
             "headingRad": 3.1416,
-            "provenance": "SET BY HAND: field (28.34, 47.3, 180 deg), toAllianceFlowerLine's end again: 12 in straight back out of the FLOWER"
+            "provenance": "SET BY HAND: field (29.34, 47.3, 180 deg): straight back out of the FLOWER, 1 in past toAllianceFlowerLine's end (Zenith doesn't see pushTo move, and refuses a zero-length line)"
           }
         }
       ],

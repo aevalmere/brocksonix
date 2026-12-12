@@ -41,7 +41,7 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  *
  * Break beams: one line per beam, in the order a ball passes them (slot 4, slot 3, slot 1),
  * says BLOCKED or clear (Storage.BLOCKED_READS_LOW) and the raw level, live. Each beam is
- * optional: one missing from the configuration shows "not configured". Breakbeam Test shows
+ * optional: one missing from the configuration shows "not configured". Breakbeam + Encoder Test shows
  * more per beam (pass counts, how long the last block lasted), with nothing else running.
  *
  * Rail, the whole ball path as Robot.update() runs it, with the real Storage (its debounce

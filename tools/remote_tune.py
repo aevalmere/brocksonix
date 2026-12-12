@@ -108,7 +108,7 @@ RECS_FILE = "remote-recommendations.json"
 MAX_SPIN_SEC, SPIN_LEAD_SEC, SPIN_COAST_SEC = 3.0, 0.25, 1.0   # RemoteTune's
 TURNMODEL_POWERS = (0.4, 0.7, 1.0)
 ARRIVED_IN, ARRIVED_DEG = 3.0, 12.0
-WHEEL_MAX_POWER, WHEEL_MAX_RPM = 0.8, 4500.0   # RemoteTune.MAX_WHEEL_POWER, MAX_WHEEL_RPM (not on the link's list)
+WHEEL_MAX_POWER, WHEEL_MAX_RPM = 1.0, 4500.0   # RemoteTune.MAX_WHEEL_POWER, MAX_WHEEL_RPM (not on the link's list)
 RUN_NAMES = ("shoot", "shootAll", "shootAllWithRetry", "shootPreload", "shootContinuous", "flowerDown", "flowerUp",
              "waitUntilFull", "unjam", "backUp", "settle")   # TeamZenithRobot's named commands
 
@@ -1411,7 +1411,7 @@ def selftest_v2(check, folder):
 
         def reply(text):
             return do_cmd(link, text.split(), quiet)
-        check("wheel power is clipped to 0.8", reply("wheel power 0.9") == "ok power 0.8 (clipped)")
+        check("wheel power is clipped to 1.0", reply("wheel power 1.2") == "ok power 1.0 (clipped)")
         check("wheel target is clipped to 4500", reply("wheel target 5000") == "ok target 4500.0 (clipped)"
               and status(link)["wheel"] == "TARGET")
         check("wheel off / release", reply("wheel off") == "ok off" and status(link)["wheel"] == "OFF"

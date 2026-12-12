@@ -50,8 +50,8 @@ public class TeamZenithRobotTest {
         List<String> names = NamedCommands.commandNames();
         assertFalse("nothing registered", names.isEmpty());
         for (String name : names) {
-            // TeamZenithRobot's own: it waits on the end of the path the file just drove.
-            if (name.equals("settle")) continue;
+            // TeamZenithRobot's own: settle waits on the end of the path the file just drove, and pushTo uses its stall check.
+            if (name.equals("settle") || name.equals("pushTo")) continue;
             boolean found = false;
             for (Method method : RobotCommands.class.getMethods()) {
                 if (method.getName().equals(name) && Command.class.isAssignableFrom(method.getReturnType())
@@ -68,7 +68,7 @@ public class TeamZenithRobotTest {
         NamedCommands.reset();
         new TeamZenithRobot().registerCommands(null);
         // robot.json and the auto files name these; renaming one breaks every auto that uses it.
-        assertEquals(Arrays.asList("backUp", "flowerDown", "flowerUp", "settle", "shoot", "shootAll", "shootAllWithRetry",
+        assertEquals(Arrays.asList("backUp", "flowerDown", "flowerUp", "lookForAudienceCell", "lookForFarCell", "pushTo", "settle", "shoot", "shootAll", "shootAllWithRetry",
                 "shootContinuous", "shootPreload", "unjam", "waitForTip", "waitUntilFull"), NamedCommands.commandNames());
         assertEquals(Arrays.asList("audienceCellUp", "canFire", "farCellUp", "fullOrStalled", "lastPathStalled", "stalled", "storageEmpty", "storageFull"),
                 NamedCommands.conditionNames());

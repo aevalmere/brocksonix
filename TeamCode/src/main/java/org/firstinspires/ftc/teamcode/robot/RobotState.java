@@ -4,6 +4,7 @@ import com.pedropathing.math.Pose;
 
 import org.firstinspires.ftc.teamcode.field.Alliance;
 import org.firstinspires.ftc.teamcode.field.Cell;
+import org.firstinspires.ftc.teamcode.field.Field;
 
 /**
  * Things that carry from one OpMode to the next (auto into teleop, a teleop
@@ -15,6 +16,13 @@ import org.firstinspires.ftc.teamcode.field.Cell;
  * recently (auto just ran, or a quick restart), and the alliance is kept only
  * along with such a pose (otherwise it goes back to DEFAULT_ALLIANCE). Test OpModes read it with lastPose(), at any age and
  * trusted or not, so the pose follows the robot from test to test (TestPose).
+ *
+ * A pose the robot can't be at is never saved (possible()): the Pinpoint reads (0, 0, 0)
+ * after it resets, and that used to be carried into the next OpMode as "the last pose".
+ * The last good pose is kept instead.
+ *
+ * The last Zenith auto that was started leaves its name and start pose here (noteAuto),
+ * for the Reset auto, which drives back to that start.
  */
 public final class RobotState {
     private RobotState() {}
@@ -31,6 +39,12 @@ public final class RobotState {
      */
     public static Alliance alliance = DEFAULT_ALLIANCE;
     public static Cell targetCell = Cell.FAR;
+
+    /**
+     * The robot's centre is never this close to a wall, inches: side on a wall it is
+     * Field.CENTER_TO_SIDE_WALL (5.87) away. The rest is room for Pinpoint drift.
+     */
+    public static final double MIN_WALL_IN = 2;
 
     private static Pose savedPose = null;
     private static boolean savedTrusted = false;
@@ -50,9 +64,50 @@ public final class RobotState {
 
     /** @param trusted true if this pose is known to be right (fresh from auto, or just relocalized) */
     public static void savePose(Pose pose, boolean trusted) {
+        if (!possible(pose)) {
+            refusedPoses++;
+            return;
+        }
         savedPose = pose;
         savedTrusted = trusted;
         savedAtNanos = System.nanoTime();
+    }
+
+    /**
+     * False for a pose the robot can't be at: null, NaN, or its centre off the field or
+     * within MIN_WALL_IN of a wall. (0, 0), what a reset Pinpoint reads, is the field's corner.
+     */
+    public static boolean possible(Pose pose) {
+        if (pose == null) return false;
+        if (Double.isNaN(pose.x()) || Double.isNaN(pose.y()) || Double.isNaN(pose.heading())) return false;
+        double max = Field.SIZE - MIN_WALL_IN;
+        return pose.x() >= MIN_WALL_IN && pose.x() <= max && pose.y() >= MIN_WALL_IN && pose.y() <= max;
+    }
+
+    private static int refusedPoses = 0;
+
+    /** How many poses savePose has refused since the app started. */
+    public static int refusedPoses() {
+        return refusedPoses;
+    }
+
+    private static String lastAuto = null;
+    private static Pose lastAutoStart = null;
+
+    /** A Zenith auto calls this at Start with its file name ("solo-auto") and its start pose, in field coordinates. */
+    public static void noteAuto(String name, Pose fieldStart) {
+        lastAuto = name;
+        lastAutoStart = fieldStart;
+    }
+
+    /** The file name of the last Zenith auto started since the app started, or null. */
+    public static String lastAuto() {
+        return lastAuto;
+    }
+
+    /** Where that auto started, in field coordinates (already flipped for blue), or null. */
+    public static Pose lastAutoStart() {
+        return lastAutoStart;
     }
 
     /** The saved pose if it's trusted and recent, otherwise null. */

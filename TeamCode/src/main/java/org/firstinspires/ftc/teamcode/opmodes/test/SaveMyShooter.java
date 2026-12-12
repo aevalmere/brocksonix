@@ -40,7 +40,7 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
  * Shooter.REVERSED and ENCODER_REVERSED.
  *
  * Shooter itself does what this test used to do on its own, in every OpMode: no braking
- * (MIN_POWER 0), no boost, and a lowered target slides down at Shooter.RAMP_DOWN_RPM_PER_SEC
+ * (MIN_POWER), no boost, and a lowered target slides down at Shooter.RAMP_DOWN_RPM_PER_SEC
  * (Panels page "Shooter") while atSpeed() checks the true target. Turning WHEEL_ON off coasts
  * (power 0), and turning it back on starts the slide from the speed the wheel is at.
  *

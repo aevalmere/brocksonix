@@ -205,6 +205,40 @@
       "provenance": "SET BY HAND: RobotCommands.waitForTip(timeoutMs); the estimate is its upper bound"
     },
     {
+      "name": "lookForFarCell",
+      "summary": "Run stopped behind the first tile line from the wall behind the far cell (written for red), where the turret's camera can see it; auto pre-aims the turret there on the drive in. Ends when it sees that cell up (not before watchMs, so the HIVE can still tip after our shots), or after HiveCamera.LOOK_MS of fresh frames without it, when it calls that cell down and the other up. At timeoutMs with neither, or at once from a spot where the cell can't be seen, the up cell stays as it was.",
+      "params": {
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        },
+        "watchMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "timeoutMs / 1000",
+      "stationary": true,
+      "provenance": "SET BY HAND: RobotCommands.lookForCell(cell, timeoutMs, watchMs); the estimate is its upper bound"
+    },
+    {
+      "name": "lookForAudienceCell",
+      "summary": "Run stopped behind the first tile line from the wall behind the audience cell (written for red), where the turret's camera can see it; auto pre-aims the turret there on the drive in. Ends when it sees that cell up (not before watchMs, so the HIVE can still tip after our shots), or after HiveCamera.LOOK_MS of fresh frames without it, when it calls that cell down and the other up. At timeoutMs with neither, or at once from a spot where the cell can't be seen, the up cell stays as it was.",
+      "params": {
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        },
+        "watchMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "timeoutMs / 1000",
+      "stationary": true,
+      "provenance": "SET BY HAND: RobotCommands.lookForCell(cell, timeoutMs, watchMs); the estimate is its upper bound"
+    },
+    {
       "name": "unjam",
       "summary": "Runs the rail and intake backwards for ms, then lets go.",
       "params": {
@@ -243,6 +277,35 @@
       ],
       "stationary": false,
       "provenance": "SET BY HAND: RobotCommands.backUp(inches, headingDeg, timeoutMs); the estimate is a guess for 4.5 in"
+    },
+    {
+      "name": "pushTo",
+      "summary": "Drives a straight line from wherever the robot is to (x, y) on OUR field (inches from the red-wall/audience-wall corner, written for red, not this file's centre frame), turning to headingDeg and holding it, at speed (0 to 1). The spot may be past a wall, so the robot stays pressed on it. Ends when storage is full, the robot stalls, or after timeoutMs.",
+      "params": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "headingDeg": {
+          "type": "number"
+        },
+        "speed": {
+          "type": "number",
+          "min": 0
+        },
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "1.5",
+      "requires": [
+        "drive"
+      ],
+      "stationary": false,
+      "provenance": "SET BY HAND: TeamZenithRobot.pushTo(x, y, headingDeg, speed, timeoutMs); the estimate is a guess for the 22 in GARDEN sweep at 0.5"
     },
     {
       "name": "settle",
