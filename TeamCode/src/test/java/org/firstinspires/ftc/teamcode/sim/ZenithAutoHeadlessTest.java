@@ -12,6 +12,7 @@ import org.horizon36596.simloop.opmode.OpModePhase;
 import org.horizon36596.simloop.opmode.OpModeRunResult;
 import org.horizon36596.simloop.opmode.OpModeRunner;
 import org.horizon36596.simloop.simclock.SimClockLoader;
+import org.firstinspires.ftc.teamcode.zenith.ZenithFrame;
 import org.horizon36596.zenith.AutoFile;
 import org.horizon36596.zenith.AutoSource;
 import org.horizon36596.zenith.Json;
@@ -75,14 +76,16 @@ class ZenithAutoHeadlessTest {
 
         Run red = simulate("template", "RED", traceFile("template"));
         checkScored(red, template.steps.size());
-        assertNear(-34.75, -22.75, lastTruth(red), "red ends at templateShoot");
+        assertNear(-34.75, -46.75, lastTruth(red), "red ends at templateShoot");
+        checkAim(red, ZenithFrame.CENTER - 34.75, ZenithFrame.CENTER - 46.75);
 
         Run blue = simulate("template", "BLUE", new File(simDir(), "template.blue.trace.json"));
         checkScored(blue, template.steps.size());
         // Blue really drove on its own side: RobotSim's truth is the field as it is...
-        assertNear(34.75, 22.75, blue.sim.truth, "blue ends at templateShoot spun about the center");
+        assertNear(34.75, 46.75, blue.sim.truth, "blue ends at templateShoot spun about the center");
+        checkAim(blue, ZenithFrame.CENTER + 34.75, ZenithFrame.CENTER + 46.75);
         // ...and its trace is mirrored back into the file's frame, so it lies over red's.
-        assertNear(-34.75, -22.75, lastTruth(blue), "blue's trace ends at templateShoot, mirrored back");
+        assertNear(-34.75, -46.75, lastTruth(blue), "blue's trace ends at templateShoot, mirrored back");
         assertTrue(blue.trace.contains("\"alliance\": \"BLUE\""), "blue trace names its alliance");
     }
 
@@ -94,6 +97,19 @@ class ZenithAutoHeadlessTest {
             String again = simulate("template", "RED", new File(simDir(), "template.repeat" + i + ".trace.json")).trace;
             assertEquals(first, again, "run " + i + " differs from run 1: something carried over between runs");
         }
+    }
+
+    /**
+     * The drive to the shot held the aim for the shot stop (on this alliance's side of our field),
+     * the shot itself was aimed live, and the wheel was turned off after it, the last shot.
+     */
+    private static void checkAim(Run run, double stopX, double stopY) {
+        int preset = run.trace.indexOf("\"aimPreset\"");
+        int live = run.trace.indexOf("\"aimLive\"");
+        int off = run.trace.indexOf("\"wheelOff\"");
+        assertTrue(preset >= 0 && preset < live && live < off,
+                "aim events out of order: preset " + preset + ", live " + live + ", wheel off " + off);
+        assertNear(stopX, stopY, run.aimFrom, "the preset aim's pose");
     }
 
     /** Every step ran to its end, all 4 balls were launched and none spilled, and the routine finished early. */
@@ -133,6 +149,8 @@ class ZenithAutoHeadlessTest {
         final OpModeRunResult result;
         final File traceFile;
         final String trace;
+        /** The last pose Robot.aimFrom held in this run, on our field. */
+        final double[] aimFrom = (double[]) OpMode.blackboard.get(TracedZenithAuto.AIM_FROM);
 
         Run(RobotSim sim, OpModeRunResult result, File traceFile) throws IOException {
             this.sim = sim;
@@ -168,6 +186,7 @@ class ZenithAutoHeadlessTest {
         OpMode.blackboard.put(TracedZenithAuto.TICK, TICK);
         OpMode.blackboard.put(TracedZenithAuto.TRUTH, sim.truth);
         OpMode.blackboard.put(TracedZenithAuto.ENDED, false);
+        OpMode.blackboard.remove(TracedZenithAuto.AIM_FROM);
 
         final int presses = running.equals("RED") ? 1 : 2;
         OpModeRunResult result = OpModeRunner.forTeamClass(TracedZenithAuto.class, sim.hardwareMap)

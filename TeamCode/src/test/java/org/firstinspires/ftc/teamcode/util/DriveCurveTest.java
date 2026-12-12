@@ -37,4 +37,16 @@ public class DriveCurveTest {
         assertEquals(0.5 * 0.125 + 0.5 * 0.5, DriveCurve.shape(0.5, 0, 0.5), EPS);
         assertEquals(-0.125, DriveCurve.shape(-0.5, 0, 1), EPS);
     }
+
+    @Test
+    public void stickForUndoesTheShape() {
+        for (double out : new double[] {0.001, 0.2, 0.4, 0.7, 1, -0.4, -1}) {
+            double stick = DriveCurve.stickFor(out, 0.05, 0.7);
+            assertEquals("out " + out, out, DriveCurve.shape(stick, 0.05, 0.7), 1e-9);
+            assertTrue(Math.abs(stick) > 0.05);
+        }
+        assertEquals(0, DriveCurve.stickFor(0, 0.05, 0.7), 0);
+        // Past full: full stick.
+        assertEquals(1, DriveCurve.stickFor(1.5, 0.05, 0.7), EPS);
+    }
 }

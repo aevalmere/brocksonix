@@ -19,4 +19,22 @@ public final class DriveCurve {
         double shaped = cubicWeight * x * x * x + (1 - cubicWeight) * x;
         return Math.copySign(shaped, stick);
     }
+
+    /**
+     * The stick reading that shape() turns into output, so shape(stickFor(out, d, w), d, w) is out.
+     * Remote Tune's spin sends a turn power through the sticks' own path with it. Found by halving
+     * (there is no neat formula for the cubic's inverse); shape() only climbs, so halving finds it.
+     */
+    public static double stickFor(double output, double deadband, double cubicWeight) {
+        double target = Math.min(Math.abs(output), 1);
+        if (target == 0) return 0;
+        double low = deadband;
+        double high = 1;
+        for (int i = 0; i < 50; i++) {
+            double middle = (low + high) / 2;
+            if (shape(middle, deadband, cubicWeight) < target) low = middle;
+            else high = middle;
+        }
+        return Math.copySign(high, output);
+    }
 }

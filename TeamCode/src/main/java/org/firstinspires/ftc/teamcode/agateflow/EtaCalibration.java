@@ -17,8 +17,12 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
 @Configurable
 public final class EtaCalibration {
     // TODO(15): After a few autos with AgateFlow, copy the learned TIME_SCALE from Panels into the code here.
-    /** Real time / predicted time. Estimates are multiplied by this. */
-    public static double TIME_SCALE = 1.0;
+    /**
+     * Real time / predicted time. Estimates are multiplied by this. 0.75: on the robot (Dec 9 2026)
+     * the park drive got there well before its estimate, since the drive is faster than DriveModel's
+     * guessed time constants say. A first guess from that one drive, not a learned value.
+     */
+    public static double TIME_SCALE = 0.75;
     /** Learn from each finished leg. Turn off to keep TIME_SCALE fixed. */
     public static boolean LEARN = true;
     /**

@@ -13,15 +13,13 @@ import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
  * The right servo is reversed, so both take the same position number.
  *
  * It is up at Start, then moves only when told: LB in Main TeleOp, the commands
- * in auto (RobotCommands). Full storage doesn't raise it.
+ * in auto (RobotCommands). Full storage doesn't raise it. A Zenith auto already
+ * sends it up in INIT (TeamZenithRobot.init), so it is up before the robot moves.
  */
 @Configurable
 public class FlowerIntake {
-    // TODO(4): Find up and down with Servo Position Finder, on the left servo.
-    public static double UP_POSITION = 0.2;
-    // TODO(4): Check it reaches into a real FLOWER's Retrieval Opening and pulls POLLEN out.
-    public static double DOWN_POSITION = 0.7;
-    // TODO(4): LB in Main TeleOp must move both servos the same way. Flip if they fight.
+    public static double UP_POSITION = 0.04;
+    public static double DOWN_POSITION = 0.4  ;
     public static boolean RIGHT_REVERSED = true;
 
     private final CachedServo left, right;

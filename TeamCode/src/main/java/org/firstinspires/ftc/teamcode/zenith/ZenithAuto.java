@@ -39,7 +39,10 @@ public abstract class ZenithAuto extends AutoFromFile {
 
     /** The one Robot this OpMode builds. It is kept when the routine is built again for the other alliance. */
     Robot sharedRobot() {
-        if (sharedRobot == null) sharedRobot = buildRobot();
+        if (sharedRobot == null) {
+            sharedRobot = buildRobot();
+            sharedRobot.shooterLogTag = "auto";
+        }
         return sharedRobot;
     }
 

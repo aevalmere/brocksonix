@@ -108,7 +108,7 @@
   "commands": [
     {
       "name": "shoot",
-      "summary": "Fires one ball, then stops the feed. Ends after the shot, at once if storage is empty, or after RobotCommands.SHOOT_ONE_TIMEOUT_MS.",
+      "summary": "Fires one ball, then stops the feed. Ends after the shot, at once if storage is empty, or when out of time (RobotCommands.SHOOT_READY_TIMEOUT_MS to start feeding, then SHOOT_ONE_TIMEOUT_MS).",
       "estimateS": "1.5",
       "requires": [
         "shooter"
@@ -118,13 +118,23 @@
     },
     {
       "name": "shootAll",
-      "summary": "Fires every stored ball in one burst. Ends when storage is empty and the burst is over, or after RobotCommands.SHOOT_ALL_TIMEOUT_MS.",
+      "summary": "Fires every stored ball in one burst. Ends when storage is empty and the burst is over, or when out of time (RobotCommands.SHOOT_READY_TIMEOUT_MS to start feeding, then SHOOT_ALL_TIMEOUT_MS).",
       "estimateS": "3",
       "requires": [
         "shooter"
       ],
       "stationary": false,
       "provenance": "PLACEHOLDER: RobotCommands.shootAll(); the estimate is its time limit, SHOOT_ALL_TIMEOUT_MS 3000 ms, TODO(9) time a full burst"
+    },
+    {
+      "name": "shootPreload",
+      "summary": "The preload at Start: fires every stored ball, even if the beams read empty, and waits until it really fires (RobotCommands.PRELOAD_READY_TIMEOUT_MS for the wheel and turret, then SHOOT_ALL_TIMEOUT_MS).",
+      "estimateS": "3",
+      "requires": [
+        "shooter"
+      ],
+      "stationary": false,
+      "provenance": "PLACEHOLDER: RobotCommands.shootPreload(); about the wheel's spin-up from rest plus a burst, TODO(9) time the preload at Start"
     },
     {
       "name": "shootAllWithRetry",
@@ -182,6 +192,19 @@
       "provenance": "SET BY HAND: RobotCommands.waitUntilFull(timeoutMs); the estimate is its upper bound"
     },
     {
+      "name": "waitForTip",
+      "summary": "Waits until the hive camera sees the HIVE tip after this starts, or timeoutMs passes. Runs to the timeout with no Limelight or the HIVE out of view.",
+      "params": {
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "timeoutMs / 1000",
+      "stationary": false,
+      "provenance": "SET BY HAND: RobotCommands.waitForTip(timeoutMs); the estimate is its upper bound"
+    },
+    {
       "name": "unjam",
       "summary": "Runs the rail and intake backwards for ms, then lets go.",
       "params": {
@@ -197,6 +220,42 @@
       ],
       "stationary": false,
       "provenance": "SET BY HAND: RobotCommands.unjam(ms)"
+    },
+    {
+      "name": "backUp",
+      "summary": "Backs straight up `inches` from wherever the robot is, along headingDeg (written for red) and turning to it. Skipped or cut short when storage is full; gives up after timeoutMs.",
+      "params": {
+        "inches": {
+          "type": "number",
+          "min": 0
+        },
+        "headingDeg": {
+          "type": "number"
+        },
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "0.6",
+      "requires": [
+        "drive"
+      ],
+      "stationary": false,
+      "provenance": "SET BY HAND: RobotCommands.backUp(inches, headingDeg, timeoutMs); the estimate is a guess for 4.5 in"
+    },
+    {
+      "name": "settle",
+      "summary": "Waits until the robot is on the end of the path it just drove (TeamZenithRobot.SETTLE_IN, SETTLE_DEG, SETTLE_SPEED), at most timeoutMs. Use before a shot or a drive into a FLOWER.",
+      "params": {
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "0.3",
+      "stationary": true,
+      "provenance": "SET BY HAND: TeamZenithRobot.settle(timeoutMs); the estimate is a guess"
     }
   ],
   "conditions": [
@@ -216,6 +275,31 @@
       "name": "canFire",
       "summary": "An alliance is picked and the pose is trusted, so the robot may shoot (Robot.canFire()).",
       "provenance": "SET BY HAND: Robot.canFire(), registered in zenith/TeamZenithRobot"
+    },
+    {
+      "name": "stalled",
+      "summary": "On a path but not moving for TeamZenithRobot.STALLED_MS: something holds the robot short of the path's end (the lowered flower intake on a FLOWER, the front on a wall).",
+      "provenance": "SET BY HAND: TeamZenithRobot.stalled(), registered in zenith/TeamZenithRobot"
+    },
+    {
+      "name": "fullOrStalled",
+      "summary": "storageFull or stalled, whichever comes first.",
+      "provenance": "SET BY HAND: robot.storage.isFull() || TeamZenithRobot.stalled(), registered in zenith/TeamZenithRobot"
+    },
+    {
+      "name": "lastPathStalled",
+      "summary": "The last path ended on stalled (or fullOrStalled, by its stalled half). Cleared when the next path starts.",
+      "provenance": "SET BY HAND: TeamZenithRobot.lastPathStalled, registered in zenith/TeamZenithRobot"
+    },
+    {
+      "name": "farCellUp",
+      "summary": "The hive camera sees the far cell up (written for red; the audience cell for blue). False until it has seen the HIVE.",
+      "provenance": "SET BY HAND: TeamZenithRobot.cellUp, registered in zenith/TeamZenithRobot"
+    },
+    {
+      "name": "audienceCellUp",
+      "summary": "The hive camera sees the audience cell up (written for red; the far cell for blue). False until it has seen the HIVE.",
+      "provenance": "SET BY HAND: TeamZenithRobot.cellUp, registered in zenith/TeamZenithRobot"
     }
   ]
 }

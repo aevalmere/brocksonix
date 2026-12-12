@@ -6,7 +6,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 
 - **The alliance starts BLUE.** The init screen shows `Alliance : BLUE (default) - D-pad up to switch`. **For a red match, press D-pad up** on either gamepad; each press switches red/blue, and the `(default)` goes away. Right after auto it says `(kept from auto)` instead. Both gamepads light up red or blue. The alliance can't be changed after Start. Test OpModes use the same alliance, so they are blue unless a match OpMode switched it (they used red before Dec 2026).
 - Right after auto (pose saved under 60 s ago), TeleOp keeps auto's alliance and pose. Otherwise the pose is unknown: driver 2 relocalizes in a corner before shooting. Switching alliance drops a saved pose, since it is in the other alliance's frame.
-- Button presses made during init are thrown away at Start (`resetEdgeDetection()`), so a press in init can't relocalize, pick the up cell, move the flower intake or turn zone fire on in the first loop. In init only D-pad up (alliance) does anything.
+- Button presses made during init are thrown away at Start (`resetEdgeDetection()`), so a press in init can't relocalize, move the flower intake or turn zone fire on in the first loop. In init only D-pad up (alliance) does anything.
 - **Without a saved pose, set the robot down with the intake facing you.** TeleOp guesses that heading, and field-centric driving uses it right away. If the robot faced another way at Start, the stick directions are off by that much (stick up can even drive toward you) until you relocalize in a corner. The init screen and the `POSE_UNKNOWN` warning both say this.
 
 ## Driver 1 (gamepad1)
@@ -21,18 +21,18 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 | **LB** | **Flower intake** down/up |
 | **LT (hold)** | **Unjam**: run the rail backwards |
 
-- **Shooting is continuous.** Hold RB with a ball at slot 1 (the light is yellow or green). Once the turret is on target and the wheel is at speed for 40 ms (`FireControl.READY_HOLD_MS`), the rail feeds the balls into the shooter one after another for as long as RB is held. `transfer2`, the gate at slot 1, runs forward only while it feeds.
-- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses (the transfer stops and `transfer2` goes back to holding the balls) while the turret is off target (or past its limits), or while the wheel is more than 600 RPM under its target (`FireControl.BURST_RPM_FLOOR`). It goes on by itself when both are back.
+- **Shooting is continuous.** Hold RB with a ball at slot 1 (the light is yellow or green). Once the turret is on target and the wheel is at speed, the rail feeds the balls into the shooter one after another for as long as RB is held. `transfer2`, the gate at slot 1, runs forward only while it feeds.
+- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses (the transfer stops and `transfer2` goes back to holding the balls) while the turret is off target (or past its limits). It doesn't wait for the wheel mid-burst (`FireControl.BURST_RPM_FLOOR` is 0). It goes on by itself when the aim is back.
 - Let go of RB and the rail stops at once, and `transfer2` goes back to holding the balls. With zone fire on, leaving the zone does the same when RB is not held.
 - The rail intakes on its own. The flower intake goes up at Start, then moves only when you press LB: it stays down when storage fills (the soft rumble says full), so raise it yourself.
-- Whether RB shoots or passes, and at which cell, depends on driver 2's up cell and the half of the field the robot is on (see Up goal, shoot or pass, below).
+- Whether RB shoots or passes, and at which cell, depends on the half of the field the robot is on (see Up goal, shoot or pass, below).
 - LT counts as pressed past `MainTeleOp.TRIGGER_THRESHOLD` (0.5). RT, the D-pad, Circle, Square and Cross do nothing on driver 1.
 
 ## Driver 2 (gamepad2)
 
 | Input | Action |
 |---|---|
-| **LB** / **RB** | Pick the up cell: the HIVE cell on the driver's left / right. Red: LB = FAR, RB = AUDIENCE. Blue: LB = AUDIENCE, RB = FAR. Ignored without an alliance (only if something cleared the blue default) |
+| **LB** / **RB** | Nothing (they picked the up cell until Dec 11 2026) |
 | Left stick X | Turret trim while held: stick left = counter-clockwise, up to 4°/s at full stick (`MainTeleOp.TURRET_TRIM_RATE_DEG_PER_SEC`) |
 | Right stick Y | RPM trim while held: stick up = more, up to 75 RPM/s (`RPM_TRIM_RATE_PER_SEC`) |
 | D-pad down | Relocalize: **left** corner on our wall, intake facing the driver (`Corner.NEAR_LEFT`) |
@@ -50,7 +50,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 
 ## Up goal, shoot or pass
 
-The HIVE tips during the match, so one of our two cells is up. Its opening faces out along y, so it only scores from its own half of the field. Driver 2 tells the robot which cell is up (LB or RB). From then on the robot picks shoot or pass by itself, from the half it is on (`Field.cellForSide`; within `Field.CELL_SWITCH_BAND`, 6 in., of the center line it keeps the half it had, so it doesn't flicker):
+The HIVE tips during the match, so one of our two cells is up. Its opening faces out along y, so it only scores from its own half of the field. In Main TeleOp nobody tells the robot which cell is up (the team's choice, Dec 11 2026: no driver 2 button and no Limelight for this): it always shoots at the cell on its own half, so the drivers go to the up cell's half to score, and it never passes. Only Remote Tune's `upcell` command still sets an up cell (`Robot.upCell`); with one set, the robot picks shoot or pass by itself, from the half it is on (`Field.cellForSide`; within `Field.CELL_SWITCH_BAND`, 6 in., of the center line it keeps the half it had, so it doesn't flicker):
 
 | Situation | Firing does |
 |---|---|
@@ -65,7 +65,7 @@ The HIVE tips during the match, so one of our two cells is up. Its opening faces
 - Driving across the half line mid-burst closes the burst, since the wheel needs a different speed. The next burst starts when its own shot is ready.
 - Passes use `ShotTables.PASS_RPM` and `PASS_FEED_POWER`, which are placeholders (`TUNING_GUIDE.md`, step 7). A ball that leaves the field is a MAJOR FOUL (G405), so check them before relying on passes, or set `PASS_ENABLED` false. A pass outside the table's distances is out of range and doesn't fire.
 - The Driver Station shows one Goal line, also with `FULL_TELEMETRY` off:
-  - `Goal : not picked (D2 LB/RB) | own half (FAR)`: no up cell yet, so firing shoots at the cell on the robot's half (named at the end).
+  - `Goal : own half (FAR)`: no up cell (always, in Main TeleOp), so firing shoots at the cell on the robot's half (named at the end).
   - `Goal : FAR up | shooting`: the robot is on the up cell's half.
   - `Goal : FAR up | wrong half: passing`: it is on the other half, and firing passes.
   - `Goal : FAR up | wrong half, passing off`: it is on the other half, and firing does nothing.
@@ -79,7 +79,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 - Leaving the zone stops the rail at once, unless RB is held, as after letting go of RB.
 - Parked in the zone, the rail keeps feeding, so balls picked up there go straight through. That is on purpose.
 - The corners are `ShootingZone.RED_FAR_CORNERS` (Panels page "ShootingZone"), written for red with the FAR cell up: (48, 104), (68, 104), (90, 135), (26, 135). They are a placeholder (`TUNING_GUIDE.md`, step 12). The AUDIENCE cell's zone is the same shape mirrored across the center line (y), and blue's is mirrored across x. It is a mirror, not the 180° spin, since the cells keep their y for both alliances.
-- With the placeholder, near the short side the shot can be closer than `ShotTables.SHOT_MIN_DISTANCE` (20 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses shots outside 20 to 72 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
+- With the placeholder, in the zone's first 13 in. the shot is closer than `ShotTables.SHOT_MIN_DISTANCE` (30 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses shots outside 30 to 82 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
 - The Driver Station shows `Zone fire : OFF`, `Zone fire : ON, in zone` or `Zone fire : ON, out of zone`, also with `FULL_TELEMETRY` off. With `FULL_TELEMETRY` on, Panels' field page also draws the zone in yellow and the robot's outline, green in the zone and red outside it. The drawing is for practice only.
 
 ## Driver feedback
@@ -103,7 +103,7 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 From the 2026-27 Competition Manual (TU04). The code is built around them:
 
 - **Wired gamepads only.** Both plug into the Driver Hub by USB cable (R901). Wireless and Bluetooth gamepads are not allowed (R904). Any wired gamepad works, but the light only shows on PlayStation-style ones.
-- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up (always: to the aim's RPM, or `ShotTables.IDLE_RPM`). At the end of every OpMode `Robot.stop()` sets the shooter's power to 0 with the drive, intake and transfer, so the wheel only coasts during the AUTO to TELEOP transition.
+- **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. The one exception is a Zenith auto, which sends the flower intake up in INIT (R103 allows a servo set to a still position in INIT). Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up (always: to the aim's RPM, or `ShotTables.IDLE_RPM`). At the end of every OpMode `Robot.stop()` sets the shooter's power to 0 with the drive, intake and transfer, so the wheel only coasts during the AUTO to TELEOP transition.
 - **If INIT ever moves something** (R103 allows setting servos to a still position in INIT), it must be done before INIT ends, and after auto the drive team must wait until TELEOP has started before pressing INIT (G403). Check on the robot: `TUNING_GUIDE.md`, step 10.
 - **No endgame.** TELEOP is 2:00 with no named ENDGAME, and the code has no match timer. Watch the field clock for the 1:00 cue.
 - **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal and Zone fire lines and the loop time. The shooting zone drawing is Panels only, for practice.
@@ -136,7 +136,7 @@ For blue, write the red pose and let the code spin it. Don't use the visualizer'
 | Cells per HIVE | 2, one toward the far wall, one toward the audience; centers 30.88 in. apart along y |
 | Tilt when one cell is up | 30° |
 | Upward cell opening | the cell's outer end, tilted 30°: bottom 53.5 in. up, top 65.6 in.; 20 wide × 14 tall, 12 deep; side walls `Field.CELL_OPENING_HALF_WIDTH` (10) either side of the center |
-| Upward cell opening center, y | far cell 87.25, audience cell 54.25 (70.75 ± 16.5) |
+| Upward cell opening center, y | far cell 87.25, audience cell 54.25 (70.75 ± 16.5). This is the area center of the hole: it is house-shaped (straight sides to 59.8 in. up, then a 32.6° roof to a point), so the area center is 16.44 out in the CAD, while the box around the hole is centered 15.82 out and 59.47 up |
 | Lowest point of a HIVE | 30.6 in. up, so the robot fits under |
 
 **AprilTags** (under each cell, facing down): red far 30-33, red audience 34-37, blue audience 38-41, blue far 42-45.

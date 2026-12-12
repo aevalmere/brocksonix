@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * It does not spin forever: it turns between minDeg() and maxDeg(), the angles where both
  * servos stay inside MIN_SERVO_POSITION..MAX_SERVO_POSITION (an Axon past 0.98 misbehaves).
  * They are worked out from the numbers below every time, so a Panels edit moves them at once.
- * With the measured numbers that is about -54.5 to +393.2 degrees, more than a full turn.
+ * With the measured numbers that is about -206.6 to +250.6 degrees, more than a full turn.
  *
  * Angles are in degrees, relative to the robot: 0 = shooter points out the robot's front,
  * counter-clockwise positive. The servo position is CENTER_POSITION at 0 degrees, and moves
@@ -43,15 +43,16 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  */
 @Configurable
 public class Turret {
-    // Measured in Turret Test, raw mode (Dec 2026), turret's position for each angle:
-    //   0 deg (front) 0.15, 90 (left) 0.34, 180 (back) 0.53, 270 (right) 0.72, 360 (front) 0.91.
-    // All five lie on one straight line (0.19 per 90 degrees), so these two numbers fit them exactly.
+    // Measured in Turret Test, raw mode (Dec 11 2026, new shooter), turret's position for each angle:
+    //   -180 deg (back) 0.09, -90 (right) 0.27, 0 (front) 0.47, 90 (left) 0.65, 180 (back) 0.83.
+    // The steps aren't quite even (0.18, 0.20, 0.18, 0.18), so these two numbers are the best
+    // straight line through the five: each is within 0.008 (about 4 degrees) of it, the front the worst.
     // To measure again: note the position at each of the five, check they still step evenly, then
     // CENTER_POSITION = the 0 deg position and DEG_PER_POSITION = 90 / the step.
     /** Servo position at 0 degrees (shooter out the front). */
-    public static double CENTER_POSITION = 0.15;
-    /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.19 measured (about 473.7). */
-    public static double DEG_PER_POSITION = 90 / 0.19;
+    public static double CENTER_POSITION = 0.462;
+    /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.186 (about 483.9). */
+    public static double DEG_PER_POSITION = 90 / 0.186;
     /** False: a higher position turns the turret counter-clockwise (seen from above), as measured. */
     public static boolean REVERSED = false;
     /** True mirrors turret2's position (1 - position): turret2 is mounted facing the other way. */
@@ -121,6 +122,16 @@ public class Turret {
 
     public void resetTrim() {
         trimDeg = 0;
+    }
+
+    /** Remote Tune: the trim set to exactly this, degrees, not added. */
+    public void setTrim(double degrees) {
+        trimDeg = degrees;
+    }
+
+    /** The aim trim, degrees (driver 2's left stick, or Remote Tune). */
+    public double trimDeg() {
+        return trimDeg;
     }
 
     /** For setup only: send this servo position to both servos (turret2 through turret2Position). Pass null to go back to aiming. */

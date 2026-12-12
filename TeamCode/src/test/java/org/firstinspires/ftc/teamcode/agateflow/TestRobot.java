@@ -59,6 +59,8 @@ public final class TestRobot {
      */
     static final class Saved {
         private final double planTimeLimit = AgateFlow.PLAN_TIME_LIMIT_MS;
+        private final double staging = AgateFlow.STAGING_DISTANCE, stopNudge = AgateFlow.MAX_STOP_NUDGE;
+        private final boolean quickPark = ParkGuard.QUICK_PARK;
         private final double headingGain = DriveModel.HEADING_GAIN;
         private final double forwardNear = DriveModel.FORWARD_KP_NEAR, forwardFar = DriveModel.FORWARD_KP_FAR;
         private final double strafeNear = DriveModel.STRAFE_KP_NEAR, strafeFar = DriveModel.STRAFE_KP_FAR;
@@ -77,6 +79,9 @@ public final class TestRobot {
 
         void restore() {
             AgateFlow.PLAN_TIME_LIMIT_MS = planTimeLimit;
+            AgateFlow.STAGING_DISTANCE = staging;
+            AgateFlow.MAX_STOP_NUDGE = stopNudge;
+            ParkGuard.QUICK_PARK = quickPark;
             DriveModel.HEADING_GAIN = headingGain;
             DriveModel.FORWARD_KP_NEAR = forwardNear;
             DriveModel.FORWARD_KP_FAR = forwardFar;
@@ -114,6 +119,8 @@ public final class TestRobot {
     static Saved save() {
         Saved saved = new Saved();
         AgateFlow.PLAN_TIME_LIMIT_MS = 1e9;
+        // The simulated drivetrain is DriveModel itself, so its real/predicted time is 1, whatever the robot learned.
+        EtaCalibration.TIME_SCALE = 1.0;
         DriveModel.forgetReadings();
         Scheduler.reset();
         return saved;

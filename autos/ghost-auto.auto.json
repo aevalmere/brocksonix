@@ -1,0 +1,305 @@
+{
+  "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
+  "formatVersion": 4,
+  "name": "ghost-auto",
+  "title": "Ghost Auto",
+  "description": "Start in the far red corner (red wall and far wall), intake facing the far (left) wall, and stay out of the partner's way: wait 9 s there while the partner shoots and takes the first tip, the wheel already spinning and the turret already aimed for our shot. Then drive to the shoot stop 8 in short of the far-wall FLOWER, shoot the preload from there, lower the flower intake, push into the FLOWER (3 in further toward the wall than Solo Auto goes), back out, raise the flower intake and shoot again. Then, with the AUTO time left, Solo Auto's far-side sweep, intake first, each part ending early when storage is full: nose into the far wall between the FLOWER and the midline, back round the FLOWER, along the far wall to the red corner. The ParkGuard cuts it off and parks in the red LOADING ZONE when time runs short.",
+  "alliance": "RED",
+  "start": {
+    "pose": {
+      "xIn": -64.88,
+      "yIn": 62.76,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: waypoint cornerLeftIntakeToSideWall, field (5.87, 133.51, 90 deg): side on the red wall (Field.CENTER_TO_SIDE_WALL 5.87), intake front on the far wall (CENTER_TO_INTAKE_WALL 7.99). TODO(9) check the start on the field"
+    },
+    "holds": {
+      "pollen": 4
+    }
+  },
+  "steps": [
+    {
+      "id": "waitForPartner",
+      "kind": "wait",
+      "seconds": 9,
+      "notes": "The partner shoots and takes the first tip. The robot does not move; the wheel spins up and the turret aims for the shot from the shoot stop (TeamZenithRobot.presetNextShot), so the shot is ready when it gets there. Raise seconds to wait longer."
+    },
+    {
+      "id": "toShootStop",
+      "kind": "path",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 46.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), Solo Auto's shoot stop 8 in short of flowerLeftWall, about 32 in from the FAR cell (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Straight out of the corner to the shoot stop in front of the far-wall FLOWER, held at 90 the whole way (moving away from both walls, no turn)."
+    },
+    {
+      "id": "settleForPreload",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "On the shoot stop before the preload shot."
+    },
+    {
+      "id": "shootPreload",
+      "kind": "command",
+      "name": "shootPreload",
+      "timeoutS": 20,
+      "notes": "Fires the preload from the shoot stop, after the drive there. RobotCommands.shootPreload fires even if the beams read empty and waits up to PRELOAD_READY_TIMEOUT_MS 15 s for the wheel and turret; the 20 s timeout is a backstop."
+    },
+    {
+      "id": "flowerDownFar",
+      "kind": "command",
+      "name": "flowerDown",
+      "notes": "Flower intake down at the stop, before the drive in."
+    },
+    {
+      "id": "waitFlowerDownFar",
+      "kind": "wait",
+      "seconds": 0.8,
+      "notes": "Time for the flower intake to drop all the way before the robot moves."
+    },
+    {
+      "id": "settleForFarFlower",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "Square on the stop before the drive in, so the robot enters the FLOWER straight and centred."
+    },
+    {
+      "id": "intoFarFlower",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 57.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 128.16, 90 deg), IntakePoses.flowerPose(LEFT_WALL): 3 in further toward the wall than the flowerLeftWall waypoint Solo Auto uses, which stopped short here (Dec 10 2026). TODO(14) drive into a real FLOWER"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "endCondition": {
+        "condition": "stalled"
+      },
+      "notes": "Straight in, intake first, flower intake already down. Ends at the waypoint or as soon as the robot stops moving (stalled), so it never keeps pushing on the FLOWER."
+    },
+    {
+      "id": "fillAtFarFlower",
+      "kind": "command",
+      "name": "waitUntilFull",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "Waits for storage to fill, at most 1 s."
+    },
+    {
+      "id": "backToShootStop",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 46.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), Solo Auto's shoot stop 8 in short of flowerLeftWall, about 32 in from the FAR cell (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Straight back out 8 in to the shoot stop, flower intake still down."
+    },
+    {
+      "id": "settleForFarFlowerShot",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "On the shoot stop before the shot."
+    },
+    {
+      "id": "flowerUpFar",
+      "kind": "command",
+      "name": "flowerUp",
+      "notes": "Raises the flower intake once the robot is out of the FLOWER (waits RobotCommands.FLOWER_RAISE_MS)."
+    },
+    {
+      "id": "shootFarFlower",
+      "kind": "command",
+      "name": "shootAll",
+      "timeoutS": 9,
+      "notes": "Fires every stored ball. RobotCommands.shootAll ends itself: SHOOT_READY_TIMEOUT_MS 5 s to start feeding, then SHOOT_ALL_TIMEOUT_MS 3 s. The 9 s timeout is a backstop."
+    },
+    {
+      "id": "sweepToFarHotSpot",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "endCondition": {
+        "condition": "storageFull"
+      },
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -11.25,
+            "yIn": 41.25,
+            "headingRad": 1.5708,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (59.5, 112, 90 deg): between the far-wall FLOWER and the midline, facing the far wall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "From the shoot stop sideways and back a little, held at 90, to the start of Solo Auto's far-side sweep: between the far-wall FLOWER and the midline, facing the far wall."
+    },
+    {
+      "kind": "path",
+      "speedFraction": 0.3,
+      "endCondition": {
+        "condition": "storageFull"
+      },
+      "id": "sweepFarHotSpot",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -11.25,
+            "yIn": 62.75,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (59.5, 133.5, 90 deg): the intake front (7.99 in) reaches the far wall (141.49), so it touches it; any further and Zenith refuses it (PERIMETER). Was 133 (front 0.5 in short), SET FROM VIDEO"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Nose first into the far wall in front of the far cell, the densest part of dump 2 (the audience-side map mirrored). The FLOWER on the far wall blocks a lane along it here, so this is one pass straight in. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    },
+    {
+      "id": "sweepFarTurn",
+      "kind": "path",
+      "timeoutS": 3,
+      "speedFraction": 0.7,
+      "endCondition": {
+        "condition": "storageFull"
+      },
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -11.25,
+              "yIn": 43.25,
+              "provenance": "SET FROM VIDEO: .claude/sweep, field (59.5, 114): straight back out from the wall"
+            },
+            {
+              "xIn": -39.75,
+              "yIn": 43.25,
+              "provenance": "SET FROM VIDEO: .claude/sweep, field (31, 114): wide round the far-wall FLOWER (a tighter curve clipped it in the sim)"
+            }
+          ],
+          "to": {
+            "xIn": -38.75,
+            "yIn": 64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (32, 135.13, 180 deg): side 0.5 in off the far wall, back 6.2 in short of the far-wall FLOWER's foot"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.15,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 1.5708
+            }
+          },
+          {
+            "startT": 0.15,
+            "endT": 0.5,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.5708,
+              "toRad": 3.1416
+            }
+          },
+          {
+            "startT": 0.5,
+            "endT": 1,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 3.1416
+            }
+          }
+        ]
+      },
+      "notes": "Back out, round the far-wall FLOWER, onto the far wall on its red side, turning 90 to 180."
+    },
+    {
+      "kind": "path",
+      "speedFraction": 0.3,
+      "endCondition": {
+        "condition": "storageFull"
+      },
+      "id": "sweepFarWall",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -61.76,
+            "yIn": 64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (8.99, 135.13, 180 deg): the far red corner, the mirror of gardenEnd"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Along the far wall to the red corner, intake first. Ends next to the red LOADING ZONE, where the auto parks. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    }
+  ]
+}

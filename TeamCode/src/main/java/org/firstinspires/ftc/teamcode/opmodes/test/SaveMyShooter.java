@@ -32,7 +32,7 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Transfer;
  * WHEEL_ON: wheel on at TARGET_RPM and continuous fire: intake and transfer feed together at
  * FEED_POWER, and transfer2 runs forward at Transfer.TRANSFER2_SHOOT_POWER into the shooter.
  * Wheel off: the intake keeps running at FEED_POWER too (not Intake.COLLECT_POWER), the
- * transfer holds balls at Transfer.HOLD_POWER, and transfer2 runs backward
+ * transfer runs Transfer.SEAT_MS and then stops, and transfer2 runs backward
  * (Transfer.TRANSFER2_IDLE_POWER) to keep them out of the wheel.
  * Intake.MAX_POWER still caps the intake.
  *
@@ -70,6 +70,14 @@ public class SaveMyShooter extends LinearOpMode {
         BulkReads bulkReads = new BulkReads(hardwareMap);
         VoltageCache voltage = new VoltageCache(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap, voltage);
+        // The laptop reads and sets tuning values live (tools/tune_link.py); test OpModes only.
+        TuneLink link = new TuneLink("save-my-shooter").start();
+        link.setRowSource(new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                shooter.appendStreamRow(line);
+            }
+        });
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
@@ -79,61 +87,73 @@ public class SaveMyShooter extends LinearOpMode {
         screen.addLine("No gamepad: set WHEEL_ON, TARGET_RPM and FEED_POWER in Panels after Start.");
         screen.update();
 
-        waitForStart();
-        testPose.startOr(Corner.NEAR_RIGHT, ShooterTest.POSE_MAX_AGE_SEC);
-        while (opModeIsActive()) {
-            bulkReads.clear();
-            shooter.readSensors();
-            Pose pose = testPose.update();
-            boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
-            if (poseOk) cellSide = Field.cellForSide(pose.y(), cellSide);
-            Pose cell = Field.cellTarget(TestPose.alliance(), cellSide);
+        try {
+            waitForStart();
+            testPose.startOr(Corner.NEAR_RIGHT, ShooterTest.POSE_MAX_AGE_SEC);
+            while (opModeIsActive()) {
+                bulkReads.clear();
+                shooter.readSensors();
+                Pose pose = testPose.update();
+                boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
+                if (poseOk) cellSide = Field.cellForSide(pose.y(), cellSide);
+                Pose cell = Field.cellTarget(TestPose.alliance(), cellSide);
 
-            boolean fire = WHEEL_ON;
-            if (TARGET_RPM < 0) TARGET_RPM = 0;
-            if (!fire && MOTOR_TEST) {
-                shooter.setTestPower(MOTOR_TEST_POWER);
-            } else {
-                shooter.setTargetRpm(fire ? TARGET_RPM : 0);
+                boolean fire = WHEEL_ON;
+                if (TARGET_RPM < 0) TARGET_RPM = 0;
+                if (!fire && MOTOR_TEST) {
+                    shooter.setTestPower(MOTOR_TEST_POWER);
+                } else {
+                    shooter.setTargetRpm(fire ? TARGET_RPM : 0);
+                }
+
+                shooter.setFeeding(fire);
+                if (fire) {
+                    intake.feed(FEED_POWER);
+                    transfer.feed(FEED_POWER);
+                } else {
+                    intake.feed(FEED_POWER);
+                    transfer.collect(true);
+                }
+
+                shooter.update();
+
+                if (poseOk) {
+                    // The same distance Shooter Test and the shot solver use: to the shifted aim point.
+                    Pose aimPoint = ShotTables.shiftedAim(pose.x(), pose.y(), cell);
+                    double distance = Math.hypot(aimPoint.x() - pose.x(), aimPoint.y() - pose.y());
+                    screen.addData("LUT row", "{%.1f, %.0f},  // x %.1f y %.1f h %.0f, %s cell, wheel %.0f rpm",
+                            distance, TARGET_RPM, pose.x(), pose.y(), Math.toDegrees(pose.heading()),
+                            cellSide, shooter.rpm());
+                    screen.addData("SHOT_RPM there now", "%.0f", ShotTables.shotRpm(distance));
+                } else {
+                    screen.addLine("!! Pose is NaN: the Pinpoint is not reading. Check its cable and pods.");
+                }
+                testPose.addTelemetry(screen);
+                ShooterTest.drawField(poseOk ? pose : null, cell, null);
+                screen.addData("Wheel (WHEEL_ON)", fire ? "on, firing nonstop" : "off");
+                screen.addData("Target RPM (TARGET_RPM)", "%.0f, sent %.0f (slides down at Shooter.RAMP_DOWN_RPM_PER_SEC %.0f)",
+                        TARGET_RPM, shooter.sentRpm(), Shooter.RAMP_DOWN_RPM_PER_SEC);
+                screen.addData("Feed power, intake + transfer (FEED_POWER)", "%.2f", FEED_POWER);
+                screen.addData("Motor check (MOTOR_TEST, wheel off)", MOTOR_TEST && !fire
+                        ? String.format("on, %.2f power", MOTOR_TEST_POWER) : "off");
+                screen.addData("At speed", shooter.atSpeed());
+                screen.addData("Tune link", link.status());
+                shooter.addTelemetry(screen);
+                intake.addTelemetry(screen);
+                transfer.addTelemetry(screen);
+                screen.addData("Battery", "%.2f V", voltage.get());
+                screen.update();
+                link.update();
             }
-
-            if (fire) {
-                intake.feed(FEED_POWER);
-                transfer.feed(FEED_POWER);
-            } else {
-                intake.feed(FEED_POWER);
-                transfer.collect(true);
-            }
-
-            shooter.update();
-
-            if (poseOk) {
-                // The same distance Shooter Test and the shot solver use: to the shifted aim point.
-                Pose aimPoint = ShotTables.shiftedAim(pose.x(), pose.y(), cell);
-                double distance = Math.hypot(aimPoint.x() - pose.x(), aimPoint.y() - pose.y());
-                screen.addData("LUT row", "{%.1f, %.0f},  // x %.1f y %.1f h %.0f, %s cell, wheel %.0f rpm",
-                        distance, TARGET_RPM, pose.x(), pose.y(), Math.toDegrees(pose.heading()),
-                        cellSide, shooter.rpm());
-                screen.addData("SHOT_RPM there now", "%.0f", ShotTables.shotRpm(distance));
-            } else {
-                screen.addLine("!! Pose is NaN: the Pinpoint is not reading. Check its cable and pods.");
-            }
-            testPose.addTelemetry(screen);
-            ShooterTest.drawField(poseOk ? pose : null, cell, null);
-            screen.addData("Wheel (WHEEL_ON)", fire ? "on, firing nonstop" : "off");
-            screen.addData("Target RPM (TARGET_RPM)", "%.0f, sent %.0f (slides down at Shooter.RAMP_DOWN_RPM_PER_SEC %.0f)",
-                    TARGET_RPM, shooter.sentRpm(), Shooter.RAMP_DOWN_RPM_PER_SEC);
-            screen.addData("Feed power, intake + transfer (FEED_POWER)", "%.2f", FEED_POWER);
-            screen.addData("Motor check (MOTOR_TEST, wheel off)", MOTOR_TEST && !fire
-                    ? String.format("on, %.2f power", MOTOR_TEST_POWER) : "off");
-            screen.addData("At speed", shooter.atSpeed());
-            shooter.addTelemetry(screen);
-            intake.addTelemetry(screen);
-            transfer.addTelemetry(screen);
-            screen.addData("Battery", "%.2f V", voltage.get());
-            screen.update();
+        } finally {
+            link.close();
         }
         intake.stop();
         transfer.off();
+        shooter.stop();
+        if (Shooter.LOG) {
+            screen.addData("Shooter log", shooter.saveLog("savemyshooter"));
+            screen.update();
+        }
     }
 }

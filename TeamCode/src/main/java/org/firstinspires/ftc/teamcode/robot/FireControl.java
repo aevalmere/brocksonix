@@ -61,10 +61,13 @@ public class FireControl {
 
     // TODO(6): Main TeleOp: raise if bursts start while the turret is still settling.
     /** The shot must stay ready this long before a burst starts. */
-    public static double READY_HOLD_MS = 40;
+    // 0 since Dec 11 2026 (new shooter): no hold, the burst starts the first loop the shot is ready.
+    public static double READY_HOLD_MS = 0;
     // TODO(6): Main TeleOp, hold RB with 4 balls: watch the lowest RPM during the burst. Set this well past that sag, so a normal burst never pauses; lower it if the last balls of a burst fall short. 0 turns the check off.
     /** Mid-burst, the rail pauses while the wheel is more than this many RPM under its target. 0 = never. */
-    public static double BURST_RPM_FLOOR = 600;
+    // Measured Dec 10 2026 (Remote Tune, 4-ball bursts at 50.9 in): a burst sags about 200 RPM and balls more than about 100 under target fell short. At 600 the last ball missed; at 80 the rail paused through the sag (a burst took 1.6 s, not 0.75) and 4 of 4 scored.
+    // 0 (off) since Dec 11 2026: the new shooter should hold speed through a burst, so the rail never waits for the wheel.
+    public static double BURST_RPM_FLOOR = 0;
     // TODO(6): Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
     /**
      * A shot counts when the RPM falls this far below the highest reading of the last

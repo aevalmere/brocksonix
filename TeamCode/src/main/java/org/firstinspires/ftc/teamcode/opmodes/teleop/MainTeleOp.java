@@ -66,7 +66,7 @@ public class MainTeleOp extends LinearOpMode {
     public static double TRIGGER_THRESHOLD = 0.5;
 
     /** A slow loop counts as at most this long for the trims, so one stalled loop can't jump a trim. */
-    private static final double MAX_TRIM_LOOP_SEC = 0.1;
+    public static final double MAX_TRIM_LOOP_SEC = 0.1;
     /** Panels' PEDRO_PATHING picture is 144 across; ours is Field.SIZE (see PlanDrawing). Drawing only. */
     private static final double TO_PANELS = 144 / Field.SIZE;
 
@@ -99,11 +99,7 @@ public class MainTeleOp extends LinearOpMode {
         gamepad1.resetEdgeDetection();
         gamepad2.resetEdgeDetection();
 
-        if (savedPose != null) {
-            robot.setPose(savedPose, true);
-        } else if (RobotState.alliance != null) {
-            robot.setPose(Field.cornerPose(RobotState.alliance, Corner.NEAR_RIGHT), false);
-        }
+        startPose(robot, savedPose);
 
         ElapsedTime loopTimer = new ElapsedTime();
         ElapsedTime sinceTelemetry = new ElapsedTime();
@@ -112,8 +108,8 @@ public class MainTeleOp extends LinearOpMode {
             loopTimer.reset();
 
             // Same order as auto: buttons, then commands, then update applies both in this loop.
-            driverOne(gamepad1);
-            driverTwo(gamepad2, Math.min(loopMs / 1000, MAX_TRIM_LOOP_SEC));
+            driverOne(robot, gamepad1);
+            driverTwo(robot, feedback, gamepad2, Math.min(loopMs / 1000, MAX_TRIM_LOOP_SEC));
             Scheduler.execute();
             robot.update();
             feedback.update(robot.storage, robot.warnings());
@@ -136,13 +132,31 @@ public class MainTeleOp extends LinearOpMode {
         robot.stop();
     }
 
-    private void driverOne(Gamepad pad) {
+    /**
+     * The pose after init: the saved one (trusted), or with none the near-right corner, not
+     * trusted, so nothing fires until driver 2 relocalizes. Move Shot Tune starts the same way.
+     */
+    public static void startPose(Robot robot, Pose savedPose) {
+        if (savedPose != null) {
+            robot.setPose(savedPose, true);
+        } else if (RobotState.alliance != null) {
+            robot.setPose(Field.cornerPose(RobotState.alliance, Corner.NEAR_RIGHT), false);
+        }
+    }
+
+    /** Driver 1's sticks and buttons. Static, so Move Shot Tune drives and fires with exactly the same code. */
+    public static void driverOne(Robot robot, Gamepad pad) {
         // The alliance is never null now (RobotState.DEFAULT_ALLIANCE); the check stays as a cheap guard.
         robot.drive.drive(
                 -pad.left_stick_y,
                 -pad.left_stick_x,
                 -pad.right_stick_x,
                 RobotState.alliance != null ? RobotState.alliance : RobotState.DEFAULT_ALLIANCE);
+        driverOneButtons(robot, pad);
+    }
+
+    /** Driver 1's buttons without the sticks: Remote Tune uses this while the laptop drives. */
+    public static void driverOneButtons(Robot robot, Gamepad pad) {
 
         // These are set from the buttons every loop. A macro that sets one of them too
         // has to be OR-ed in here, or the button overwrites it on the next loop.
@@ -154,15 +168,8 @@ public class MainTeleOp extends LinearOpMode {
         if (pad.triangleWasPressed()) robot.zoneFire = !robot.zoneFire;
     }
 
-    private void driverTwo(Gamepad pad, double loopSec) {
-        // The cell that is up, as driver 2 sees it from the ALLIANCE AREA. Needs an alliance.
-        if (pad.leftBumperWasPressed() && RobotState.alliance != null) {
-            robot.upCell = Field.cellFromDriver(RobotState.alliance, true);
-        }
-        if (pad.rightBumperWasPressed() && RobotState.alliance != null) {
-            robot.upCell = Field.cellFromDriver(RobotState.alliance, false);
-        }
-
+    /** Driver 2's buttons: relocalize, trims. No up cell: the robot shoots at the cell on its own half. Move Shot Tune uses it too, and marks shots with buttons not used here. */
+    public static void driverTwo(Robot robot, Feedback feedback, Gamepad pad, double loopSec) {
         // Relocalize, with the robot pushed into the corner (or its intake flat on the side wall).
         // Left hand, left side: D-pad down = near corner, up = far corner, left = heading only.
         // Right hand, right side: Cross = near corner, Triangle = far corner, Circle = heading only.

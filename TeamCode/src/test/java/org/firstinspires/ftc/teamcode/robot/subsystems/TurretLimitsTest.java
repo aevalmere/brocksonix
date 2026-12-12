@@ -17,10 +17,13 @@ public class TurretLimitsTest {
     private static final double EPS = 1e-9;
     private static final double MEASURED_EPS = 1e-6;
 
-    /** Turret Test, raw mode (Dec 2026): {angle in degrees, turret's servo position}. */
+    /** Turret Test, raw mode (Dec 11 2026): {angle in degrees, turret's servo position}. */
     private static final double[][] MEASURED = {
-            {0, 0.15}, {90, 0.34}, {180, 0.53}, {270, 0.72}, {360, 0.91},
+            {-180, 0.09}, {-90, 0.27}, {0, 0.47}, {90, 0.65}, {180, 0.83},
     };
+    /** The two numbers are a straight-line fit, so each measured point is only close to it. */
+    private static final double FIT_POSITION = 0.0085;
+    private static final double FIT_DEG = 4.2;
 
     private double center, degPerPosition, turret2Offset, minServo, maxServo;
     private boolean reversed, turret2Reversed;
@@ -61,8 +64,8 @@ public class TurretLimitsTest {
     @Test
     public void allFiveMeasuredPointsMatch() {
         for (double[] point : MEASURED) {
-            assertEquals("position for " + point[0], point[1], Turret.positionFor(point[0]), MEASURED_EPS);
-            assertEquals("angle for " + point[1], point[0], Turret.angleFor(point[1]), MEASURED_EPS);
+            assertEquals("position for " + point[0], point[1], Turret.positionFor(point[0]), FIT_POSITION);
+            assertEquals("angle for " + point[1], point[0], Turret.angleFor(point[1]), FIT_DEG);
         }
     }
 
@@ -71,8 +74,8 @@ public class TurretLimitsTest {
         // turret2 = 1 - p + 0.015 <= 0.98 means p >= 0.035; turret <= 0.98 means p <= 0.98.
         assertEquals(0.035, Turret.minPosition(), EPS);
         assertEquals(0.98, Turret.maxPosition(), EPS);
-        assertEquals(-54.47, Turret.minDeg(), 0.01);
-        assertEquals(393.16, Turret.maxDeg(), 0.01);
+        assertEquals(-206.61, Turret.minDeg(), 0.01);
+        assertEquals(250.65, Turret.maxDeg(), 0.01);
         assertTrue(Turret.turret2Position(Turret.positionFor(Turret.minDeg())) <= 0.98 + EPS);
         assertTrue(Turret.turret2Position(Turret.positionFor(Turret.maxDeg())) <= 0.98 + EPS);
     }
@@ -93,34 +96,34 @@ public class TurretLimitsTest {
     }
 
     @Test
-    public void rightTheShortWayGoesToTwoSeventy() {
-        // -90 is below the low limit (about -54.5), so it can only be 270: position 0.72.
-        assertEquals(270, Turret.reachableAngle(-90, 0), EPS);
-        assertEquals(0.72, Turret.positionFor(Turret.reachableAngle(-90, 0)), MEASURED_EPS);
-        assertEquals(270, Turret.reachableAngle(-90, 300), EPS);
+    public void rightIsMinusNinetyOnly() {
+        // 270 is past the high limit (about 250.6), so right can only be -90: position near 0.27.
+        assertEquals(-90, Turret.reachableAngle(-90, 0), EPS);
+        assertEquals(0.27, Turret.positionFor(Turret.reachableAngle(-90, 0)), FIT_POSITION);
+        assertEquals(-90, Turret.reachableAngle(-90, 240), EPS);
     }
 
     @Test
     public void inTheOverlapItPicksTheNearerWay() {
-        // 20 is also reachable as 380.
-        assertEquals(380, Turret.reachableAngle(20, 380), EPS);
-        assertEquals(20, Turret.reachableAngle(20, 10), EPS);
+        // -160 is also reachable as 200.
+        assertEquals(200, Turret.reachableAngle(-160, 240), EPS);
+        assertEquals(-160, Turret.reachableAngle(-160, -150), EPS);
         assertEquals(-30, Turret.reachableAngle(-30, 0), EPS);
-        assertEquals(330, Turret.reachableAngle(-30, 250), EPS);
+        assertEquals(-200, Turret.reachableAngle(160, -190), EPS);
     }
 
     @Test
     public void lessThanATurnLeavesAGap() {
         // 0.6 limits both servos, and turret2 is mirrored: turret2 <= 0.6 means turret >= 0.415.
-        // That leaves 0.415..0.6, about 125.5 to 213.2 degrees.
+        // That leaves 0.415..0.6, about -22.7 to 66.8 degrees.
         Turret.MAX_SERVO_POSITION = 0.6;
         assertEquals(0.415, Turret.minPosition(), EPS);
         assertEquals(0.6, Turret.maxPosition(), EPS);
-        assertEquals(180, Turret.reachableAngle(180, 0), EPS);
-        assertEquals(200, Turret.reachableAngle(-160, 0), EPS);
-        assertTrue(Double.isNaN(Turret.reachableAngle(90, 0)));
-        assertEquals(Turret.minDeg(), Turret.nearestLimit(90), EPS);
-        assertEquals(Turret.maxDeg(), Turret.nearestLimit(-100), EPS);
+        assertEquals(30, Turret.reachableAngle(30, 0), EPS);
+        assertEquals(-10, Turret.reachableAngle(-10, 0), EPS);
+        assertTrue(Double.isNaN(Turret.reachableAngle(180, 0)));
+        assertEquals(Turret.maxDeg(), Turret.nearestLimit(90), EPS);
+        assertEquals(Turret.minDeg(), Turret.nearestLimit(-100), EPS);
     }
 
     @Test

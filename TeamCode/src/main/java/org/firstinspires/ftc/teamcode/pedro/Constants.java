@@ -42,7 +42,8 @@ public class Constants {
         c.offsetUnits.set(DistanceUnit.INCH);
     });
 
-    // Two ForesightTuner runs, blended by the battery voltage at init (ForesightTune.between).
+    // Three ForesightTuner runs, blended by the battery voltage at init (ForesightTune.between,
+    // between the two tunes on either side of that voltage).
     // To retune one, run the tuner, write down the resting voltage just before it, and copy each
     // printed number into the field ForesightTune names for it.
 
@@ -90,10 +91,35 @@ public class Constants {
         FULL_BATTERY.naturalStrafeDeceleration = 65.51209547490147;
     }
 
+    /**
+     * Third ForesightTuner run (Dec 10 2026), on a battery fresh off the charger: 13.6 V. Before it,
+     * a fresh battery drove on the 12.8 V numbers and overshot its stops.
+     */
+    public static final ForesightTune FRESH_BATTERY = new ForesightTune(13.6);
+    static {
+        FRESH_BATTERY.primaryForwardP = 0.3197576232080221;
+        FRESH_BATTERY.secondaryForwardP = 0.11814189769431345;
+        FRESH_BATTERY.primaryStrafeP = 0.4990647060915528;
+        FRESH_BATTERY.secondaryStrafeP = 0.18439107364628313;
+        FRESH_BATTERY.coastF = 0.009849601567980681;
+        FRESH_BATTERY.brakeF = 0.008372161332783578;
+        FRESH_BATTERY.headingP = 3.1205200159421285;
+        FRESH_BATTERY.headingBrakeA = 0.04235697979129346;
+        FRESH_BATTERY.headingBrakeB = 0.005587907798382404;
+        FRESH_BATTERY.linearBrakeForward = 0.14113951038965847;
+        FRESH_BATTERY.linearBrakeStrafe = 0.07843480405303747;
+        FRESH_BATTERY.quadraticBrakeForward = 8.565880153942829E-4;
+        FRESH_BATTERY.quadraticBrakeStrafe = 0.0017328718451552416;
+        FRESH_BATTERY.maxForwardVelocity = 91.01390097781004;
+        FRESH_BATTERY.maxStrafeVelocity = 73.31162040940657;
+        FRESH_BATTERY.naturalForwardDeceleration = 32.02449796325098;
+        FRESH_BATTERY.naturalStrafeDeceleration = 63.74308485638756;
+    }
+
     /** Resting battery voltage, read by readBattery() before anything moves. NaN until then. */
     private static double batteryVolts = Double.NaN;
 
-    /** Reads the battery voltage that foresightConfig() blends the two tunes by. create() calls it. */
+    /** Reads the battery voltage that foresightConfig() blends the tunes by. create() calls it. */
     public static double readBattery(HardwareMap h) {
         batteryVolts = h.voltageSensor.iterator().next().getVoltage();
         return batteryVolts;
@@ -108,11 +134,16 @@ public class Constants {
     // is written into the config, and if an OpMode stopped mid-path a shared config would keep that
     // limit until the app restarts.
     public static ForesightConfig foresightConfig() {
+        // Above the 12.8 V tune: between it and the fresh one. Otherwise (and with no reading) the lower pair.
+        if (batteryVolts > FULL_BATTERY.volts) {
+            return ForesightTune.between(FULL_BATTERY, FRESH_BATTERY, batteryVolts).toConfig();
+        }
         return ForesightTune.between(LOW_BATTERY, FULL_BATTERY, batteryVolts).toConfig();
     }
 
     public static Follower create(HardwareMap h) {
         readBattery(h);
-        return new Follower(new PinpointLocalizer(h, localizerConfig), new Mecanum(h, drivetrainConfig), new Foresight(foresightConfig()));
+        // GuardedLocalizer (ours) drops impossible Pinpoint frames, like a (0, 0, 0) after a stall.
+        return new Follower(new GuardedLocalizer(new PinpointLocalizer(h, localizerConfig)), new Mecanum(h, drivetrainConfig), new Foresight(foresightConfig()));
     }
 }

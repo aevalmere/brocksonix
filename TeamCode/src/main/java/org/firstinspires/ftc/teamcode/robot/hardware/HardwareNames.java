@@ -31,4 +31,7 @@ public final class HardwareNames {
     public static final String BEAM_SLOT_1 = "beamSlot1";
     public static final String BEAM_SLOT_3 = "beamSlot3";
     public static final String BEAM_FULL = "beamFull";
+
+    // Limelight 3A looking up at the HIVE (see HiveCamera). Optional: the robot runs without it.
+    public static final String LIMELIGHT = "limelight";
 }

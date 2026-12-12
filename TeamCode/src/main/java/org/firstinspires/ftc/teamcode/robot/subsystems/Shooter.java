@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.robot.hardware.MotorSetup;
 import org.firstinspires.ftc.teamcode.robot.hardware.CachedMotor;
 import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
@@ -42,28 +43,39 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * Call readSensors() at the start of each loop (after the bulk-read clear) and
  * update() at the end. That way atSpeed() and rpm() are this loop's values when
  * the loop decides whether to fire, not last loop's.
+ *
+ * With LOG on, update() also records one row per loop into a ShooterLog (target, RPM, the
+ * power sent, battery volts, feeding). saveLog() writes it to /sdcard/FIRST/shooterlogs/ at
+ * the end of the OpMode, for tools/shooter_tune.py to fit the gains (TUNING_GUIDE step 6).
  */
 @Configurable
 public class Shooter {
     // The motor stays FORWARD in the SDK. REVERSED flips the sign when power is written, so it
     // takes effect live. (The SDK's setDirection would also flip the encoder reading, which is why it isn't used.)
-    // TODO(6): Shooter Test, hold Square at low power: the wheel must turn the shooting direction. true is a guess for the new shooter.
-    public static boolean REVERSED = true;
+    // TODO(6): Shooter Test, hold Square at low power: the wheel must turn the shooting direction. false since Dec 11 2026 (the new shooter turned the wrong way with true).
+    public static boolean REVERSED = false;
     // TODO(6): RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
-    public static boolean ENCODER_REVERSED = true;
+    public static boolean ENCODER_REVERSED = false;
 
     /** Fixed friction push, the same at any target (only while the target is above 0). Ditto: none. */
-    public static double KF = 0;
+    // Measured Dec 10 2026 after the shooter rebuild (Shooter Tune over the tune link: the power it took to hold 2500, 3000, 3450, 3750 and 4100 RPM for 9 s each, as one straight line): 0.1085.
+    // Measured Dec 10 2026 (tune link autotune, staircase 0.3 to 0.8 and a coast-down, wheel fit G 421.1 RPM/V, c 528 RPM, tau 2.9 s): 0.10458.
+    public static double KF = 0.10458;
     // TODO(6): Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
     /**
      * Power per RPM of target: the power the wheel needs at that speed. Ditto's 0.000388 per tick/s
      * is 0.000181 per RPM (full power at about 5500 RPM). A bare 6000 RPM motor alone would need
      * about 1 / 6000; the flywheel's load needs a bit more.
      */
-    public static double KV = 0.000181;
+    // Measured Dec 10 2026, same holds: 0.0001817 (holding 3450 takes 0.73 power at 12 V; full power reaches about 4350 RPM at 12.3 V).
+    // Measured Dec 10 2026 (same autotune): 0.0001979. With it the wheel settles on target (+3 RPM) instead of 34 RPM under.
+    public static double KV = 0.0001979;
     // TODO(6): Raise until it gets back fast after a ball; lower if the power jumps around a lot at a steady target.
     /** Power per RPM of error. Ditto's 0.015 per tick/s = 0.007 per RPM: full power at about 140 RPM short. */
-    public static double KP = 0.007;
+    // Dec 10 2026, same run: 0.0038 to 0.0045 all beat 0.007 (half the power chatter); the reading is about 0.1 s late, which is what limits it.
+    // Measured Dec 10 2026 after the rebuild (steps 2500, 3200, 3750 with 6 s holds): 0.003 gets to a new target as fast as 0.0045 with a third less power swing; 0.007 overshot 100 RPM, 0.0018 was slower.
+    // Measured Dec 10 2026 (same autotune, steps 2500, 3200, 3750, 3200, 2500): 0.00354 scored best of 0.00296 to 0.00709; 0.00709 had twice the power chatter.
+    public static double KP = 0.00354;
     // TODO(6): Only if it still settles off target after KV and KP: raise a little until it reaches target.
     /** Power per RPM-second of built-up error. Ditto: none. */
     public static double KI = 0;
@@ -111,6 +123,23 @@ public class Shooter {
      */
     public static double RAMP_DOWN_RPM_PER_SEC = 3000;
 
+    /**
+     * A reading that jumps more than this many RPM in one loop is a glitch until it has lasted
+     * GLITCH_HOLD_MS: the last good reading is used meanwhile. Measured Dec 10 2026: with no ball
+     * near the wheel the reading jumped 200 to 450 RPM, up or down, for one 50 ms hub sample and
+     * came back, and each jump sent the power to 0 or to full. A ball takes the reading down in
+     * steps of 43 to 86 a loop, so it passes. 0 = no filter.
+     */
+    public static double GLITCH_RPM = 150;
+    /** How long a jump must last before it is believed. The hub's speed covers its last 50 ms. */
+    public static double GLITCH_HOLD_MS = 60;
+
+    /**
+     * Record every loop for tools/shooter_tune.py (ShooterLog). Recording only fills memory made
+     * at construction; the file is written once, at the end of the OpMode, on its own thread.
+     */
+    public static boolean LOG = true;
+
     // Runaway watchdog. With the encoder unplugged (RPM reads 0) or ENCODER_REVERSED wrong
     // (RPM reads negative), the controller thinks the wheel is stuck and holds full power forever.
     // If the power stays above WATCHDOG_POWER for WATCHDOG_MS while the signed RPM is below
@@ -122,8 +151,9 @@ public class Shooter {
     public static double WATCHDOG_MS = 500;
     public static double WATCHDOG_MIN_RPM = 100;
 
-    // Encoder counts per turn of a bare goBILDA 6000 RPM motor. The wheel is driven 1:1 (ROBOT.md),
-    // so motor RPM is wheel RPM; a belt or gears between them would need their ratio in readSensors().
+    // Encoder counts per turn of a bare goBILDA 6000 RPM motor. Every RPM in the code is the motor's.
+    // Since the Dec 10 2026 rebuild the wheel turns at 80/83 of it (20:20 belt, then 80:83; ROBOT.md),
+    // so 3450 here is about 3325 at the wheel. The shot tables are measured in motor RPM, so no ratio is applied.
     // getVelocity() is ticks per second over the hub's last 50 ms, so it moves in steps of
     // 20 ticks/s: 20 * 60 / 28 = about 43 RPM per step. Full speed is 2800 ticks/s, far under
     // 32767, where the hub's 16-bit velocity would wrap around.
@@ -142,6 +172,8 @@ public class Shooter {
     private final VoltageCache voltage;
     private final ElapsedTime runawayFor = new ElapsedTime();
     private final ElapsedTime loopTimer = new ElapsedTime();
+    private final ElapsedTime jumpFor = new ElapsedTime();
+    private boolean jumping = false;
 
     private double targetRpm = 0;
     // The target the controller follows: equal to the true target, except after the true target
@@ -161,13 +193,20 @@ public class Shooter {
     private boolean wasRunaway = false;
     private boolean watchdogTripped = false;
 
+    private final ShooterLog log = new ShooterLog();
+    private final ElapsedTime logClock = new ElapsedTime();
+    private boolean feeding = false;
+    private int tunePhase = 0;
+    // The last loop's power, shooting direction positive, and a clock from construction: TuneLink's stream row.
+    private double lastOutput = 0;
+    private final ElapsedTime streamClock = new ElapsedTime();
+
     public Shooter(HardwareMap hardwareMap, VoltageCache voltage) {
         this.voltage = voltage;
         encoderMotor = hardwareMap.get(DcMotorEx.class, HardwareNames.SHOOTER_MOTOR);
         encoderMotor.setDirection(DcMotorSimple.Direction.FORWARD);
         // TODO(6): Shooter Test, wheel on: D-pad down once or twice and time the 100 to 200 RPM coast-down. Driving toward the HIVE and trimming down both lower the target, and atSpeed() holds off a burst until the wheel gets there. If that takes too long, tell the programmers to add braking or a small reverse power.
-        encoderMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        encoderMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        MotorSetup.configure(encoderMotor, DcMotor.ZeroPowerBehavior.FLOAT, DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         motor = new CachedMotor(encoderMotor, MIN_POWER_CHANGE);
     }
 
@@ -204,6 +243,16 @@ public class Shooter {
         trimRpm = 0;
     }
 
+    /** Remote Tune: the trim set to exactly this, not added. */
+    public void setTrim(double rpm) {
+        trimRpm = rpm;
+    }
+
+    /** The RPM trim (driver 2's right stick, or Remote Tune), added to every target above 0. */
+    public double trimRpm() {
+        return trimRpm;
+    }
+
     public double effectiveTargetRpm() {
         return targetRpm > 0 ? targetRpm + trimRpm : 0;
     }
@@ -222,6 +271,38 @@ public class Shooter {
         return target > 0 && Math.abs(rpm - target) < RPM_TOLERANCE;
     }
 
+    /** For the log only: true while the rail pushes balls into the wheel. Set it every loop before update(). */
+    public void setFeeding(boolean feeding) {
+        this.feeding = feeding;
+    }
+
+    /** For the log only: Shooter Tune's phase (1 to 4). Every other OpMode leaves it at 0. */
+    public void setLogPhase(int phase) {
+        tunePhase = phase;
+    }
+
+    /**
+     * This loop's row in ShooterLog's columns (ShooterLog.HEADER), for TuneLink's stream. Call it
+     * after update(). The time is seconds since this Shooter was built, not the log's clock.
+     */
+    public void appendStreamRow(StringBuilder line) {
+        ShooterLog.appendRow(line, streamClock.seconds(), openLoop ? 0 : effectiveTargetRpm(), sentRpm, rpm,
+                lastOutput, voltage.get(), feeding ? 1 : 0, openLoop ? 1 : 0, tunePhase);
+    }
+
+    /** The rows recorded so far. */
+    public ShooterLog log() {
+        return log;
+    }
+
+    /**
+     * Writes the log to /sdcard/FIRST/shooterlogs/ in the background (ShooterLog.saveInBackground),
+     * once, at the end of the OpMode. Returns what it did, for telemetry. tag goes in the file name.
+     */
+    public String saveLog(String tag) {
+        return log.saveInBackground(tag);
+    }
+
     /** True once the runaway watchdog has shut the shooter off. It stays off until the OpMode restarts. */
     public boolean watchdogTripped() {
         return watchdogTripped;
@@ -230,7 +311,22 @@ public class Shooter {
     /** Reads the wheel speed. Call it at the start of the loop, after the bulk-read clear, before anything uses rpm() or atSpeed(). */
     public void readSensors() {
         double ticksPerSecond = encoderMotor.getVelocity();
-        rpm = (ENCODER_REVERSED ? -ticksPerSecond : ticksPerSecond) * 60 / TICKS_PER_REV;
+        double raw = (ENCODER_REVERSED ? -ticksPerSecond : ticksPerSecond) * 60 / TICKS_PER_REV;
+        boolean jump = isJump(raw, rpm, GLITCH_RPM);
+        if (jump && !jumping) jumpFor.reset();
+        jumping = jump;
+        rpm = withoutGlitch(raw, rpm, jump ? jumpFor.milliseconds() : 0, GLITCH_RPM, GLITCH_HOLD_MS);
+    }
+
+    /** True when the new reading is more than glitchRpm from the last one used. Never with glitchRpm 0 or a NaN. */
+    static boolean isJump(double raw, double last, double glitchRpm) {
+        return glitchRpm > 0 && Math.abs(raw - last) > glitchRpm;
+    }
+
+    /** The reading to use: the new one, or the last one while a jump is younger than holdMs. */
+    static double withoutGlitch(double raw, double last, double jumpedForMs, double glitchRpm, double holdMs) {
+        if (isJump(raw, last, glitchRpm) && jumpedForMs <= holdMs) return last;
+        return raw;
     }
 
     /** Works out the motor power from the rpm that readSensors() read, and writes it. Call it at the end of the loop. */
@@ -264,6 +360,26 @@ public class Shooter {
             output = 0;
         }
         motor.setPower(REVERSED ? -output : output);
+        lastOutput = output;
+        if (LOG) record(output);
+    }
+
+    /** One row for the log: the power just sent, shooting direction positive. */
+    private void record(double output) {
+        if (log.size() == 0) {
+            // The gains the run started with. The log's clock starts here too.
+            logClock.reset();
+            log.setSetting("KF", KF);
+            log.setSetting("KV", KV);
+            log.setSetting("KP", KP);
+            log.setSetting("KI", KI);
+            log.setSetting("KD", KD);
+            log.setSetting("MIN_POWER", MIN_POWER);
+            log.setSetting("RPM_TOLERANCE", RPM_TOLERANCE);
+            log.setSetting("NOMINAL_VOLTS", VoltageCache.NOMINAL_VOLTS);
+        }
+        log.add(logClock.seconds(), openLoop ? 0 : effectiveTargetRpm(), sentRpm, rpm, output,
+                voltage.get(), feeding, openLoop, tunePhase);
     }
 
     /** PID plus the feedforward (kF, kV) and kA, times voltage compensation, 0 to 1. Adds to the integral unless the power is already at a limit. */
@@ -355,6 +471,9 @@ public class Shooter {
         } else {
             telemetry.addData("Shooter power", "%.2f (target changing %+.0f rpm/s)", power, targetRate);
             telemetry.addData("Shooter parts", "F %.2f  P %.2f  I %.2f  D %.2f", partF, partP, partI, partD);
+        }
+        if (LOG && log.isFull()) {
+            telemetry.addLine("Shooter log full (" + log.size() + " rows): no longer recording.");
         }
         if (watchdogTripped) {
             telemetry.addData("SHOOTER OFF", "Power was over %.2f for %.0f ms but RPM stayed under %.0f. "

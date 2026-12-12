@@ -54,15 +54,16 @@ public class ShotSolver {
     public static double RELEASE_LATENCY_SEC = 0.03;
     // TODO(11): With LEAD and PREDICT on, drive past the HIVE, brake hard and fire as it stops. Lands behind the cell (along the way it drove) = raise it; ahead = lower it.
     /** How old Pedro's velocity is (it's smoothed). PREDICT moves it forward this much using the acceleration. */
-    public static double VELOCITY_LATENCY_SEC = 0.06;
+    // Measured Dec 10 2026 (3 Remote Tune lag drills, tools/sotm_tune.py): Pedro's velocity is 0 ms behind the pose.
+    public static double VELOCITY_LATENCY_SEC = 0.0;
     // TODO(11): Only if the aim twitches while driving at a steady speed: raise ACCEL_FILTER toward 0.9, or set this false.
     /** PREDICT uses the acceleration. Off: constant velocity, and VELOCITY_LATENCY_SEC does nothing. */
     public static boolean USE_ACCEL = true;
     /** Smoothing for the acceleration: 0 = none, closer to 1 = smoother but slower to see a brake. */
-    public static double ACCEL_FILTER = 0.7;
+    public static double ACCEL_FILTER = 0.8;
     // TODO(11): Only if hard brakes still land behind the cell after VELOCITY_LATENCY_SEC: raise it toward DriveModel.TRACTION_ACCEL.
     /** Biggest believable acceleration, in/s². A bigger change from one loop to the next is cut down to this. */
-    public static double MAX_ACCEL = 200;
+    public static double MAX_ACCEL = 560;
     // TODO(11): Only if PREDICT's turret aim lags when the robot starts or stops spinning hard: raise it. If the aim twitches while turning steadily, lower it.
     /** The same for turning, rad/s². */
     public static double MAX_ANGULAR_ACCEL = 20;
@@ -131,6 +132,11 @@ public class ShotSolver {
      * Ditto showed the same): the velocity LEAD used, next to the measured one. Braking hard to a
      * stop, the used one should drop to about 0 while the measured one still lags behind.
      */
+    /** The velocity LEAD used in the last shot solve (the predicted one with PREDICT on), for the move shot log. */
+    public Velocity lastLaunchVelocity() {
+        return lastLaunchVelocity;
+    }
+
     public void addTelemetry(Telemetry telemetry, Velocity measured) {
         telemetry.addData("Move shot", "lead velocity %.0f, %.0f in/s (measured %.0f, %.0f), accel %.0f, %.0f in/s^2",
                 lastLaunchVelocity.vx, lastLaunchVelocity.vy, measured.vx, measured.vy, motion.ax(), motion.ay());

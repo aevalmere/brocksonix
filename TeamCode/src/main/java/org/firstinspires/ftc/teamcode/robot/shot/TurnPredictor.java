@@ -34,10 +34,12 @@ public class TurnPredictor {
     public static boolean ENABLED = true;
     // TODO(11): Continuous Test, robot on the field: hold the turn stick fully (no drive stick, slow mode off) and read "Yaw rate measured" once it is steady.
     /** How fast the robot turns at full turn power, deg/s. */
-    public static double MAX_TURN_RATE_DEG_PER_SEC = 360;
+    // Measured Dec 10 2026 (Remote Tune turnmodel drill, tools/sotm_tune.py A4): 633 deg/s, fit explains 98%.
+    public static double MAX_TURN_RATE_DEG_PER_SEC = 633;
     // TODO(11): Continuous Test: snap the turn stick fully and back. "Yaw rate predicted" should rise and fall with "Yaw rate measured": raise this if predicted gets there first, lower it if measured does.
     /** Seconds for the robot to close 63% of the gap to a new turn rate. */
-    public static double TURN_TIME_CONSTANT_SEC = 0.15;
+    // Measured in the same drill: 0.128 s.
+    public static double TURN_TIME_CONSTANT_SEC = 0.128;
     // TODO(11): Continuous Test, tracking on: turn in place. Raise until the orange turret line stops trailing the yellow line, lower if it runs ahead.
     /** How far ahead to predict, seconds: the turret's own delay (servo travel included). */
     public static double LEAD_SEC = 0.08;

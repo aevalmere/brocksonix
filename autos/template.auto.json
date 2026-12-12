@@ -38,8 +38,8 @@
       "id": "shootPreload",
       "kind": "command",
       "name": "shootAllWithRetry",
-      "timeoutS": 7.5,
-      "notes": "AutoTemplate's commands.shootAllWithRetry(). It stops itself within 6.2 s (SHOOT_ALL_TIMEOUT_MS, one retry); the 7.5 s timeout is a backstop."
+      "timeoutS": 17,
+      "notes": "AutoTemplate's commands.shootAllWithRetry(). It stops itself within 16.2 s (SHOOT_READY_TIMEOUT_MS and SHOOT_ALL_TIMEOUT_MS, one retry); the 17 s timeout is a backstop."
     }
   ]
 }

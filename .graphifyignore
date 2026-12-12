@@ -1,0 +1,14 @@
+﻿# graphify scope: team code and docs only
+FtcRobotController/
+build/
+TeamCode/build/
+libs/
+gradle/
+.gradle/
+.idea/
+.github/
+autos/.renders/
+README.md
+LICENSE
+TODO_LIST.md
+doc/

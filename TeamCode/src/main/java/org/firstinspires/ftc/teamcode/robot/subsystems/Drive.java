@@ -10,6 +10,7 @@ import com.pedropathing.math.Velocity;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.field.Alliance;
+import org.firstinspires.ftc.teamcode.pedro.GuardedLocalizer;
 import org.firstinspires.ftc.teamcode.util.Angles;
 import org.firstinspires.ftc.teamcode.util.DriveCurve;
 
@@ -218,5 +219,10 @@ public class Drive {
         telemetry.addData("Follower mode", follower.mode());
         telemetry.addData("Heading hold", !HOLD_HEADING ? "off"
                 : Double.isNaN(heldHeading) ? "not holding" : String.format("%.1f°", Math.toDegrees(heldHeading)));
+        if (follower.localizer instanceof GuardedLocalizer) {
+            int dropped = ((GuardedLocalizer) follower.localizer).rejectedFrames();
+            // TUNING_GUIDE step 2: more than a few means checking the Pinpoint's I2C cable and port.
+            if (dropped > 0) telemetry.addLine("Pinpoint: " + dropped + " bad frames dropped");
+        }
     }
 }

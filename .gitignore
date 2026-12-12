@@ -85,3 +85,6 @@ research/
 
 # Zenith: rendered pictures of autos (local scratch)
 autos/.renders/
+
+# Python caches from tools/
+__pycache__/

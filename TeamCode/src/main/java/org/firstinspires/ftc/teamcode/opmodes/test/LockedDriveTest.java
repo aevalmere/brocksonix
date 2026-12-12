@@ -53,8 +53,8 @@ public class LockedDriveTest extends LinearOpMode {
         TestPose testPose = new TestPose(drive, gamepad1, gamepad2);
 
         screen.addLine(testPose.startDescription());
-        screen.addData("Foresight", "blended for %.2f V (tunes: %.1f V and %.1f V)",
-                Constants.batteryVolts(), Constants.LOW_BATTERY.volts, Constants.FULL_BATTERY.volts);
+        screen.addData("Foresight", "blended for %.2f V (tunes: %.1f, %.1f and %.1f V)",
+                Constants.batteryVolts(), Constants.LOW_BATTERY.volts, Constants.FULL_BATTERY.volts, Constants.FRESH_BATTERY.volts);
         screen.addLine("Ready. Robot still during init (the Pinpoint calibrates).");
         screen.update();
 

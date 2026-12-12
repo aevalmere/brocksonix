@@ -64,7 +64,10 @@ public class OutlineFitTest {
         Pose start = new Pose(40, 100, Math.PI);
         Route route = new Route().to(6.2, 100, 90).heading(Heading.between(0.8, 1));
 
+        // Without holdEnd, and without the staging spot or moved stop that rescue a leg with no way in.
         AgateFlow.MAX_END_HOLD = 0;
+        AgateFlow.STAGING_DISTANCE = 0;
+        AgateFlow.MAX_STOP_NUDGE = 0;
         TestRobot without = new TestRobot();
         assertFalse("without holdEnd there is no way in", without.plan(without.agateFlow(), start, route, Alliance.RED).ok());
 
@@ -115,9 +118,19 @@ public class OutlineFitTest {
     public void aTurnInPlaceThatWouldHitTheWallIsRefused() {
         // Side-on against the red wall, asked to face away: its back corners would swing into the wall.
         TestRobot robot = new TestRobot();
+        AgateFlow.STAGING_DISTANCE = 0;
+        AgateFlow.MAX_STOP_NUDGE = 0;
         Plan plan = robot.plan(robot.agateFlow(), new Pose(7, 100, Math.PI / 2), new Route().to(7, 100, 0), Alliance.RED);
         assertFalse(plan.ok());
         assertTrue(plan.problem, plan.problem.contains("Turning in place"));
+        // With the rescue on, it drives out to turn where there is room and comes back.
+        AgateFlow.STAGING_DISTANCE = 18;
+        AgateFlow.MAX_STOP_NUDGE = 3;
+        Plan rescued = robot.plan(robot.agateFlow(), new Pose(7, 100, Math.PI / 2), new Route().to(7, 100, 0), Alliance.RED);
+        assertTrue(rescued.toString(), rescued.ok());
+        Pose end = rescued.legs.get(rescued.legs.size() - 1).end;
+        assertEquals(0, end.heading(), 1e-6);
+        assertTrue("ended at " + end, Math.abs(end.x() - 7) <= AgateFlow.MAX_STOP_NUDGE + 1e-6 && Math.abs(end.y() - 100) < 1e-6);
         // Turning the other way round the same spot is fine (side-on to side-on, through facing away from the wall).
         Plan fine = robot.plan(robot.agateFlow(), new Pose(12, 100, Math.PI / 2), new Route().to(12, 100, 0), Alliance.RED);
         assertTrue(fine.toString(), fine.ok());

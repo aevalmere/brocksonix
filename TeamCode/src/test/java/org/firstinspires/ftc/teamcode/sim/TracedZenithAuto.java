@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.sim;
 
 import com.pedropathing.ivy.Command;
+import org.firstinspires.ftc.teamcode.agateflow.ParkGuard;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 
@@ -23,12 +24,13 @@ import java.io.UncheckedIOException;
  * A Zenith auto OpMode as zenith deploy writes one (a ZenithAuto naming a file and
  * TeamZenithRobot), with four changes for the sim:
  * - Robot gets SimFollower's follower (buildRobot), since Constants.create() needs the real hardware.
- * - No ParkGuard (parkGuardOn): it plans on AgateFlow's own thread.
+ * - The ParkGuard parks with QuickPath, its estimates made on the loop's thread
+ *   (ParkGuard.QUICK_SAME_THREAD), since the sim allows no other threads.
  * - Every step is wrapped to record when it starts and ends. It wraps
  *   TeamZenithRobot.step, so paths keep their default timeout.
  * - Each loop records where the follower thinks the robot is, where it really is
  *   (RobotSim.truth), the balls held and launched, and each shot Robot counts. Once
- *   the routine has finished it stops itself, and the trace is written.
+ *   the routine has finished and the park is done it stops itself, and the trace is written.
  *
  * SimLoop builds this class itself, in a class loader of its own (OpModeRunner.forTeamClass),
  * so ZenithAutoHeadlessTest hands it everything through OpMode.blackboard, as SDK and
@@ -46,6 +48,8 @@ public class TracedZenithAuto extends ZenithAuto {
     static final String TRUTH = "sim.truth";
     /** Set true here once runOpMode() returns, so the test stops the world with the OpMode. */
     static final String ENDED = "sim.ended";
+    /** The last pose Robot.aimFrom held (x, y, heading on our field), so the test can check the preset. */
+    static final String AIM_FROM = "sim.aimFrom";
 
     private AutoTraceWriter trace;
     private double[] truth;
@@ -53,6 +57,7 @@ public class TracedZenithAuto extends ZenithAuto {
     private boolean mirrorBack;
     private long startNanos;
     private int lastHeld = -1, lastLaunched = 0, lastShotsCounted = 0;
+    private String lastAim = "";
 
     @Override
     protected String autoName() {
@@ -70,10 +75,12 @@ public class TracedZenithAuto extends ZenithAuto {
         return simRobot;
     }
 
-    /** No ParkGuard in the sim yet: AgateFlow plans on its own thread, and failOnOpModeThreads would fail the run. */
+    /** The quick park only, on this thread: AgateFlow plans on its own thread, and failOnOpModeThreads would fail the run. */
     @Override
     protected boolean parkGuardOn() {
-        return false;
+        ParkGuard.QUICK_PARK = true;
+        ParkGuard.QUICK_SAME_THREAD = true;
+        return true;
     }
 
     @Override
@@ -115,6 +122,12 @@ public class TracedZenithAuto extends ZenithAuto {
         }
         // Robot's own shot counter (FireControl's RPM dips), to set beside the balls really launched.
         for (; lastShotsCounted < simRobot.shotsFired(); lastShotsCounted++) trace.event("shotCounted");
+        // How the turret and wheel are being aimed, each time it changes (TeamZenithRobot.presetNextShot).
+        String aim = simRobot.wheelOff ? "wheelOff" : simRobot.aimFrom != null ? "aimPreset" : "aimLive";
+        if (!aim.equals(lastAim)) trace.event(aim);
+        lastAim = aim;
+        Pose aimFrom = simRobot.aimFrom;
+        if (aimFrom != null) blackboard.put(AIM_FROM, new double[] {aimFrom.x(), aimFrom.y(), aimFrom.heading()});
     }
 
     /** A pose in Zenith's frame, mirrored back into the file's alliance when the run is for the other one. */
@@ -150,7 +163,9 @@ public class TracedZenithAuto extends ZenithAuto {
         public void afterLoop(AutoFromFile opMode) {
             super.afterLoop(opMode);
             record();
-            if (!Scheduler.isRunning(routine())) requestOpModeStop();
+            // Once the routine is over, run on until the park (if any) is done, so the trace shows it.
+            ParkGuard park = parkGuard();
+            if (!Scheduler.isRunning(routine()) && (park == null || park.done())) requestOpModeStop();
         }
     }
 }

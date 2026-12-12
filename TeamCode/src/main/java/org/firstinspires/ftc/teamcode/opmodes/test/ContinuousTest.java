@@ -52,11 +52,10 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * - Otherwise they collect, and transfer2 runs backward (Transfer.TRANSFER2_IDLE_POWER) to
  *   hold the balls back. The intake runs until storage is full (Storage.isFull(): all
  *   three beams blocked), then stops, and runs again as soon as any beam clears. The
- *   transfer runs until the slot 1 beam sees a ball, then holds it at Transfer.HOLD_POWER
- *   against transfer2 (Transfer.collect, as in the match; set HOLD_POWER to 0 for a dead
- *   stop). When slot 1 clears (a ball was shot), it runs again and brings the next ball up.
+ *   transfer runs until the slot 1 beam sees a ball and for Transfer.SEAT_MS after, then
+ *   sits at 0 (Transfer.collect, as in the match). When slot 1 clears (a ball was shot), it runs again and brings the next ball up.
  * Storage needs all three beams. With one missing the Intake and Transfer lines say which:
- * the intake always collects, and the transfer holds at HOLD_POWER against transfer2.
+ * the intake always collects, and the transfer stops after Transfer.SEAT_MS.
  * The "Intake" and "Transfer" lines say what each motor is doing and why.
  *
  * Wheel: Cross turns it on and off. It runs closed loop at the RPM for the distance
@@ -112,6 +111,14 @@ public class ContinuousTest extends LinearOpMode {
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap, voltage);
+        // The laptop reads and sets tuning values live (tools/tune_link.py); test OpModes only.
+        TuneLink link = new TuneLink("continuous-test").start();
+        link.setRowSource(new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                shooter.appendStreamRow(line);
+            }
+        });
         Turret turret = new Turret(hardwareMap);
         // The same driver object the localizer uses, only for its status and Share's reset.
         GoBildaPinpointDriver pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, Constants.localizerConfig.name.get());
@@ -130,168 +137,176 @@ public class ContinuousTest extends LinearOpMode {
         screen.addLine("Ready. The turret tracks the goal from Start. Cross: wheel on. Hold RB: fire. Square: tracking off/on.");
         screen.update();
 
-        waitForStart();
-        gamepad1.resetEdgeDetection();
-        testPose.start();
-        Alliance alliance = TestPose.alliance();
-        boolean wheelOn = false;
-        // On from Start: the turret follows the goal without a button.
-        boolean tracking = true;
-        boolean fieldCentric = true;
-        ShotSolver solver = new ShotSolver();
-        TurnPredictor turnPredictor = new TurnPredictor();
-        ElapsedTime loopTimer = new ElapsedTime();
-        double lastHeading = 0;
-        boolean hadHeading = false;
-        double measuredYawRate = 0;
-        double tableRpm = 0; // the last good one, kept if the pose goes NaN
-        double rpmTrim = 0;
+        try {
+            waitForStart();
+            gamepad1.resetEdgeDetection();
+            testPose.start();
+            Alliance alliance = TestPose.alliance();
+            boolean wheelOn = false;
+            // On from Start: the turret follows the goal without a button.
+            boolean tracking = true;
+            boolean fieldCentric = true;
+            ShotSolver solver = new ShotSolver();
+            TurnPredictor turnPredictor = new TurnPredictor();
+            ElapsedTime loopTimer = new ElapsedTime();
+            double lastHeading = 0;
+            boolean hadHeading = false;
+            double measuredYawRate = 0;
+            double tableRpm = 0; // the last good one, kept if the pose goes NaN
+            double rpmTrim = 0;
 
-        while (opModeIsActive()) {
-            double dt = loopTimer.seconds();
-            loopTimer.reset();
+            while (opModeIsActive()) {
+                double dt = loopTimer.seconds();
+                loopTimer.reset();
 
-            // Read: everything this loop decides from is this loop's.
-            bulkReads.clear();
-            if (storage != null) storage.update();
-            shooter.readSensors();
-            turret.readSensors();
-            // Robot must be still: the Pinpoint zeroes its gyro while it calibrates.
-            if (gamepad1.shareWasPressed()) testPose.resetPinpoint(pinpoint, PINPOINT_RESET_WAIT_SEC);
-            Pose pose = testPose.update();
-            boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
+                // Read: everything this loop decides from is this loop's.
+                bulkReads.clear();
+                if (storage != null) storage.update();
+                shooter.readSensors();
+                turret.readSensors();
+                // Robot must be still: the Pinpoint zeroes its gyro while it calibrates.
+                if (gamepad1.shareWasPressed()) testPose.resetPinpoint(pinpoint, PINPOINT_RESET_WAIT_SEC);
+                Pose pose = testPose.update();
+                boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
 
-            // Buttons.
-            if (gamepad1.crossWasPressed()) wheelOn = !wheelOn;
-            if (gamepad1.squareWasPressed()) tracking = !tracking;
-            if (gamepad1.triangleWasPressed()) TurnPredictor.ENABLED = !TurnPredictor.ENABLED;
-            if (gamepad1.circleWasPressed()) fieldCentric = !fieldCentric;
-            if (gamepad1.dpadLeftWasPressed()) FAR_CELL = Field.cellFromDriver(alliance, true) == Cell.FAR;
-            if (gamepad1.dpadRightWasPressed()) FAR_CELL = Field.cellFromDriver(alliance, false) == Cell.FAR;
-            double trimStep = 0;
-            if (gamepad1.dpadUpWasPressed()) trimStep = ShooterTest.RPM_STEP_BIG;
-            if (gamepad1.dpadDownWasPressed()) trimStep = -ShooterTest.RPM_STEP_BIG;
-            if (trimStep != 0) {
-                shooter.addTrim(trimStep);
-                rpmTrim += trimStep;
+                // Buttons.
+                if (gamepad1.crossWasPressed()) wheelOn = !wheelOn;
+                if (gamepad1.squareWasPressed()) tracking = !tracking;
+                if (gamepad1.triangleWasPressed()) TurnPredictor.ENABLED = !TurnPredictor.ENABLED;
+                if (gamepad1.circleWasPressed()) fieldCentric = !fieldCentric;
+                if (gamepad1.dpadLeftWasPressed()) FAR_CELL = Field.cellFromDriver(alliance, true) == Cell.FAR;
+                if (gamepad1.dpadRightWasPressed()) FAR_CELL = Field.cellFromDriver(alliance, false) == Cell.FAR;
+                double trimStep = 0;
+                if (gamepad1.dpadUpWasPressed()) trimStep = ShooterTest.RPM_STEP_BIG;
+                if (gamepad1.dpadDownWasPressed()) trimStep = -ShooterTest.RPM_STEP_BIG;
+                if (trimStep != 0) {
+                    shooter.addTrim(trimStep);
+                    rpmTrim += trimStep;
+                }
+                boolean reversing = gamepad1.left_trigger > MainTeleOp.TRIGGER_THRESHOLD;
+                boolean fire = wheelOn && gamepad1.right_bumper && !reversing;
+
+                // Drive first, so the turn predictor knows the turn power going out this loop.
+                DrivePowers powers = DriveTest.stickPowers(gamepad1);
+                // A NaN heading would make every power NaN, so field-centric waits for a real one.
+                if (fieldCentric && poseOk) powers = Drive.driverToField(powers, pose.heading(), alliance);
+                drivetrain.drive(powers, true);
+                turnPredictor.update(powers, dt);
+                if (poseOk) {
+                    // The real turn rate, from the Pinpoint, to check the predictor against.
+                    double turned = Angles.wrapDegrees(Math.toDegrees(pose.heading() - lastHeading));
+                    if (hadHeading && dt > 0) measuredYawRate = PIDF.smooth(measuredYawRate, turned / dt, YAW_RATE_FILTER);
+                    lastHeading = pose.heading();
+                }
+                hadHeading = poseOk;
+
+                // Aim and RPM from ShotSolver, as in Main TeleOp.
+                Pose cell = Field.cellTarget(alliance, FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
+                // Zero velocity is how "no shooting on the move" is done: LEAD and PREDICT have nothing to act on.
+                ShotSolution shot = poseOk ? solver.solveShot(pose, new Velocity(0, 0, 0), cell) : null;
+                if (shot != null) tableRpm = shot.rpm;
+
+                // Turret: the solved aim, led by the predicted turn, the same way Robot aims in Main TeleOp.
+                // Tracking off, or no pose to aim from: the target stays, so the turret holds its last angle.
+                if (tracking && shot != null) turnPredictor.aim(turret, shot.turretDeg, true);
+
+                // Wheel: closed loop, so its watchdog runs too.
+                shooter.setTargetRpm(wheelOn ? tableRpm : 0);
+
+                // Rail. What each rail motor is doing and why, for the Intake and Transfer lines.
+                // Every branch but feeding runs transfer2 backward, so no ball creeps into the wheel.
+                String intakeWhy, transferWhy;
+                if (reversing) {
+                    intake.reverse();
+                    transfer.reverse();
+                    intakeWhy = transferWhy = "reversing (LT)";
+                } else if (fire) {
+                    intake.feed(ShooterTest.FEED_POWER);
+                    transfer.feed(ShooterTest.FEED_POWER);
+                    intakeWhy = transferWhy = "feeding (RB), transfer2 shooting";
+                } else if (storage == null) {
+                    // No Storage: the rail can't see the balls, so nothing stops by itself.
+                    intake.collect(false);
+                    intakeWhy = "collecting, never stops (missing " + missingBeams + ")";
+                    transfer.collect(true);
+                    transferWhy = "stopped after seating, no auto-stop (missing " + missingBeams + ")";
+                } else {
+                    // The match's rule: the intake fills storage, the transfer brings a ball up to slot 1.
+                    boolean full = storage.isFull();
+                    boolean ballAtSlot1 = storage.slot1Occupied();
+                    intake.collect(ballAtSlot1, full);
+                    intakeWhy = full ? "stopped, full (all 3 beams blocked)"
+                            : ballAtSlot1 ? String.format("collecting at %.2f, slot 1 loaded", Intake.LOADED_POWER)
+                            : String.format("collecting at %.2f", Intake.COLLECT_POWER);
+                    transfer.collect(ballAtSlot1);
+                    transferWhy = !ballAtSlot1 ? "collecting, until slot 1 sees a ball"
+                            : String.format("ball at slot 1: %.0f ms more, then 0", Transfer.SEAT_MS);
+                }
+
+                // Write.
+                shooter.setFeeding(fire);
+                shooter.update();
+                turret.update();
+
+                // Panels field: robot, goal, the line to it (yellow) and where the turret points (orange).
+                ShooterTest.drawField(poseOk ? pose : null, cell,
+                        pose.heading() + Math.toRadians(turret.angleDeg()));
+
+                String tableProblem = ShotTables.orderProblem();
+                if (tableProblem != null) screen.addLine("!! " + tableProblem + " (fix in Panels, ShotTables)");
+                screen.addData("Wheel (Cross, D-pad up/down: trim)", wheelOn
+                        ? String.format("on, table %.0f, trim %+.0f, target %.0f rpm%s", tableRpm, rpmTrim,
+                                shooter.effectiveTargetRpm(), shooter.atSpeed() ? ", at speed" : "")
+                        : String.format("off (table %.0f, trim %+.0f rpm)", tableRpm, rpmTrim));
+                screen.addData("Fire (hold RB)", reversing ? "reversing (LT)"
+                        : fire ? "feeding"
+                        : wheelOn ? "not firing" : "not firing, wheel off");
+                screen.addData("Intake", intakeWhy);
+                screen.addData("Transfer", transferWhy);
+                if (storage != null) screen.addData("Balls (Storage)", storage.countLabel());
+                for (int i = 0; i < beams.length; i++) {
+                    screen.addData(TestBeams.label(i), TestBeams.text(beams[i]));
+                }
+                screen.addData("Drive (Circle)", !fieldCentric ? "robot-centric"
+                        : poseOk ? "field-centric" : "field-centric, no heading: robot-centric for now");
+                screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
+                screen.addData("Turn prediction (Triangle)", TurnPredictor.ENABLED
+                        ? String.format("on, lead %.1f deg", turnPredictor.headingAheadDeg()) : "off");
+                screen.addData("Yaw rate predicted / measured", "%.0f / %.0f deg/s",
+                        turnPredictor.rateDegPerSec(), measuredYawRate);
+                screen.addData("Goal (D-pad left/right)", FAR_CELL ? "FAR cell" : "AUDIENCE cell");
+                screen.addData("Turret tracking (Square)", tracking
+                        ? (turret.onTarget() ? "on, on target" : turret.canReach() ? "on, turning" : "on, past the limits")
+                        : "off, holding");
+                testPose.addTelemetry(screen);
+                if (shot != null) {
+                    screen.addData("Pose", "x %.1f  y %.1f  heading %.0f deg",
+                            pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+                    double angle = ShotTables.angleOffFront(pose.x(), pose.y(), cell);
+                    String tableText = shot.valid
+                            ? String.format("%.0f deg off the front, %.0f rpm", angle, shot.rpm)
+                            : String.format("%.0f deg off the front, %.0f rpm, but outside %.1f to %.1f in. (Main TeleOp wouldn't fire)",
+                                    angle, shot.rpm, ShotTables.SHOT_MIN_DISTANCE, ShotTables.SHOT_MAX_DISTANCE);
+                    screen.addData("Distance to " + (FAR_CELL ? "FAR" : "AUDIENCE") + " cell", "%.1f in., %s", shot.distance, tableText);
+                } else {
+                    screen.addLine("!! Pose is NaN: the Pinpoint is not reading, so the turret can't track. Check its cable and pods.");
+                }
+                GoBildaPinpointDriver.DeviceStatus pinpointStatus = pinpoint.getDeviceStatus();
+                screen.addData("Pinpoint (Share: reset, robot still)", "%s, loop %d us, firmware v%d%s",
+                        pinpointStatus, pinpoint.getLoopTime(), pinpointFirmware,
+                        testPose.resetting() ? ", resetting" : "");
+                if (pinpointStatus != GoBildaPinpointDriver.DeviceStatus.READY && !testPose.resetting()) {
+                    screen.addLine("!! Pinpoint is not READY: the pose may be stale. Note this status before power cycling.");
+                }
+                screen.addData("Tune link", link.status());
+                shooter.addTelemetry(screen);
+                turret.addTelemetry(screen);
+                screen.addLine("Sticks: drive. Circle: field/robot-centric. RT: slow. Cross: wheel on/off (RPM from the table). D-pad up/down: RPM trim. RB (hold, wheel on): fire. LT: reverse rail. Square: turret tracking. Triangle: turn prediction. D-pad left/right: goal. Share: reset Pinpoint, keeps the pose. Driver 2: relocalize.");
+                screen.update();
+                link.update();
             }
-            boolean reversing = gamepad1.left_trigger > MainTeleOp.TRIGGER_THRESHOLD;
-            boolean fire = wheelOn && gamepad1.right_bumper && !reversing;
-
-            // Drive first, so the turn predictor knows the turn power going out this loop.
-            DrivePowers powers = DriveTest.stickPowers(gamepad1);
-            // A NaN heading would make every power NaN, so field-centric waits for a real one.
-            if (fieldCentric && poseOk) powers = Drive.driverToField(powers, pose.heading(), alliance);
-            drivetrain.drive(powers, true);
-            turnPredictor.update(powers, dt);
-            if (poseOk) {
-                // The real turn rate, from the Pinpoint, to check the predictor against.
-                double turned = Angles.wrapDegrees(Math.toDegrees(pose.heading() - lastHeading));
-                if (hadHeading && dt > 0) measuredYawRate = PIDF.smooth(measuredYawRate, turned / dt, YAW_RATE_FILTER);
-                lastHeading = pose.heading();
-            }
-            hadHeading = poseOk;
-
-            // Aim and RPM from ShotSolver, as in Main TeleOp.
-            Pose cell = Field.cellTarget(alliance, FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
-            // Zero velocity is how "no shooting on the move" is done: LEAD and PREDICT have nothing to act on.
-            ShotSolution shot = poseOk ? solver.solveShot(pose, new Velocity(0, 0, 0), cell) : null;
-            if (shot != null) tableRpm = shot.rpm;
-
-            // Turret: the solved aim, led by the predicted turn, the same way Robot aims in Main TeleOp.
-            // Tracking off, or no pose to aim from: the target stays, so the turret holds its last angle.
-            if (tracking && shot != null) turnPredictor.aim(turret, shot.turretDeg, true);
-
-            // Wheel: closed loop, so its watchdog runs too.
-            shooter.setTargetRpm(wheelOn ? tableRpm : 0);
-
-            // Rail. What each rail motor is doing and why, for the Intake and Transfer lines.
-            // Every branch but feeding runs transfer2 backward, so no ball creeps into the wheel.
-            String intakeWhy, transferWhy;
-            if (reversing) {
-                intake.reverse();
-                transfer.reverse();
-                intakeWhy = transferWhy = "reversing (LT)";
-            } else if (fire) {
-                intake.feed(ShooterTest.FEED_POWER);
-                transfer.feed(ShooterTest.FEED_POWER);
-                intakeWhy = transferWhy = "feeding (RB), transfer2 shooting";
-            } else if (storage == null) {
-                // No Storage: the rail can't see the balls, so nothing stops by itself.
-                intake.collect(false);
-                intakeWhy = "collecting, never stops (missing " + missingBeams + ")";
-                transfer.collect(true);
-                transferWhy = "holding against transfer2, no auto-stop (missing " + missingBeams + ")";
-            } else {
-                // The match's rule: the intake fills storage, the transfer brings a ball up to slot 1.
-                boolean full = storage.isFull();
-                boolean ballAtSlot1 = storage.slot1Occupied();
-                intake.collect(full);
-                intakeWhy = full ? "stopped, full (all 3 beams blocked)" : "collecting";
-                transfer.collect(ballAtSlot1);
-                transferWhy = ballAtSlot1
-                        ? String.format("holding at %.2f, slot 1 blocked", Transfer.HOLD_POWER)
-                        : "collecting, until slot 1 sees a ball";
-            }
-
-            // Write.
-            shooter.update();
-            turret.update();
-
-            // Panels field: robot, goal, the line to it (yellow) and where the turret points (orange).
-            ShooterTest.drawField(poseOk ? pose : null, cell,
-                    pose.heading() + Math.toRadians(turret.angleDeg()));
-
-            String tableProblem = ShotTables.orderProblem();
-            if (tableProblem != null) screen.addLine("!! " + tableProblem + " (fix in Panels, ShotTables)");
-            screen.addData("Wheel (Cross, D-pad up/down: trim)", wheelOn
-                    ? String.format("on, table %.0f, trim %+.0f, target %.0f rpm%s", tableRpm, rpmTrim,
-                            shooter.effectiveTargetRpm(), shooter.atSpeed() ? ", at speed" : "")
-                    : String.format("off (table %.0f, trim %+.0f rpm)", tableRpm, rpmTrim));
-            screen.addData("Fire (hold RB)", reversing ? "reversing (LT)"
-                    : fire ? "feeding"
-                    : wheelOn ? "not firing" : "not firing, wheel off");
-            screen.addData("Intake", intakeWhy);
-            screen.addData("Transfer", transferWhy);
-            if (storage != null) screen.addData("Balls (Storage)", storage.countLabel());
-            for (int i = 0; i < beams.length; i++) {
-                screen.addData(TestBeams.label(i), TestBeams.text(beams[i]));
-            }
-            screen.addData("Drive (Circle)", !fieldCentric ? "robot-centric"
-                    : poseOk ? "field-centric" : "field-centric, no heading: robot-centric for now");
-            screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
-            screen.addData("Turn prediction (Triangle)", TurnPredictor.ENABLED
-                    ? String.format("on, lead %.1f deg", turnPredictor.headingAheadDeg()) : "off");
-            screen.addData("Yaw rate predicted / measured", "%.0f / %.0f deg/s",
-                    turnPredictor.rateDegPerSec(), measuredYawRate);
-            screen.addData("Goal (D-pad left/right)", FAR_CELL ? "FAR cell" : "AUDIENCE cell");
-            screen.addData("Turret tracking (Square)", tracking
-                    ? (turret.onTarget() ? "on, on target" : turret.canReach() ? "on, turning" : "on, past the limits")
-                    : "off, holding");
-            testPose.addTelemetry(screen);
-            if (shot != null) {
-                screen.addData("Pose", "x %.1f  y %.1f  heading %.0f deg",
-                        pose.x(), pose.y(), Math.toDegrees(pose.heading()));
-                double angle = ShotTables.angleOffFront(pose.x(), pose.y(), cell);
-                String tableText = shot.valid
-                        ? String.format("%.0f deg off the front, %.0f rpm", angle, shot.rpm)
-                        : String.format("%.0f deg off the front, %.0f rpm, but outside %.1f to %.1f in. (Main TeleOp wouldn't fire)",
-                                angle, shot.rpm, ShotTables.SHOT_MIN_DISTANCE, ShotTables.SHOT_MAX_DISTANCE);
-                screen.addData("Distance to " + (FAR_CELL ? "FAR" : "AUDIENCE") + " cell", "%.1f in., %s", shot.distance, tableText);
-            } else {
-                screen.addLine("!! Pose is NaN: the Pinpoint is not reading, so the turret can't track. Check its cable and pods.");
-            }
-            GoBildaPinpointDriver.DeviceStatus pinpointStatus = pinpoint.getDeviceStatus();
-            screen.addData("Pinpoint (Share: reset, robot still)", "%s, loop %d us, firmware v%d%s",
-                    pinpointStatus, pinpoint.getLoopTime(), pinpointFirmware,
-                    testPose.resetting() ? ", resetting" : "");
-            if (pinpointStatus != GoBildaPinpointDriver.DeviceStatus.READY && !testPose.resetting()) {
-                screen.addLine("!! Pinpoint is not READY: the pose may be stale. Note this status before power cycling.");
-            }
-            shooter.addTelemetry(screen);
-            turret.addTelemetry(screen);
-            screen.addLine("Sticks: drive. Circle: field/robot-centric. RT: slow. Cross: wheel on/off (RPM from the table). D-pad up/down: RPM trim. RB (hold, wheel on): fire. LT: reverse rail. Square: turret tracking. Triangle: turn prediction. D-pad left/right: goal. Share: reset Pinpoint, keeps the pose. Driver 2: relocalize.");
-            screen.update();
+        } finally {
+            link.close();
         }
 
         drivetrain.stop();
@@ -299,5 +314,9 @@ public class ContinuousTest extends LinearOpMode {
         transfer.off();
         shooter.setTargetRpm(0);
         shooter.update();
+        if (Shooter.LOG) {
+            screen.addData("Shooter log", shooter.saveLog("continuous"));
+            screen.update();
+        }
     }
 }

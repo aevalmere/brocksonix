@@ -39,9 +39,9 @@ public class AutoTemplate extends LinearOpMode {
     public static double START_X = 8;
     public static double START_Y = 24;
     public static double START_HEADING_DEG = 180;
-    // TODO(9): Pick where to shoot from and check the distance to the cell is inside the ShotTables range.
+    // TODO(9): Pick where to shoot from and check the distance to the cell is inside the ShotTables range. The placeholder is 37.4 in. from the AUDIENCE cell, 36 deg off its front.
     public static double SHOOT_X = 36;
-    public static double SHOOT_Y = 48;
+    public static double SHOOT_Y = 24;
     public static double SHOOT_HEADING_DEG = 180;
     // TODO(9): Time the drive to the shooting spot, then add margin. Pedro never gives up on a path by itself, so without a limit a blocked robot waits there all auto.
     public static double DRIVE_TIMEOUT_MS = 4000;
@@ -52,6 +52,7 @@ public class AutoTemplate extends LinearOpMode {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         Scheduler.reset();
         Robot robot = new Robot(hardwareMap);
+        robot.shooterLogTag = "auto";
         RobotCommands commands = new RobotCommands(robot);
         AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2);
 

@@ -9,9 +9,9 @@ import org.firstinspires.ftc.teamcode.util.LookupTable;
 
 /**
  * Shot and pass lookup tables. Each row is {distance to the target in inches, value}. Values in
- * between are interpolated, and past either end a table gives its end value. Every number here is
- * a placeholder for the topspin undershooter (fixed hood): fill them from real shots
- * (TUNING_GUIDE.md, step 7).
+ * between are interpolated, and past either end a table gives its end value. Apart from
+ * SHOT_RPM's measured rows, every number here is worked out or a placeholder for the topspin
+ * undershooter (fixed hood): fill them from real shots (TUNING_GUIDE.md, step 7).
  *
  * These are the numbers to tune live in Panels. Panels edits are lost when the
  * app restarts, so copy the final numbers back here.
@@ -26,42 +26,49 @@ import org.firstinspires.ftc.teamcode.util.LookupTable;
 public final class ShotTables {
     private ShotTables() {}
 
-    // TODO(7): Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. Add rows where the RPM changes fast.
+    // TODO(7): Shooter Test: stand at each distance (the screen shows it), trim RPM until shots score, put it in that row. 35.6, 42.5 and 68.1 in are measured with the new shooter: next a scoring shot near 38 in and one near 55 in, then past 75 in.
     /**
      * Flywheel RPM by distance to the aim point, for the topspin undershooter's fixed hood.
      * The distance is the one the shot solver aims at: the cell shifted by AIM_SHIFT_IN, and with
      * LEAD on, led for the robot's motion.
-     * Measured (Dec 8 2026, Shooter Test, on the current shooter; distances to the aim point):
-     * 28.4 in = red/blue center line (x 70.75), back of the robot on the first tile line from the
-     * far wall, intake toward the HIVE, 27 deg off the front: 4100.
-     * 39.9 in = pose 74.2, 126.0 on blue, 14 deg off the front: 3200.
-     * 50.3 in = red/blue center line, back on the far wall, intake toward the HIVE, 15 deg: 3450.
-     * 70.2 in = the GARDEN corner on the far wall, same heading, back in the corner, 47 deg: 3750.
-     * The RPM is lowest near 40-45 in and climbs fast closer in: with a fixed hood, a close shot
-     * has to rise steeply to the opening's height, so the ball needs more speed. The other rows
-     * come from a fixed-angle, no-drag model fitted to the four shots
-     * (RPM = sqrt(d^2 / (a d - b)), least squares), with the model's misses at the measured shots
-     * blended in between them, so the curve goes through each measured row. In the model no speed
-     * reaches the opening below about 22 in, and 24 in needs more than the wheel's top speed.
-     * Past 70.2 in the table holds 3750. The older 31 and 47 in shots (3700, 4500) were on the
-     * old shooter and are replaced.
+     * Measured with the new shooter (the three measured rows):
+     * 35.6 in = pose 82.8, 122.8 on blue, straight in front of the FAR cell: 3925 scored, wheel
+     * reading 3925 (Dec 12 2026, the LUT row line).
+     * 42.5 in = straight in front of the cell, turret centre half a tile (11.8 in) off the wall
+     * the cell faces, intake 90 deg from the goal: 3200 scored (Dec 11 2026).
+     * 68.1 in = the Cross relocalize corner, pose 130.3, 135.4 on blue, FAR cell, 44 deg off the
+     * front: 3250 scored, wheel reading 3257 (Dec 12 2026, the LUT row line).
+     * Every shot from before Dec 11 was the old shooter's and is dropped.
+     * The other rows are worked out, not measured (nosnarcfit, Dec 12 2026; its project is in
+     * .claude/nosnarcfit/): a flight model with gravity, drag and spin and the cell's opening
+     * from the field CAD, fitted to those three shots, with the new shooter's CAD numbers
+     * (ROBOT.md) and the flywheel's 2662 g cm^2. Each row's comment is the RPM range the model
+     * says scores there and how unsure the row is. The RPM is lowest near 48 in and climbs
+     * steeply closer in (725 RPM from 42.5 to 35.6 in): with a fixed hood a close shot has to
+     * rise steeply to the opening. Closer than 34 in the model is not usable (+/- 400 and worse),
+     * so the table starts there. Past 82 in the table holds 3455.
      */
     public static double[][] SHOT_RPM = {
-            {26, 4750},
-            {28.4, 4100},
-            {32, 3625},
-            {35, 3410},
-            {39.9, 3200},
-            {45, 3300},
-            {50.3, 3450},
-            {60, 3580},
-            {70.2, 3750},
+            {34.0, 4220},   // model: scores 3885 to 4620, +/- 261
+            {35.6, 3925},   // measured Dec 12. Model: scores 3570 to 4250
+            {37.0, 3700},   // model: scores 3395 to 4030, +/- 123
+            {40.0, 3380},   // model: scores 3180 to 3745, +/- 86
+            {42.5, 3200},   // measured Dec 11. Model: scores 3085 to 3605
+            {48.0, 3125},   // model: scores 3000 to 3450, +/- 72
+            {62.0, 3185},   // model: scores 3060 to 3410, +/- 82
+            {68.1, 3250},   // measured Dec 12. Model: scores 3125 to 3450
+            {80.1, 3430},   // model: scores 3285 to 3570, +/- 95
+            {82.0, 3455},   // model: scores 3310 to 3595
     };
 
     // TODO(7): Set to the closest and farthest distances where SHOT_RPM's shots really score.
-    /** Shots fire only from this far to this far from the cell, in inches (OUT_OF_RANGE outside). */
-    public static double SHOT_MIN_DISTANCE = 20;
-    public static double SHOT_MAX_DISTANCE = 72;
+    /**
+     * Shots fire only from this far to this far from the cell, in inches (OUT_OF_RANGE outside).
+     * 34: the closest row the model can be trusted at all, 1.6 in inside the closest measured shot. 82: the last
+     * row, 14 in past the farthest measured shot.
+     */
+    public static double SHOT_MIN_DISTANCE = 34;
+    public static double SHOT_MAX_DISTANCE = 82;
 
     // TODO(7): Set to the RPM the robot shoots at most, so the wheel is near speed when the first aim comes. 2200 scored in Shooter Test one tile off the GARDEN at the AUDIENCE cell.
     /**
@@ -83,20 +90,31 @@ public final class ShotTables {
     public static double AIM_SHIFT_IN = 2.0;
 
     // TODO(11): Slow-motion video of shots at near, mid and far distances.
-    /** Seconds from leaving the shooter to reaching the cell. */
+    /**
+     * Seconds from leaving the shooter to reaching the cell. Not measured: these are the flight
+     * times of SHOT_RPM's rows in the same model (nosnarcfit, Dec 12 2026, three measured shots).
+     */
     public static double[][] SHOT_FLIGHT_TIME = {
-            {20, 0.45},
-            {110, 0.90},
+            {34.0, 0.22},
+            {35.6, 0.25},
+            {37.0, 0.28},
+            {40.0, 0.32},
+            {42.5, 0.35},
+            {48.0, 0.41},
+            {62.0, 0.52},
+            {68.1, 0.56},
+            {80.1, 0.63},
+            {82.0, 0.63},
     };
 
     // TODO(7): Lower at long range if back-to-back balls miss because RPM hasn't recovered.
     /** Rail power while feeding a shot. */
     public static double[][] SHOT_FEED_POWER = {
-            {20, 1.0},
-            {110, 1.0},
+            {20, 0.9},
+            {110, 0.9},
     };
 
-    // TODO(7): Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
+    // TODO(7): Remote Tune, set an up cell (`upcell`) and fire from the other half (Main TeleOp never passes now): fill it from real passes, like SHOT_RPM. Check from the far end of the table that no pass can leave the field (G405).
     /**
      * Flywheel RPM for a pass that lands at the pass target from this distance.
      * Outside this table's distances (G405) a pass is out of range and doesn't fire.

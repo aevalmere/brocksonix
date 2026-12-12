@@ -9,8 +9,8 @@ import com.pedropathing.math.Vector2D;
  * One ForesightTuner result as plain numbers, plus the battery voltage it was tuned at.
  *
  * A robot drives and brakes harder on a full battery than on a tired one, so one tune is only
- * right at one voltage. Constants keeps two tunes (low and full battery) and between() blends
- * them by the battery voltage, read once when the Follower is built (at init). It is not
+ * right at one voltage. Constants keeps three tunes (low, full and fresh battery) and between()
+ * blends the two on either side of the battery voltage, read once when the Follower is built (at init). It is not
  * re-blended during the OpMode: Foresight reads some of its settings (like the natural
  * deceleration) only when it is built, so changing them later would only half take.
  *

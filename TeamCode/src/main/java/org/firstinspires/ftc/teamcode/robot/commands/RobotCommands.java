@@ -19,6 +19,7 @@ import org.firstinspires.ftc.teamcode.agateflow.ParkGuard;
 import org.firstinspires.ftc.teamcode.agateflow.Route;
 import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
+import org.firstinspires.ftc.teamcode.util.Angles;
 
 import java.util.function.DoubleSupplier;
 
@@ -39,9 +40,19 @@ import java.util.function.DoubleSupplier;
  */
 @Configurable
 public class RobotCommands {
-    // TODO(9): Time a normal 1-ball shot, then add margin. Long enough that a good shot never times out, short enough that a misfeed doesn't eat the auto.
+    // TODO(9): Run an auto that shoots its preload right at Start and time from Start to the first ball leaving. Set this about 1 s longer.
+    /**
+     * A shooting command gives up if the rail hasn't started feeding this long after the command
+     * started: the wheel never got to speed, or the turret never got on target. At Start the wheel
+     * spins up from rest and the turret takes about 1.5 s to count as on target, so the preload
+     * shot needs most of this. Later shots are ready much sooner.
+     */
+    public static double SHOOT_READY_TIMEOUT_MS = 5000;
+    // TODO(9): Time a normal 1-ball shot from the rail starting to feed, then add margin. Long enough that a good shot never times out, short enough that a misfeed doesn't eat the auto.
+    /** shoot() gives up this long after the rail started feeding. */
     public static double SHOOT_ONE_TIMEOUT_MS = 1500;
     // TODO(9): Time a full burst the same way.
+    /** shootAll() gives up this long after the rail started feeding. */
     public static double SHOOT_ALL_TIMEOUT_MS = 3000;
     // TODO(9): shootAll with 4 balls: watch the last ball. Raise it until the last ball always reaches the wheel before the rail stops; lower it to end bursts sooner.
     /**
@@ -51,8 +62,14 @@ public class RobotCommands {
     public static double LAST_BALL_MS = 300;
     // TODO(9): Jam a ball on purpose and run shootAllWithRetry. Raise until the retry frees it, but balls must not come out of the intake.
     public static double RETRY_UNJAM_MS = 200;
-    // TODO(9): Each retry can cost RETRY_UNJAM_MS + SHOOT_ALL_TIMEOUT_MS. Set to 0 if retries never fix anything.
+    // TODO(9): Each retry can cost RETRY_UNJAM_MS + SHOOT_READY_TIMEOUT_MS + SHOOT_ALL_TIMEOUT_MS. Set to 0 if retries never fix anything.
     public static int SHOOT_RETRIES = 1;
+    // TODO(9): Time the preload at Start a few times (the Driver Station's Shot line says what it waits on). Lower this once it always fires well inside it.
+    /** shootPreload() waits this long for the first ball to feed before giving up, ms. */
+    public static double PRELOAD_READY_TIMEOUT_MS = 15000;
+    // TODO(9): Time a 4-ball preload burst from the first feed. Set this a little longer.
+    /** shootPreload() with beams that never saw a ball: feed this long, then stop, ms. */
+    public static double PRELOAD_BLIND_FEED_MS = 2000;
     // TODO(14): Time how long the flower intake takes to come all the way up (film it). Set this a little longer.
     /** flowerUp() waits this long for the flower intake to get up, ms, so a drive after it starts with the intake up. */
     public static double FLOWER_RAISE_MS = 400;
@@ -62,6 +79,13 @@ public class RobotCommands {
     private int shotsAtStart = 0;
     /** How long storage has read empty, for LAST_BALL_MS. Shared: only one shooting command runs at a time. */
     private final ElapsedTime emptyFor = new ElapsedTime();
+    /** A shooting command has started and not ended yet, so afterShooting runs once per command. */
+    private boolean shooting = false;
+    private Runnable afterShooting = () -> {};
+    /** Since the running shooting command started, and since its rail first fed, for the two time limits. */
+    private final ElapsedTime sinceShootStart = new ElapsedTime();
+    private final ElapsedTime sinceFirstFeed = new ElapsedTime();
+    private boolean hasFed = false;
 
     public RobotCommands(Robot robot) {
         this.robot = robot;
@@ -164,6 +188,34 @@ public class RobotCommands {
         }
     }
 
+    /**
+     * Backs straight up from wherever the robot is when the command starts: inches along the
+     * heading (written for red, flipped for blue), away from the intake, turning to that heading
+     * on the way. So it works from any spot, like where a drive got stuck. Skipped, or cut
+     * short, when storage is full. Gives up after timeoutMs. Holds where it is if cut short.
+     */
+    public Command backUp(double inches, double redHeadingDeg, double timeoutMs) {
+        return Commands.lazy(() -> backUpFromHere(inches, redHeadingDeg))
+                .raceWith(Commands.waitMs(timeoutMs), Commands.waitUntil(robot.storage::isFull))
+                .requiring(robot.drive);
+    }
+
+    private Command backUpFromHere(double inches, double redHeadingDeg) {
+        if (RobotState.alliance == null) {
+            throw new IllegalStateException("No alliance picked, so backUp can't flip the heading.");
+        }
+        Follower follower = robot.drive.follower();
+        Pose from = follower.pose();
+        double heading = RobotState.alliance.fromRed(new Pose(0, 0, Math.toRadians(redHeadingDeg))).heading();
+        Pose to = new Pose(from.x() - inches * Math.cos(heading), from.y() - inches * Math.sin(heading), heading);
+        // The heading takes the short way round and is there by the middle of the line.
+        double start = heading + Angles.wrapRadians(from.heading() - heading);
+        Path line = new AtomicPath(new Line(new Pose(from.x(), from.y()), new Pose(to.x(), to.y()))).linear(start, heading, 0.5);
+        return PedroCommands.follow(follower, line).setEnd(endCondition -> {
+            if (endCondition == EndCondition.INTERRUPTED) follower.hold(follower.pose());
+        });
+    }
+
     private Command straightLineTo(Pose redPose) {
         if (RobotState.alliance == null) {
             throw new IllegalStateException("No alliance picked, so driveTo can't flip the pose.");
@@ -187,39 +239,119 @@ public class RobotCommands {
     // Shooting commands require the shooter, so only one of them runs at a time.
 
     /**
-     * Fires one ball. Ends after the shot, right away if storage is empty, or after
-     * SHOOT_ONE_TIMEOUT_MS. FireControl stops the rail the moment the shot is counted
+     * Runs each time a shooting command ends, however it ends. TeamZenithRobot uses it to set
+     * Robot.aimFrom for the next shot stop, or Robot.wheelOff after the last shot.
+     */
+    public void afterShooting(Runnable action) {
+        afterShooting = action;
+    }
+
+    /**
+     * Every shooting command starts with this. A shot is always aimed from where the robot
+     * really is, with the wheel on, whatever was preset for the drive here.
+     */
+    private void startShooting() {
+        shooting = true;
+        hasFed = false;
+        sinceShootStart.reset();
+        robot.aimFrom = null;
+        robot.wheelOff = false;
+        robot.singleBallBursts = true;
+    }
+
+    /**
+     * Fires one ball. Ends after the shot, right away if storage is empty, or when it is out
+     * of time (SHOOT_READY_TIMEOUT_MS to start feeding, then SHOOT_ONE_TIMEOUT_MS). FireControl stops the rail the moment the shot is counted
      * (stopAfterOneShot), so the next ball isn't fed. That needs FireControl.SHOT_DIP_RPM
      * tuned: a shot that isn't counted keeps the rail feeding until the timeout.
      */
+    /**
+     * The running shooting command is out of time: SHOOT_READY_TIMEOUT_MS with the rail never
+     * feeding, or feedTimeoutMs since it first fed. Two limits, because waiting for the wheel
+     * (long from rest, at Start) and a burst that jams are different problems. One limit over
+     * both ran out at Start before the wheel was up, and the preload was never fired.
+     */
+    private boolean outOfTime(double feedTimeoutMs) {
+        if (!hasFed && robot.isFeeding()) {
+            hasFed = true;
+            sinceFirstFeed.reset();
+        }
+        if (hasFed) return sinceFirstFeed.milliseconds() > feedTimeoutMs;
+        return sinceShootStart.milliseconds() > SHOOT_READY_TIMEOUT_MS;
+    }
+
     public Command shoot() {
         Command fire = Command.build()
                 .setStart(() -> {
-                    robot.singleBallBursts = true;
+                    startShooting();
                     robot.stopAfterOneShot = true;
                     shotsAtStart = robot.shotsFired();
                 })
                 // Held until our ball is counted. Not let go when storage reads empty: the ball has
                 // left the beams then, but is still on its way to the wheel.
                 .setExecute(() -> robot.shootHeld = robot.shotsFired() == shotsAtStart)
-                .setDone(() -> !robot.isFiring() && (robot.shotsFired() > shotsAtStart || robot.storage.isEmpty()))
+                .setDone(() -> (!robot.isFiring() && (robot.shotsFired() > shotsAtStart || robot.storage.isEmpty()))
+                        || outOfTime(SHOOT_ONE_TIMEOUT_MS))
                 .setEnd(endCondition -> stopShooting())
                 .requiring(robot.shooter);
-        return fire.raceWith(Commands.waitMs(SHOOT_ONE_TIMEOUT_MS));
+        return fire;
     }
 
     /**
      * Fires every stored ball in one burst. Ends when storage is empty and the burst
-     * is over, or after SHOOT_ALL_TIMEOUT_MS.
+     * is over, or when it is out of time (SHOOT_READY_TIMEOUT_MS to start feeding, then
+     * SHOOT_ALL_TIMEOUT_MS).
      */
     public Command shootAll() {
         Command fire = Command.build()
-                .setStart(() -> robot.singleBallBursts = true)
+                .setStart(this::startShooting)
                 .setExecute(this::holdShootWhileBallsLeft)
-                .setDone(() -> robot.storage.isEmpty() && !robot.isFiring())
+                .setDone(() -> (robot.storage.isEmpty() && !robot.isFiring()) || outOfTime(SHOOT_ALL_TIMEOUT_MS))
                 .setEnd(endCondition -> stopShooting())
                 .requiring(robot.shooter);
-        return fire.raceWith(Commands.waitMs(SHOOT_ALL_TIMEOUT_MS));
+        return fire;
+    }
+
+    /**
+     * The preload, right at Start: like shootAll, but it waits until it really fires.
+     * - It holds shoot from the start and fires as if loaded (Robot.assumeLoaded), so beams
+     *   that miss the preload can't end it before it shoots.
+     * - It waits up to PRELOAD_READY_TIMEOUT_MS for the wheel and turret to be ready (from
+     *   rest the wheel is slow), not SHOOT_READY_TIMEOUT_MS.
+     * - Once feeding, it ends LAST_BALL_MS after storage reads empty; if the beams never saw a
+     *   ball, after PRELOAD_BLIND_FEED_MS; and at most SHOOT_ALL_TIMEOUT_MS after the first feed.
+     */
+    public Command shootPreload() {
+        final ElapsedTime emptyTime = new ElapsedTime();
+        final ElapsedTime fedTime = new ElapsedTime();
+        final boolean[] fed = {false}, sawBalls = {false};
+        return Command.build()
+                .setStart(() -> {
+                    startShooting();
+                    robot.assumeLoaded = true;
+                    fed[0] = false;
+                    sawBalls[0] = false;
+                    emptyTime.reset();
+                })
+                .setExecute(() -> {
+                    robot.shootHeld = true;
+                    if (!robot.storage.isEmpty()) {
+                        sawBalls[0] = true;
+                        emptyTime.reset();
+                    }
+                    if (!fed[0] && robot.isFeeding()) {
+                        fed[0] = true;
+                        fedTime.reset();
+                    }
+                })
+                .setDone(() -> {
+                    if (!fed[0]) return sinceShootStart.milliseconds() > PRELOAD_READY_TIMEOUT_MS;
+                    if (fedTime.milliseconds() > SHOOT_ALL_TIMEOUT_MS) return true;
+                    if (sawBalls[0]) return robot.storage.isEmpty() && emptyTime.milliseconds() > LAST_BALL_MS;
+                    return fedTime.milliseconds() > PRELOAD_BLIND_FEED_MS;
+                })
+                .setEnd(endCondition -> stopShooting())
+                .requiring(robot.shooter);
     }
 
     /**
@@ -241,7 +373,7 @@ public class RobotCommands {
      */
     public Command shootContinuous() {
         return Commands.infinite(this::holdShootWhileBallsLeft)
-                .setStart(() -> robot.singleBallBursts = true)
+                .setStart(this::startShooting)
                 .setEnd(endCondition -> stopShooting())
                 .requiring(robot.shooter);
     }
@@ -267,6 +399,11 @@ public class RobotCommands {
         robot.shootHeld = false;
         robot.singleBallBursts = false;
         robot.stopAfterOneShot = false;
+        robot.assumeLoaded = false;
+        if (shooting) {
+            shooting = false;
+            afterShooting.run();
+        }
     }
 
     // ---- Parking ----
@@ -307,6 +444,17 @@ public class RobotCommands {
     /** Waits until storage is full or timeoutMs passes. The rail collects on its own while this waits. */
     public Command waitUntilFull(double timeoutMs) {
         return Commands.waitUntil(robot.storage::isFull).raceWith(Commands.waitMs(timeoutMs));
+    }
+
+    /**
+     * Waits until the hive camera sees the HIVE tip (the up cell changes) after this starts, or
+     * timeoutMs passes. With no Limelight, or the HIVE out of the camera's view, it runs to the timeout.
+     */
+    public Command waitForTip(double timeoutMs) {
+        int[] tipsAtStart = new int[1];
+        return Groups.sequential(
+                Commands.instant(() -> tipsAtStart[0] = robot.hiveCamera.tips()),
+                Commands.waitUntil(() -> robot.hiveCamera.tips() > tipsAtStart[0]).raceWith(Commands.waitMs(timeoutMs)));
     }
 
     /** Runs the rail and intake backwards for ms, then lets go, even if the command is cancelled. */

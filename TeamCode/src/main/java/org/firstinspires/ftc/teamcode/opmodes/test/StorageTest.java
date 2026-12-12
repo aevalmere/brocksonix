@@ -44,7 +44,7 @@ public class StorageTest extends LinearOpMode {
                 intake.reverse();
                 transfer.reverse();
             } else if (collecting) {
-                intake.collect(storage.isFull());
+                intake.collect(storage.slot1Occupied(), storage.isFull());
                 transfer.collect(storage.slot1Occupied());
             } else {
                 intake.stop();

@@ -44,7 +44,7 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
  * Continuous fire, no button: while the wheel is on, intake and transfer feed together
  * nonstop at FEED_POWER, at any wheel speed, and transfer2 runs forward at
  * Transfer.TRANSFER2_SHOOT_POWER into the shooter. With the wheel off the intake keeps
- * collecting, the transfer holds balls at Transfer.HOLD_POWER, and transfer2 runs
+ * collecting, the transfer runs Transfer.SEAT_MS and then stops, and transfer2 runs
  * backward (Transfer.TRANSFER2_IDLE_POWER) to keep them out of the wheel.
  *
  * Before the first spin, with the wheel off: hold Square to run the motor open loop at
@@ -95,6 +95,14 @@ public class ShooterTest extends LinearOpMode {
         BulkReads bulkReads = new BulkReads(hardwareMap);
         VoltageCache voltage = new VoltageCache(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap, voltage);
+        // The laptop reads and sets tuning values live (tools/tune_link.py); test OpModes only.
+        TuneLink link = new TuneLink("shooter-test").start();
+        link.setRowSource(new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                shooter.appendStreamRow(line);
+            }
+        });
         Intake intake = new Intake(hardwareMap);
         Transfer transfer = new Transfer(hardwareMap);
         // Moves nothing in init: Mecanum only sets directions and float mode, the Pinpoint only reads.
@@ -106,91 +114,103 @@ public class ShooterTest extends LinearOpMode {
         screen.addLine(testPose.startOrDescription(Corner.NEAR_RIGHT, POSE_MAX_AGE_SEC));
         screen.update();
 
-        waitForStart();
-        // "WasPressed" remembers presses made during init: Cross would turn the wheel on at start.
-        gamepad1.resetEdgeDetection();
-        testPose.startOr(Corner.NEAR_RIGHT, POSE_MAX_AGE_SEC);
-        while (opModeIsActive()) {
-            bulkReads.clear();
-            shooter.readSensors();
-            turret.readSensors();
-            Pose pose = testPose.update();
-            boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
-            if (AUTO_CELL && poseOk) FAR_CELL = Field.cellForSide(pose.y(), FAR_CELL ? Cell.FAR : Cell.AUDIENCE) == Cell.FAR;
-            Pose cell = Field.cellTarget(TestPose.alliance(), FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
-            // The turret's aim: Main TeleOp's (shift across the opening), standing still.
-            ShotSolution aim = poseOk ? solver.solveShot(pose, new Velocity(0, 0, 0), cell) : null;
-            drivetrain.drive(DriveTest.stickPowers(gamepad1), true);
+        try {
+            waitForStart();
+            // "WasPressed" remembers presses made during init: Cross would turn the wheel on at start.
+            gamepad1.resetEdgeDetection();
+            testPose.startOr(Corner.NEAR_RIGHT, POSE_MAX_AGE_SEC);
+            while (opModeIsActive()) {
+                bulkReads.clear();
+                shooter.readSensors();
+                turret.readSensors();
+                Pose pose = testPose.update();
+                boolean poseOk = !Double.isNaN(pose.x()) && !Double.isNaN(pose.y()) && !Double.isNaN(pose.heading());
+                if (AUTO_CELL && poseOk) FAR_CELL = Field.cellForSide(pose.y(), FAR_CELL ? Cell.FAR : Cell.AUDIENCE) == Cell.FAR;
+                Pose cell = Field.cellTarget(TestPose.alliance(), FAR_CELL ? Cell.FAR : Cell.AUDIENCE);
+                // The turret's aim: Main TeleOp's (shift across the opening), standing still.
+                ShotSolution aim = poseOk ? solver.solveShot(pose, new Velocity(0, 0, 0), cell) : null;
+                drivetrain.drive(DriveTest.stickPowers(gamepad1), true);
 
-            if (gamepad1.crossWasPressed()) on = !on;
-            if (gamepad1.dpadUpWasPressed()) TARGET_RPM += RPM_STEP_BIG;
-            if (gamepad1.dpadDownWasPressed()) TARGET_RPM -= RPM_STEP_BIG;
-            if (gamepad1.dpadRightWasPressed()) TARGET_RPM += RPM_STEP_SMALL;
-            if (gamepad1.dpadLeftWasPressed()) TARGET_RPM -= RPM_STEP_SMALL;
-            if (TARGET_RPM < 0) TARGET_RPM = 0;
+                if (gamepad1.crossWasPressed()) on = !on;
+                if (gamepad1.dpadUpWasPressed()) TARGET_RPM += RPM_STEP_BIG;
+                if (gamepad1.dpadDownWasPressed()) TARGET_RPM -= RPM_STEP_BIG;
+                if (gamepad1.dpadRightWasPressed()) TARGET_RPM += RPM_STEP_SMALL;
+                if (gamepad1.dpadLeftWasPressed()) TARGET_RPM -= RPM_STEP_SMALL;
+                if (TARGET_RPM < 0) TARGET_RPM = 0;
 
-            // Continuous fire: feeding whenever the wheel is on.
-            boolean fire = on;
-            // Open loop at low power. Only with the wheel off, so it can't fight the closed loop.
-            if (!on && gamepad1.square) {
-                shooter.setTestPower(MOTOR_TEST_POWER);
-            } else {
-                shooter.setTargetRpm(on ? TARGET_RPM : 0);
+                // Continuous fire: feeding whenever the wheel is on.
+                boolean fire = on;
+                // Open loop at low power. Only with the wheel off, so it can't fight the closed loop.
+                if (!on && gamepad1.square) {
+                    shooter.setTestPower(MOTOR_TEST_POWER);
+                } else {
+                    shooter.setTargetRpm(on ? TARGET_RPM : 0);
+                }
+                // Shown only: feeding runs with the wheel either way, like before.
+                boolean locked = turret.onTarget();
+
+                shooter.setFeeding(fire);
+                if (fire) {
+                    intake.feed(FEED_POWER);
+                    transfer.feed(FEED_POWER);
+                } else {
+                    // No beams: the intake always collects, and the transfer holds gently against transfer2.
+                    intake.collect(false);
+                    transfer.collect(true);
+                }
+
+                shooter.update();
+                // No pose, nothing to aim at: the target stays, so it holds its last angle.
+                if (!TRACK_GOAL) turret.setTargetDeg(TURRET_DEG);
+                else if (aim != null) turret.setTargetDeg(aim.turretDeg);
+                turret.update();
+
+                String tableProblem = ShotTables.orderProblem();
+                if (tableProblem != null) screen.addLine("!! " + tableProblem + " (fix in Panels, ShotTables)");
+                screen.addData("Wheel (Cross)", on ? "on, firing nonstop" : "off");
+                screen.addData("Motor check (hold Square, wheel off)", "%.2f power", MOTOR_TEST_POWER);
+                screen.addData("Target RPM (Panels TARGET_RPM, D-pad)", "%.0f", TARGET_RPM);
+                screen.addData("Turret", "%s (%s)", TRACK_GOAL ? (aim != null ? "tracking the goal" : "holding, no pose")
+                        : String.format("locked at %.0f deg", TURRET_DEG),
+                        turret.onTarget() ? "on target" : turret.canReach() ? "turning" : "past the limits");
+                if (on && !locked) screen.addLine("Turret not there yet: these balls may miss.");
+                screen.addData("At speed", shooter.atSpeed());
+                testPose.addTelemetry(screen);
+                if (poseOk) {
+                    Pose aimPoint = ShotTables.shiftedAim(pose.x(), pose.y(), cell);
+                    double distance = Math.hypot(aimPoint.x() - pose.x(), aimPoint.y() - pose.y());
+                    screen.addData("Pose", "x %.1f  y %.1f  heading %.0f deg",
+                            pose.x(), pose.y(), Math.toDegrees(pose.heading()));
+                    screen.addData("Distance to " + (FAR_CELL ? "FAR" : "AUDIENCE") + " cell",
+                            "%.1f in., %.0f deg off the front. SHOT_RPM there: %.0f",
+                            distance, ShotTables.angleOffFront(pose.x(), pose.y(), cell),
+                            ShotTables.shotRpm(distance));
+                } else {
+                    screen.addLine("!! Pose is NaN: the Pinpoint is not reading. Check its cable and pods.");
+                }
+                drawField(poseOk ? pose : null, cell,
+                        poseOk ? pose.heading() + Math.toRadians(turret.angleDeg()) : null);
+                screen.addData("Tune link", link.status());
+                shooter.addTelemetry(screen);
+                intake.addTelemetry(screen);
+                transfer.addTelemetry(screen);
+                turret.addTelemetry(screen);
+                screen.addData("Battery", "%.2f V", voltage.get());
+                screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
+                screen.update();
+                link.update();
             }
-            // Shown only: feeding runs with the wheel either way, like before.
-            boolean locked = turret.onTarget();
-
-            if (fire) {
-                intake.feed(FEED_POWER);
-                transfer.feed(FEED_POWER);
-            } else {
-                // No beams: the intake always collects, and the transfer holds gently against transfer2.
-                intake.collect(false);
-                transfer.collect(true);
-            }
-
-            shooter.update();
-            // No pose, nothing to aim at: the target stays, so it holds its last angle.
-            if (!TRACK_GOAL) turret.setTargetDeg(TURRET_DEG);
-            else if (aim != null) turret.setTargetDeg(aim.turretDeg);
-            turret.update();
-
-            String tableProblem = ShotTables.orderProblem();
-            if (tableProblem != null) screen.addLine("!! " + tableProblem + " (fix in Panels, ShotTables)");
-            screen.addData("Wheel (Cross)", on ? "on, firing nonstop" : "off");
-            screen.addData("Motor check (hold Square, wheel off)", "%.2f power", MOTOR_TEST_POWER);
-            screen.addData("Target RPM (Panels TARGET_RPM, D-pad)", "%.0f", TARGET_RPM);
-            screen.addData("Turret", "%s (%s)", TRACK_GOAL ? (aim != null ? "tracking the goal" : "holding, no pose")
-                    : String.format("locked at %.0f deg", TURRET_DEG),
-                    turret.onTarget() ? "on target" : turret.canReach() ? "turning" : "past the limits");
-            if (on && !locked) screen.addLine("Turret not there yet: these balls may miss.");
-            screen.addData("At speed", shooter.atSpeed());
-            testPose.addTelemetry(screen);
-            if (poseOk) {
-                Pose aimPoint = ShotTables.shiftedAim(pose.x(), pose.y(), cell);
-                double distance = Math.hypot(aimPoint.x() - pose.x(), aimPoint.y() - pose.y());
-                screen.addData("Pose", "x %.1f  y %.1f  heading %.0f deg",
-                        pose.x(), pose.y(), Math.toDegrees(pose.heading()));
-                screen.addData("Distance to " + (FAR_CELL ? "FAR" : "AUDIENCE") + " cell",
-                        "%.1f in., %.0f deg off the front. SHOT_RPM there: %.0f",
-                        distance, ShotTables.angleOffFront(pose.x(), pose.y(), cell),
-                        ShotTables.shotRpm(distance));
-            } else {
-                screen.addLine("!! Pose is NaN: the Pinpoint is not reading. Check its cable and pods.");
-            }
-            drawField(poseOk ? pose : null, cell,
-                    poseOk ? pose.heading() + Math.toRadians(turret.angleDeg()) : null);
-            shooter.addTelemetry(screen);
-            intake.addTelemetry(screen);
-            transfer.addTelemetry(screen);
-            turret.addTelemetry(screen);
-            screen.addData("Battery", "%.2f V", voltage.get());
-            screen.addData("Slow mode (RT)", DriveTest.slowHeld(gamepad1) ? "on" : "off");
-            screen.update();
+        } finally {
+            link.close();
         }
         drivetrain.stop();
         intake.stop();
         transfer.off();
+        shooter.stop();
+        if (Shooter.LOG) {
+            screen.addData("Shooter log", shooter.saveLog("shootertest"));
+            screen.update();
+        }
     }
 
     /**

@@ -48,6 +48,9 @@ import java.util.Map;
  *     If none is safe, the closest one is still taken when it misses the
  *     SAFETY_MARGIN by only a little (NEAR_MISS_FRACTION) and keeps clear of
  *     ROBOT_RADIUS; Plan.notes says where.</li>
+ * <li><b>Still no way to a stop</b> (one next to a wall, reached driving at the
+ *     wall): stop first at a staging spot nearby and come in along the wall, and
+ *     if that fails too, move the stop out a little at a time (rescueLeg).</li>
  * </ol>
  * Then each leg (start to stop, through any through-waypoints) is built into
  * one Pedro Path: lines and CornerCurves, heading from the waypoints' Heading,
@@ -169,6 +172,19 @@ public final class AgateFlow {
     public static double PLAN_TIME_LIMIT_MS = 100;
     /** Move a target that is inside (or touching) a zone to the nearest free spot. False: refuse to plan instead. */
     public static boolean MOVE_TARGETS_OUT_OF_ZONES = true;
+    /**
+     * When no way to a stop works (say a stop next to a wall, reached driving at the wall),
+     * stop first at a spot this far from it and come straight in from there, along the wall
+     * if possible (see rescueLeg), inches. 0: never.
+     */
+    public static double STAGING_DISTANCE = 18;
+    /** If no staging spot works either, move the stop up to this far away from what it is against, inches. 0: never. */
+    public static double MAX_STOP_NUDGE = 3;
+    /** Staging spots tried per stop position, best first. */
+    public static int MAX_STAGING_SPOTS = 4;
+    // TODO(13): Run the AgateFlow Benchmark on the Control Hub with a park next to a wall. Raise this if far-away parks still find no plan, lower it if estimates come back late.
+    /** Stop looking for a staging spot or a moved stop after this long, ms (the first staging spot is always tried). */
+    public static double RESCUE_TIME_LIMIT_MS = 300;
 
     // ---- Picking up (Route.pickUp, see Pickup) ----
     // TODO(14): Drive into a POLLEN at rising speeds; set this to the fastest that still picks it up every time.
@@ -348,6 +364,7 @@ public final class AgateFlow {
                 notes.add("A through-waypoint couldn't be driven through smoothly, so the robot stops there");
                 continue;
             }
+            if (problem != null) problem = rescueLeg(job, legs, problem);
             if (problem != null) return problem;
             Leg leg = legs.get(legs.size() - 1);
             x = leg.end.x();
@@ -358,6 +375,129 @@ public final class AgateFlow {
             first = last + 1;
         }
         return null;
+    }
+
+    // ---- When no way to a stop works ----
+
+    /**
+     * A leg to one stop found no safe way (planLeg's problem). Usually the stop is right
+     * next to something and every way in drives at it, so the predicted overshoot hits it.
+     * It tries, for the stop as asked and then moved 0.5 in. at a time away from what it
+     * is against (up to MAX_STOP_NUDGE): the stop straight (once moved), then a staging
+     * spot STAGING_DISTANCE away to stop at first and come in from (stagingSpots, the
+     * best MAX_STAGING_SPOTS). The first that works is taken, so the stop moves as little
+     * as it can; RESCUE_TIME_LIMIT_MS caps the search. Each adds a note to the Plan. Not for pickups, the flower intake into a FLOWER, or
+     * allowContact stretches: those come in one way on purpose. Returns null if one
+     * worked (its legs added), else the original problem.
+     */
+    private String rescueLeg(Job job, List<Leg> legs, String problem) {
+        if (job.targets.size() != 1) return problem;
+        Waypoint.Resolved stop = job.targets.get(0);
+        if (stop.targets != null || stop.flowerDown || stop.contact) return problem;
+        double startX = job.startX, startY = job.startY, startHeading = job.startHeading;
+        double startVx = job.startVx, startVy = job.startVy;
+        boolean startDown = job.startFlowerDown;
+        long giveUp = System.nanoTime() + (long) (RESCUE_TIME_LIMIT_MS * 1e6);
+        double fromX = stop.x, fromY = stop.y;
+        double[] away = escapeDirection(job.snap, fromX, fromY);
+
+        // The smallest move that works: as asked first, then 0.5 in. further out each time.
+        for (double moved = 0; moved <= MAX_STOP_NUDGE + 1e-9; moved += 0.5) {
+            stop.x = fromX + away[0] * moved;
+            stop.y = fromY + away[1] * moved;
+            String how = moved > 0 ? String.format(", so the stop moved %.1f in. out to (%.1f, %.1f)", moved, stop.x, stop.y) : "";
+            if (moved > 0) {
+                setStart(job, startX, startY, startHeading, startVx, startVy, startDown);
+                if (planOne(job, stop, legs) == null) {
+                    job.notes.add(String.format("No way to (%.1f, %.1f)%s", fromX, fromY, how));
+                    return null;
+                }
+            }
+            List<double[]> spots = stagingSpots(job, stop, startX, startY);
+            for (int s = 0; s < Math.min(spots.size(), MAX_STAGING_SPOTS); s++) {
+                if (System.nanoTime() > giveUp && !(moved == 0 && s == 0)) break;
+                double[] spot = spots.get(s);
+                if (stageAndGo(job, stop, spot, legs, startX, startY, startHeading, startVx, startVy, startDown)) {
+                    job.notes.add(String.format("No way straight to (%.1f, %.1f)%s: the robot stops at (%.0f, %.0f) first and comes in from there",
+                            fromX, fromY, how, spot[0], spot[1]));
+                    return null;
+                }
+            }
+            if (System.nanoTime() > giveUp) break;
+        }
+        stop.x = fromX;
+        stop.y = fromY;
+        setStart(job, startX, startY, startHeading, startVx, startVy, startDown);
+        job.targets = Collections.singletonList(stop);
+        return problem;
+    }
+
+    /** Plans start to the staging spot, then on to the stop. True if both worked (two legs added); else nothing is added. */
+    private boolean stageAndGo(Job job, Waypoint.Resolved stop, double[] spot, List<Leg> legs, double startX, double startY,
+                               double startHeading, double startVx, double startVy, boolean startDown) {
+        int legCount = legs.size();
+        Waypoint staging = new Waypoint(null, () -> new Pose(spot[0], spot[1], Double.isNaN(stop.heading) ? 0 : stop.heading), true);
+        if (stop.source != null) staging.heading = stop.source.heading;
+        if (Double.isNaN(stop.heading)) staging.withoutHeading();
+        Waypoint.Resolved first = new Waypoint.Resolved(spot[0], spot[1], stop.heading, true, stop.turnRule,
+                Double.NaN, 0, stop.maxSpeed, false, Double.NaN, null, false, staging);
+        setStart(job, startX, startY, startHeading, startVx, startVy, startDown);
+        if (planOne(job, first, legs) == null) {
+            Pose reached = legs.get(legs.size() - 1).end;
+            setStart(job, reached.x(), reached.y(), reached.heading(), 0, 0, false);
+            if (planOne(job, stop, legs) == null) return true;
+        }
+        while (legs.size() > legCount) legs.remove(legs.size() - 1);
+        return false;
+    }
+
+    /** Plans one leg to one target from the job's start; null if it worked (one leg added). */
+    private String planOne(Job job, Waypoint.Resolved target, List<Leg> legs) {
+        job.targets = Collections.singletonList(target);
+        int before = legs.size();
+        String problem = planLeg(job, legs);
+        return problem == null && legs.size() == before ? "no leg" : problem;
+    }
+
+    private static void setStart(Job job, double x, double y, double heading, double vx, double vy, boolean flowerDown) {
+        job.startX = x;
+        job.startY = y;
+        job.startHeading = heading;
+        job.startVx = vx;
+        job.startVy = vy;
+        job.startFlowerDown = flowerDown;
+    }
+
+    /**
+     * Staging spots for rescueLeg: STAGING_DISTANCE from the stop in 8 directions, on the
+     * field with room to settle. Along what the stop is against first (the robot then
+     * comes in beside it, and an overshoot runs along it, not into it), then square to
+     * it, then straight out; nearest the robot first within each.
+     */
+    private static List<double[]> stagingSpots(Job job, Waypoint.Resolved stop, double fromX, double fromY) {
+        List<double[]> spots = new ArrayList<>();
+        if (STAGING_DISTANCE <= 0) return spots;
+        double[] away = escapeDirection(job.snap, stop.x, stop.y);
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a);
+            // Along a wall, also a spot a little further out, so getting there doesn't drive at the wall either.
+            for (double out : new double[]{0, STAGING_DISTANCE / 3}) {
+                double x = stop.x + STAGING_DISTANCE * dx + out * away[0], y = stop.y + STAGING_DISTANCE * dy + out * away[1];
+                if (x < 0 || y < 0 || x > Field.SIZE || y > Field.SIZE || !roomToStop(job, x, y)) continue;
+                double along = Math.abs(dx * away[1] - dy * away[0]);
+                spots.add(new double[]{x, y, Math.round(along * 10), Geometry.length(x - fromX, y - fromY)});
+            }
+        }
+        spots.sort((p, q) -> p[2] != q[2] ? Double.compare(q[2], p[2]) : Double.compare(p[3], q[3]));
+        return spots;
+    }
+
+    /** The robot's circle fits at (x, y) with the searches' room: the whole margin from zones, its side's worth from walls. */
+    private static boolean roomToStop(Job job, double x, double y) {
+        for (Zone zone : job.snap.zones) {
+            if (zone.distance(x, y) < ClearanceRule.circleNeed(zone, job.safe, false)) return false;
+        }
+        return true;
     }
 
     // ---- Picking up (Route.pickUp) ----

@@ -39,6 +39,8 @@ public class ParkGuardTest {
         saved = TestRobot.save();
         RobotState.alliance = Alliance.RED;
         EtaCalibration.LEARN = false;
+        // These tests are the AgateFlow park; QuickPathTest has the quick one.
+        ParkGuard.QUICK_PARK = false;
         robot = new TestRobot();
         robot.useVirtualClock();
         robot.place(START);

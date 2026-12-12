@@ -5,9 +5,9 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.teamcode.robot.hardware.MotorSetup;
 import org.firstinspires.ftc.teamcode.robot.hardware.CachedMotor;
 import org.firstinspires.ftc.teamcode.robot.hardware.HardwareNames;
 
@@ -23,12 +23,14 @@ public class Intake {
     public static boolean REVERSED = true;
 
     // TODO(3): Lower it if balls jam or bounce.
-    public static double COLLECT_POWER = 1.0;
+    /** Collecting with slot 1 still empty. */
+    public static double COLLECT_POWER = 0.8;
+    // TODO(3): Lower it if balls jam or bounce once the first ball is in.
+    /** Collecting once a ball sits at slot 1, until storage is full. */
+    public static double LOADED_POWER = 1.0;
     // TODO(3): Storage Test, hold Circle with balls loaded: they must back out without flying out of the intake. Lower it (toward 0) if they do.
     /** Unjam power, negative: balls move away from the shooter. */
-    public static double REVERSE_POWER = -1.0;
-    /** No power above this, either way, whatever the caller asks for (collect, feed or reverse). */
-    public static double MAX_POWER = 0.8;
+    public static double REVERSE_POWER = -0.8;
 
     private final CachedMotor motor;
     private String state = "stopped";
@@ -36,21 +38,24 @@ public class Intake {
     public Intake(HardwareMap hardwareMap) {
         DcMotorEx intakeMotor = hardwareMap.get(DcMotorEx.class, HardwareNames.INTAKE_MOTOR);
         intakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-        intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        MotorSetup.configure(intakeMotor, DcMotor.ZeroPowerBehavior.BRAKE, DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         motor = new CachedMotor(intakeMotor);
     }
 
-    /** The motor stays FORWARD. REVERSED and MAX_POWER are applied here, so Panels edits work live. */
+    /** The motor stays FORWARD. REVERSED is applied here, so Panels edits work live. */
     private void setPower(double power) {
-        power = Range.clip(power, -MAX_POWER, MAX_POWER);
         motor.setPower(REVERSED ? -power : power);
     }
 
-    /** Normal collecting: pull balls in until storage is full. */
+    /** Collecting without the slot 1 beam: COLLECT_POWER until storage is full. */
     public void collect(boolean full) {
-        setPower(full ? 0 : COLLECT_POWER);
-        state = full ? "full" : "collecting";
+        collect(false, full);
+    }
+
+    /** Normal collecting: COLLECT_POWER, LOADED_POWER once a ball sits at slot 1, 0 when full. */
+    public void collect(boolean slot1Occupied, boolean full) {
+        setPower(full ? 0 : slot1Occupied ? LOADED_POWER : COLLECT_POWER);
+        state = full ? "full" : slot1Occupied ? "collecting, loaded" : "collecting";
     }
 
     /** Push balls toward the shooter while a shot feeds. */

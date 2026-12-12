@@ -46,6 +46,10 @@ public final class Field {
      * The opening is the cell's outer end, tilted 30°, from 53.5 to 65.6 in. up
      * (Figures 9-9 to 9-11), and its center is 16.5 in. from the HIVE center along
      * y (official field CAD; Pedro Visualizer agrees).
+     * 16.5 is the area center of the hole, not the middle of the box around it. The hole in the
+     * cell's outer rib is house-shaped (straight sides, then a 32.6° roof to a point), so its
+     * area center sits low on the tilted face, which in plan is farther out: 16.44 in the CAD
+     * (re-measured Dec 2026). The box around the hole is centered 15.82 out and 59.47 up.
      */
     public static double FAR_CELL_Y = 87.25;
     /** Center of the upward cell's opening when the audience cell is up: 70.75 - 16.5. */
@@ -65,7 +69,7 @@ public final class Field {
      */
     public static double CELL_SWITCH_BAND = 6;
 
-    // TODO(7): Main TeleOp, pick an up cell (driver 2 LB/RB) and fire from the other half: pick where passes should land, set X and Y, and check real passes land there on both halves and none leaves the field (G405).
+    // TODO(7): Remote Tune, set an up cell (`upcell`) and fire from the other half (Main TeleOp never passes now): pick where passes should land, set X and Y, and check real passes land there on both halves and none leaves the field (G405).
     /**
      * Where a pass lands, written for red's far half: in front of the middle of
      * our LOADING ZONE (y 94.66 to 117.35, official field CAD). A pass goes to the
