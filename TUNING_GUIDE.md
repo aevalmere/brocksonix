@@ -168,7 +168,7 @@ TeleOp only shoots after a corner relocalize (or a fresh auto), so this step is 
 
 Hive camera (`Hive Camera Test`, moves nothing, needs only the Limelight, configured as `limelight`):
 - [ ] On the Limelight's web page: pipeline 0 is an AprilTag pipeline, family 36h11, tag size 82.55 mm, Full 3D on. Without Full 3D every tag height reads `LENS_HEIGHT_IN`.
-- [ ] The `Limelight` line must say connected, with the pipeline you set. Push the robot under one of our cells until its tags are listed. With that cell up press Square; tip the HIVE by hand and with it down press Circle. The test sets `HiveCamera.UP_ABOVE_HEIGHT_IN` halfway between and shows the line to copy into `HiveCamera.java` (it starts at the pivot's 43.95 in.; `LENS_HEIGHT_IN` only needs to be rough, since both heights use it).
+- [ ] The `Limelight` line must say connected, with the pipeline you set. Push the robot under one of our cells until its tags are listed. With that cell up press Square; tip the HIVE by hand and with it down press Circle. The test sets `HiveCamera.UP_ABOVE_HEIGHT_IN` halfway between and shows the line to copy into `HiveCamera.java` (the test also opens the tune link, so the laptop can read the same heights from its "h" rows and set `HiveCamera`'s values; it starts at the pivot's 43.95 in.; `LENS_HEIGHT_IN` only needs to be rough, since both heights use it).
 - [ ] Tip the HIVE by hand a few times: the "Up cell" line follows it and the tip count goes up by one each time. Flickers while it swings: raise `CONFIRM_MS`. Check the far cluster ("SCORING" in the SDK's tag names) really is the far-wall cell; if not, swap the cells in `HiveCamera.cellOf`.
 
 # Phase 2: Autonomous and competition

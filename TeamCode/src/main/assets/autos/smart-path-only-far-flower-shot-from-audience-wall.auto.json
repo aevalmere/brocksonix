@@ -1,0 +1,797 @@
+{
+  "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
+  "formatVersion": 4,
+  "name": "smart-path-only-far-flower-shot-from-audience-wall",
+  "title": "Smart Path Only 2 - far-wall FLOWER load shot from AUDIENCE wall",
+  "description": "Drive-only test of Smart Auto's second branch taken the missed-tip way: after the far-wall FLOWER it drives farStopToAudienceStop down to the audience-side shoot stop, waits a shot's length, then audienceToAllianceFlowerLine up to the alliance-wall FLOWER. Everything else is Solo Auto's plan. No commands: each is a wait of about its real length, no path ends early, and the robot powers only the drivetrain (Robot.driveOnly).",
+  "alliance": "RED",
+  "start": {
+    "pose": {
+      "xIn": -15.59,
+      "yIn": -64.88,
+      "headingRad": 3.1416,
+      "provenance": "APPROX: front (intake) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 plus AgateFlow ROBOT_FRONT 7.99 = 55.16; side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (55.16, 5.87, 180 deg). TODO(9) measure on the field"
+    },
+    "holds": {
+      "pollen": 4
+    }
+  },
+  "steps": [
+    {
+      "id": "readBeams",
+      "kind": "wait",
+      "seconds": 0.1,
+      "notes": "One loop for Robot.update() to read the storage beams: shootAll as the very first command otherwise sees empty storage and ends at once."
+    },
+    {
+      "id": "shootPreload",
+      "kind": "wait",
+      "seconds": 2.5,
+      "notes": "Stands in for shootPreload (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "id": "toGardenFast",
+      "kind": "path",
+      "timeoutS": 3,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -38.68,
+            "yIn": -61.35,
+            "headingRad": 3.7525,
+            "provenance": "SET BY HAND: field (32.07, 9.40, 215 deg), halfway from the start to the corner; 9.40 in off the audience wall, so with the nose turned 35 deg toward the wall the front corner (9.39 in from the turret centre) touches it. Was 9.89 (0.5 in off): on the robot it ran clear of the wall (Dec 10 2026)"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.8,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 3.1416
+            }
+          },
+          {
+            "startT": 0.8,
+            "endT": 1,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 3.1416,
+              "toRad": 3.7525
+            }
+          }
+        ]
+      },
+      "notes": "First half along the audience wall at full speed at 180, moving 3.5 in off the wall, and turning to 215 (nose 35 deg toward the wall and the red corner) over the last fifth, so the front corner ends on the wall."
+    },
+    {
+      "id": "toGarden",
+      "kind": "path",
+      "timeoutS": 4,
+      "speedFraction": 0.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -61.76,
+            "yIn": -61.35,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (8.99, 9.40, 180 deg), gardenEnd's x on the tilted lane (front corner on the audience wall); the turn back to 180 comes late enough that the front stays off the red wall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.85,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 3.7525
+            }
+          },
+          {
+            "startT": 0.85,
+            "endT": 1,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 3.7525,
+              "toRad": 3.1416
+            }
+          }
+        ]
+      },
+      "notes": "Second half, over the GARDEN POLLEN to the red corner, at 0.5 of max speed, held at 215 (nose 35 deg toward the wall, its front corner on it) and turning to 180 only over the last 15 %."
+    },
+    {
+      "id": "gardenBackUp",
+      "kind": "path",
+      "timeoutS": 1.5,
+      "speedFraction": 0.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -57.26,
+            "yIn": -61.35,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (13.49, 9.40, 180 deg), 4.5 in straight back from toGarden's end, on the same lane"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Backs straight up 4.5 in at 180 and 0.5 of max speed, before going back in."
+    },
+    {
+      "id": "gardenAgain",
+      "kind": "path",
+      "timeoutS": 3,
+      "speedFraction": 0.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -62.75,
+            "yIn": -61.35,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (8.0, 9.40, 180 deg): the intake front (7.99 in) reaches the red wall, on toGarden's lane; any further and Zenith refuses it (PERIMETER). Was 8.99 (front 1 in short)"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Straight back in to where toGarden ended, at 180 and 0.5 of max speed, intake first, for the POLLEN left in the corner."
+    },
+    {
+      "id": "fillAtGardenWall",
+      "kind": "wait",
+      "seconds": 0.8,
+      "notes": "Stands in for waitUntilFull at the red wall (0.8 s at most)."
+    },
+    {
+      "id": "gardenToShootStop",
+      "kind": "path",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -50.75,
+              "yIn": 5.25,
+              "provenance": "SET BY HAND: field (20, 76): up the left side first, so the curve passes west of the HIVE frame's base bar (x 46 to 48.2, up to y 90.2) with about 2.5 in to spare"
+            },
+            {
+              "xIn": -23.45,
+              "yIn": 29.25,
+              "provenance": "SET BY HAND: field (47.3, 100): on the FLOWER's centre line 17 in before the stop, so the curve comes in along that line and stops centred on the FLOWER. Any lower and the robot clips the frame's base bar"
+            }
+          ],
+          "to": {
+            "xIn": -23.45,
+            "yIn": 46.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), 8 in short of flowerLeftWall, 3 in further off the wall than IntakePoses (Dec 9 2026: 2 in after it started too close to the FLOWER, then 1 more); 1 in closer to the FAR cell than before, about 32 in from it (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.07,
+            "heading": {
+              "mode": "constant",
+              "headingRad": -3.1416
+            }
+          },
+          {
+            "startT": 0.07,
+            "endT": 0.18,
+            "heading": {
+              "mode": "linear",
+              "fromRad": -3.1416,
+              "toRad": -5.0108
+            }
+          },
+          {
+            "startT": 0.18,
+            "endT": 0.8,
+            "heading": {
+              "mode": "tangent"
+            }
+          },
+          {
+            "startT": 0.8,
+            "endT": 0.93,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.1629,
+              "toRad": 1.5708
+            }
+          },
+          {
+            "startT": 0.93,
+            "endT": 1,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 1.5708
+            }
+          }
+        ]
+      },
+      "notes": "One curve out of the corner up the left side, round the HIVE frame's base bar, to the shoot stop before the far-wall FLOWER, bending onto the FLOWER's centre line (x 47.3) for the last stretch so it stops centred on it; turns 180 to 90 clockwise, intake swinging away from the walls, done by 93 % of the way. TeamZenithRobot.COAST_STOP_STEPS names this step: it coasts down to the stop instead of braking from full speed, which tipped the robot (Dec 10 2026)."
+    },
+    {
+      "id": "shootGarden",
+      "kind": "wait",
+      "seconds": 2.5,
+      "notes": "Stands in for shootAll (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "id": "flowerDownFar",
+      "kind": "wait",
+      "seconds": 0.3,
+      "notes": "Stands in for flowerDown (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "id": "waitFlowerDownFar",
+      "kind": "wait",
+      "seconds": 0.8,
+      "notes": "Solo Auto waits here for the flower intake to drop."
+    },
+    {
+      "id": "intoFarFlower",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "ref": "flowerLeftWall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Straight in, intake first, at full speed: the intake has to reach into the FLOWER. waitUntilFull after it does the intake until 4."
+    },
+    {
+      "id": "fillAtFarFlower",
+      "kind": "wait",
+      "seconds": 1,
+      "notes": "Stands in for waitUntilFull (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "id": "backToShootStop",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -23.45,
+            "yIn": 46.41,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (47.3, 117.16, 90 deg), 8 in short of flowerLeftWall, 3 in further off the wall than IntakePoses (Dec 9 2026: 2 in after it started too close to the FLOWER, then 1 more); 1 in closer to the FAR cell than before, about 32 in from it (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Straight back out 8 in to the shoot stop."
+    },
+    {
+      "id": "flowerUpFar",
+      "kind": "wait",
+      "seconds": 0.4,
+      "notes": "Stands in for flowerUp (RobotCommands.FLOWER_RAISE_MS)."
+    },
+    {
+      "id": "farStopToAudienceStop",
+      "kind": "path",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -23.45,
+              "yIn": 29.25,
+              "provenance": "SET BY HAND: field (47.3, 100): straight back from the FLOWER along its centre line first"
+            },
+            {
+              "xIn": -54.75,
+              "yIn": 5.25,
+              "provenance": "SET BY HAND: field (16, 76): audienceToFarStop's curve backward, west of the HIVE frame's base bar"
+            }
+          ],
+          "to": {
+            "xIn": -40.75,
+            "yIn": -64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (30, 6.37, 180 deg), Solo Auto's last shot spot on the GARDEN lane (side 0.5 in off the audience wall); 55.5 in from the AUDIENCE cell (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.4,
+            "heading": {
+              "mode": "tangentReversed"
+            }
+          },
+          {
+            "startT": 0.4,
+            "endT": 0.8,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.153,
+              "toRad": 3.1416
+            }
+          },
+          {
+            "startT": 0.8,
+            "endT": 1,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 3.1416
+            }
+          }
+        ]
+      },
+      "notes": "AUDIENCE cell up after the far-wall FLOWER: backs away from the FLOWER along the curve (back first) until it is past the HIVE frame's base bar, then down the left side to the audience-side shoot stop, turning to 180 on the open floor, at 180 well before the audience wall."
+    },
+    {
+      "id": "shootFarFlowerAudience",
+      "kind": "wait",
+      "seconds": 2.5,
+      "notes": "Stands in for the shot: 2.5 s."
+    },
+    {
+      "id": "audienceToAllianceFlowerLine",
+      "kind": "path",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -44.75,
+              "yIn": -50.75,
+              "provenance": "SET BY HAND: field (26, 20): toLastShot's curve backward, away from the audience wall"
+            },
+            {
+              "xIn": -37.75,
+              "yIn": -23.45,
+              "provenance": "SET BY HAND: field (33, 47.3): on the FLOWER's line, so the curve ends level, moving toward the FLOWER"
+            }
+          ],
+          "to": {
+            "xIn": -42.41,
+            "yIn": -23.45,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (28.34, 47.3, 180 deg), toAllianceFlowerLine's end: 12 in out from flowerAllianceWall, on its line"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "From the audience-side shot up to the alliance-wall FLOWER's line, 12 in out from it, no turning (180): toLastShot driven the other way."
+    },
+    {
+      "id": "flowerDownAlliance",
+      "kind": "wait",
+      "seconds": 0.3,
+      "notes": "Stands in for flowerDown."
+    },
+    {
+      "id": "waitFlowerDownAlliance",
+      "kind": "wait",
+      "seconds": 0.8,
+      "notes": "Solo Auto waits here for the flower intake to drop."
+    },
+    {
+      "id": "intoAllianceFlower",
+      "kind": "path",
+      "timeoutS": 2,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "ref": "flowerAllianceWall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Straight 12 in (IntakePoses.FLOWER_APPROACH) along y 47.3 into the FLOWER, intake first, square and level, at full speed: the intake has to reach into the FLOWER. waitUntilFull after it does the intake until 4."
+    },
+    {
+      "id": "fillAtAllianceFlower",
+      "kind": "wait",
+      "seconds": 1,
+      "notes": "Stands in for waitUntilFull (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "id": "backOutAllianceFlower",
+      "kind": "path",
+      "timeoutS": 2,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -42.41,
+            "yIn": -23.45,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (28.34, 47.3, 180 deg), toAllianceFlowerLine's end again: 12 in straight back out of the FLOWER"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Straight back out 12 in at 180 with the flower intake still down. It comes up only after this."
+    },
+    {
+      "id": "toLastShot",
+      "kind": "path",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -37.75,
+              "yIn": -23.45,
+              "provenance": "SET BY HAND: field (33, 47.3), on the FLOWER's line, so the robot backs straight out while the flower intake comes up"
+            },
+            {
+              "xIn": -44.75,
+              "yIn": -50.75,
+              "provenance": "SET BY HAND: field (26, 20): down toward the audience wall"
+            }
+          ],
+          "to": {
+            "xIn": -40.75,
+            "yIn": -64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (30, 6.37, 0 deg), on the GARDEN lane (side 0.5 in off the audience wall), facing the red corner (180); 55.5 in from the AUDIENCE cell (ShotTables 30 to 82). TODO(9) check the shot from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "From the alliance-wall FLOWER down to the audience wall lane, no turning (180), so the sweep starts straight along the wall to the red corner."
+    },
+    {
+      "id": "shootAllianceFlower",
+      "kind": "wait",
+      "seconds": 2.5,
+      "notes": "Stands in for shootAll (about how long it takes on the robot), so the drive runs on match timing."
+    },
+    {
+      "kind": "path",
+      "speedFraction": 0.3,
+      "id": "sweepGardenSide",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "ref": "gardenEnd"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "First part of the sweep: straight from the last shot along the audience wall to the red corner, intake first (22 % of measured balls stop at x under 20). Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    },
+    {
+      "id": "sweepPullOut",
+      "kind": "path",
+      "timeoutS": 2,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -55.75,
+            "yIn": -57.75,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (15, 13, 180 deg): far enough from both walls to spin (the outline's corner is 9.9 in from the turret center)"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Only if storage is not full yet: pulls straight out of the red corner at 180, full speed, to where the robot has room to turn."
+    },
+    {
+      "id": "sweepTurnBack",
+      "kind": "path",
+      "timeoutS": 2.5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -49,
+            "yIn": -64.38,
+            "headingRad": 0,
+            "provenance": "SET BY HAND: field (21.75, 6.37, 0 deg), back on the GARDEN lane facing the midline, intake front at x 29.7, where the corner sweep started"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.3,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 3.1416,
+              "toRad": 1.5708
+            }
+          },
+          {
+            "startT": 0.3,
+            "endT": 0.6,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.5708,
+              "toRad": 0
+            }
+          },
+          {
+            "startT": 0.6,
+            "endT": 1,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 0
+            }
+          }
+        ]
+      },
+      "notes": "Turns 180 to 0 clockwise (intake swinging away from the wall) over the first 60 % of a short straight line back onto the audience wall lane, full speed: pull out, turn, drive, instead of the old arc."
+    },
+    {
+      "id": "sweepHotSpot",
+      "kind": "path",
+      "timeoutS": 4,
+      "speedFraction": 0.3,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -11.99,
+            "yIn": -64.38,
+            "headingRad": 0,
+            "provenance": "SET BY HAND: field (58.76, 6.37, 0 deg): the intake front stops at x 66.75, 4 in short of the midline (70.75). TODO(15) film our own tips, re-fit, and size the 4 in from how far the follower strays"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 0
+      },
+      "notes": "Along the audience wall toward the midline, intake first, through the densest part of a tip's spill. Never crosses the midline. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    },
+    {
+      "id": "sweepToFarSide",
+      "kind": "path",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -47.377,
+              "yIn": -55.884,
+              "provenance": "SET FROM EDITOR: placed by Optimize path"
+            },
+            {
+              "xIn": -56.75,
+              "yIn": -10.75,
+              "provenance": "SET FROM EDITOR: placed by Optimize path"
+            },
+            {
+              "xIn": -47.743,
+              "yIn": 26.134,
+              "provenance": "SET FROM EDITOR: placed by Optimize path"
+            }
+          ],
+          "to": {
+            "xIn": -11.25,
+            "yIn": 41.25,
+            "headingRad": 1.5708,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (59.5, 112, 90 deg): between the far-wall FLOWER and the midline, facing the far wall"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.0641,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 0,
+              "toRad": -0.45
+            }
+          },
+          {
+            "startT": 0.0641,
+            "endT": 0.8398,
+            "heading": {
+              "mode": "tangentReversed"
+            }
+          },
+          {
+            "startT": 0.8398,
+            "endT": 1,
+            "heading": {
+              "mode": "linear",
+              "fromRad": -2.3757,
+              "toRad": -4.7124
+            }
+          }
+        ]
+      },
+      "notes": "Only if storage is not full yet: full speed from the midline end of the audience-wall sweep, backing up the red side (Zenith optimize, 0.12 s faster than the hand-set curve), to the second dump's side, ending at 90."
+    },
+    {
+      "kind": "path",
+      "speedFraction": 0.3,
+      "id": "sweepFarHotSpot",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -11.25,
+            "yIn": 62.75,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (59.5, 133.5, 90 deg): the intake front (7.99 in) reaches the far wall (141.49), so it touches it; any further and Zenith refuses it (PERIMETER). Was 133 (front 0.5 in short), SET FROM VIDEO"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "Nose first into the far wall in front of the far cell, the densest part of dump 2 (the audience-side map mirrored). The FLOWER on the far wall blocks a lane along it here, so this is one pass straight in. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    },
+    {
+      "id": "sweepFarTurn",
+      "kind": "path",
+      "timeoutS": 3,
+      "speedFraction": 0.7,
+      "segments": [
+        {
+          "kind": "bezier",
+          "from": "current",
+          "control": [
+            {
+              "xIn": -11.25,
+              "yIn": 43.25,
+              "provenance": "SET FROM VIDEO: .claude/sweep, field (59.5, 114): straight back out from the wall"
+            },
+            {
+              "xIn": -39.75,
+              "yIn": 43.25,
+              "provenance": "SET FROM VIDEO: .claude/sweep, field (31, 114): wide round the far-wall FLOWER (a tighter curve clipped it in the sim)"
+            }
+          ],
+          "to": {
+            "xIn": -38.75,
+            "yIn": 64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (32, 135.13, 180 deg): side 0.5 in off the far wall, back 6.2 in short of the far-wall FLOWER's foot"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "piecewise",
+        "ranges": [
+          {
+            "startT": 0,
+            "endT": 0.15,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 1.5708
+            }
+          },
+          {
+            "startT": 0.15,
+            "endT": 0.5,
+            "heading": {
+              "mode": "linear",
+              "fromRad": 1.5708,
+              "toRad": 3.1416
+            }
+          },
+          {
+            "startT": 0.5,
+            "endT": 1,
+            "heading": {
+              "mode": "constant",
+              "headingRad": 3.1416
+            }
+          }
+        ]
+      },
+      "notes": "Back out, round the far-wall FLOWER, onto the far wall on its red side, turning 90 to 180."
+    },
+    {
+      "kind": "path",
+      "speedFraction": 0.3,
+      "id": "sweepFarWall",
+      "timeoutS": 5,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -61.76,
+            "yIn": 64.38,
+            "headingRad": 3.1416,
+            "provenance": "SET FROM VIDEO: .claude/sweep, field (8.99, 135.13, 180 deg): the far red corner, the mirror of gardenEnd"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Along the far wall to the red corner, intake first. Ends next to the red LOADING ZONE, where the auto parks. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
+    }
+  ]
+}

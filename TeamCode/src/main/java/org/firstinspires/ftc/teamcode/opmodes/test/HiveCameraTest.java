@@ -26,15 +26,28 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.HiveCamera;
  *
  * Cross: look at the other alliance's HIVE (only here; the saved alliance is not changed).
  * Triangle: forget the two heights.
+ *
+ * It opens the tune link (TuneLink), so the laptop can read and set HiveCamera's values and
+ * stream "h" rows: alliance, up cell, tips, the cell in view, its height, then id:height per tag.
  */
 @TeleOp(name = "Hive Camera Test", group = "Test")
 public class HiveCameraTest extends LinearOpMode {
+    private HiveCamera camera;
+    private Alliance alliance;
 
     @Override
     public void runOpMode() {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
-        HiveCamera camera = new HiveCamera(hardwareMap);
-        Alliance alliance = RobotState.alliance != null ? RobotState.alliance : Alliance.BLUE;
+        camera = new HiveCamera(hardwareMap);
+        alliance = RobotState.alliance != null ? RobotState.alliance : Alliance.BLUE;
+        // The laptop reads the heights and sets HiveCamera's values live; test OpModes only.
+        TuneLink link = new TuneLink("hive-camera").register(HiveCamera.class).start();
+        link.addRowSource("h", new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                appendHiveRow(line);
+            }
+        });
         double upHeight = Double.NaN, downHeight = Double.NaN;
         String note = "";
         gamepad1.resetEdgeDetection();
@@ -43,6 +56,7 @@ public class HiveCameraTest extends LinearOpMode {
             while (opModeInInit() || opModeIsActive()) {
                 if (gamepad1.crossWasPressed()) alliance = alliance == Alliance.RED ? Alliance.BLUE : Alliance.RED;
                 camera.update(alliance);
+                link.update();
 
                 double height = camera.ownTagHeightIn(alliance);
                 boolean square = gamepad1.squareWasPressed(), circle = gamepad1.circleWasPressed();
@@ -68,6 +82,7 @@ public class HiveCameraTest extends LinearOpMode {
                 }
 
                 screen.addData("Limelight", camera.deviceStatus());
+                screen.addData("Tune link", link.status());
                 screen.addData("Alliance", "%s (Cross switches)", alliance);
                 screen.addData("Up cell", "%s, %d tips", camera.upCell() == null ? "not seen yet" : camera.upCell(), camera.tips());
                 Cell under = camera.ownTagCell(alliance);
@@ -92,7 +107,20 @@ public class HiveCameraTest extends LinearOpMode {
                 screen.update();
             }
         } finally {
+            link.close();
             camera.stop();
+        }
+    }
+
+    /** One "h" row for the laptop: alliance,upCell,tips,cellInView,heightIn, then id:height for every tag in view. */
+    private void appendHiveRow(StringBuilder line) {
+        Cell under = camera.ownTagCell(alliance);
+        line.append(alliance).append(',').append(camera.upCell() == null ? "NONE" : camera.upCell().toString())
+                .append(',').append(camera.tips()).append(',').append(under == null ? "NONE" : under.toString())
+                .append(',').append(String.format(java.util.Locale.US, "%.2f", camera.ownTagHeightIn(alliance)));
+        for (int i = 0; i < camera.seenCount(); i++) {
+            line.append(',').append(camera.seenId(i)).append(':')
+                    .append(String.format(java.util.Locale.US, "%.2f", camera.seenHeightIn(i)));
         }
     }
 }

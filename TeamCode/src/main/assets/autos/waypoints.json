@@ -97,6 +97,30 @@
       "yIn": 50.56,
       "headingRad": -1.5708,
       "provenance": "APPROX: red LOADING ZONE park at the zone's far corner (field 12.9, 121.31, 270 deg), park-solo-auto mirrored across the middle of the zone (y 106.0): the zone is x 0 to 11, y 94.66 to 117.35; facing -y the robot outline spans x 7.03 to 18.77 and y 113.32 to 127.03, so its front corner is 4 in into the zone each way and its side is 7 in off the wall. The user's call, Dec 10 2026: Ghost Auto ends on the far side. TODO(9) check the park rule counts this as in."
+    },
+    "park-smart-auto": {
+      "xIn": -57.85,
+      "yIn": 19.95,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 12.9, 90.7, 90 deg), barely in at the zone's near corner: the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 7.03 to 18.77 and y 84.98 to 98.69, so its front corner is 4 in into the zone each way and its side is 7 in off the wall. Was (8.5, 105), which still ended on the wall. TODO(9) check the park rule counts this as in."
+    },
+    "park-smart-path-only-garden-shot-from-audience-wall": {
+      "xIn": -57.85,
+      "yIn": 19.95,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 12.9, 90.7, 90 deg), barely in at the zone's near corner: the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 7.03 to 18.77 and y 84.98 to 98.69, so its front corner is 4 in into the zone each way and its side is 7 in off the wall. Was (8.5, 105), which still ended on the wall. TODO(9) check the park rule counts this as in."
+    },
+    "park-smart-path-only-far-flower-shot-from-audience-wall": {
+      "xIn": -57.85,
+      "yIn": 19.95,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 12.9, 90.7, 90 deg), barely in at the zone's near corner: the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 7.03 to 18.77 and y 84.98 to 98.69, so its front corner is 4 in into the zone each way and its side is 7 in off the wall. Was (8.5, 105), which still ended on the wall. TODO(9) check the park rule counts this as in."
+    },
+    "park-smart-path-only-alliance-flower-shot-from-far-stop": {
+      "xIn": -57.85,
+      "yIn": 19.95,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: red LOADING ZONE park (field 12.9, 90.7, 90 deg), barely in at the zone's near corner: the zone is x 0 to 11, y 94.66 to 117.35 (biobuzz.field.json loadingZoneRed); facing +y the robot outline spans x 7.03 to 18.77 and y 84.98 to 98.69, so its front corner is 4 in into the zone each way and its side is 7 in off the wall. Was (8.5, 105), which still ended on the wall. TODO(9) check the park rule counts this as in."
     }
   }
 }
