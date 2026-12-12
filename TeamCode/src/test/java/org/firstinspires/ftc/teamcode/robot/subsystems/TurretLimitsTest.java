@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode.robot.subsystems;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.After;
@@ -9,9 +11,11 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * Turret: the measured servo positions, the travel limits worked out from the servo-safe range,
- * which angle inside the limits it picks, and the angle estimate. Tests that change a number
- * put every one back afterwards.
+ * Turret: the travel limits worked out from the servo-safe range, which angle inside the limits it
+ * picks, and the angle estimate. The math is checked with numbers the tests set themselves (the
+ * Dec 11 2026 five-point calibration, or simple ones), so retuning the turret on the robot cannot
+ * break them. The tests named "theRobotsNumbers..." use the numbers in Turret as they are, and
+ * check what every calibration has to keep true. Every number is put back afterwards.
  */
 public class TurretLimitsTest {
     private static final double EPS = 1e-9;
@@ -50,6 +54,17 @@ public class TurretLimitsTest {
         Turret.MAX_SERVO_POSITION = maxServo;
     }
 
+    /** The Dec 11 2026 calibration the tests below were written around. The robot's numbers have moved since. */
+    private static void useDec11Numbers() {
+        Turret.CENTER_POSITION = 0.462;
+        Turret.DEG_PER_POSITION = 90 / 0.186;
+        Turret.REVERSED = false;
+        Turret.TURRET2_OFFSET = 0.015;
+        Turret.TURRET2_REVERSED = true;
+        Turret.MIN_SERVO_POSITION = 0;
+        Turret.MAX_SERVO_POSITION = 0.98;
+    }
+
     /** Simple numbers for the tests that check the math, not the robot. */
     private static void useSimpleNumbers() {
         Turret.CENTER_POSITION = 0.5;
@@ -63,6 +78,7 @@ public class TurretLimitsTest {
 
     @Test
     public void allFiveMeasuredPointsMatch() {
+        useDec11Numbers();
         for (double[] point : MEASURED) {
             assertEquals("position for " + point[0], point[1], Turret.positionFor(point[0]), FIT_POSITION);
             assertEquals("angle for " + point[1], point[0], Turret.angleFor(point[1]), FIT_DEG);
@@ -71,6 +87,7 @@ public class TurretLimitsTest {
 
     @Test
     public void limitsComeFromTheServoSafeRange() {
+        useDec11Numbers();
         // turret2 = 1 - p + 0.015 <= 0.98 means p >= 0.035; turret <= 0.98 means p <= 0.98.
         assertEquals(0.035, Turret.minPosition(), EPS);
         assertEquals(0.98, Turret.maxPosition(), EPS);
@@ -81,22 +98,72 @@ public class TurretLimitsTest {
     }
 
     @Test
-    public void everyAimIsReachableWithBothServosSafe() {
+    public void theRobotsNumbersReachEveryAimWithBothServosSafe() {
+        double low = Turret.MIN_SERVO_POSITION;
+        double high = Turret.MAX_SERVO_POSITION;
         for (int aim = -180; aim <= 180; aim++) {
             double angle = Turret.reachableAngle(aim, 0);
             assertFalse("aim " + aim, Double.isNaN(angle));
             assertTrue("aim " + aim, angle >= Turret.minDeg() - EPS && angle <= Turret.maxDeg() + EPS);
             double turret = Turret.positionFor(angle);
             double turret2 = Turret.turret2Position(turret);
-            assertTrue("turret at aim " + aim, turret >= 0 && turret <= 0.98 + EPS);
-            assertTrue("turret2 at aim " + aim, turret2 >= 0 && turret2 <= 0.98 + EPS);
+            assertTrue("turret at aim " + aim, turret >= low - EPS && turret <= high + EPS);
+            assertTrue("turret2 at aim " + aim, turret2 >= low - EPS && turret2 <= high + EPS);
             // Not clipped: the position really points at the aim.
             assertEquals("aim " + aim, angle, Turret.angleFor(turret), MEASURED_EPS);
         }
     }
 
     @Test
+    public void theRobotsNumbersKeepTheFrontInsideTheTravel() {
+        assertFalse(Double.isNaN(Turret.roomAroundFrontDeg()));
+    }
+
+    @Test
+    public void roomAroundTheFrontIsTheSmallerSideOfTheBestWayRound() {
+        useDec11Numbers();
+        // The front in the middle of the travel: 206.6 degrees one way, 250.6 the other.
+        assertEquals(206.61, Turret.roomAroundFrontDeg(), 0.01);
+        // The front half a turn lower (Dec 12 2026): the travel is -19.4 to 435.5. Aimed at 0 there
+        // are 19.4 degrees one way; aimed at 360, 75.5 the other way, and that is the most there is.
+        Turret.CENTER_POSITION = 0.08;
+        Turret.TURRET2_OFFSET = 0.02;
+        assertEquals(-19.35, Turret.minDeg(), 0.01);
+        assertEquals(435.48, Turret.maxDeg(), 0.01);
+        assertEquals(75.48, Turret.roomAroundFrontDeg(), 0.01);
+    }
+
+    @Test
+    public void noRoomAroundAFrontOutsideTheTravel() {
+        useSimpleNumbers();
+        // Positions 0.6 to 0.9 are 30 to 120 degrees: the front is not in there.
+        Turret.MIN_SERVO_POSITION = 0.6;
+        Turret.MAX_SERVO_POSITION = 0.9;
+        assertTrue(Double.isNaN(Turret.roomAroundFrontDeg()));
+    }
+
+    @Test
+    public void theSameServoTypeOnBothPortsIsFine() {
+        assertNull(Turret.pulseRangeProblem(new double[]{500, 2500}, new double[]{500, 2500}));
+        // A servo that can't say its range (a fake one in the sim) is not a problem.
+        assertNull(Turret.pulseRangeProblem(null, new double[]{500, 2500}));
+    }
+
+    @Test
+    public void twoServoTypesMakeTheSamePositionTwoAngles() {
+        double[] one = {500, 2500};
+        double[] two = {600, 2400};
+        String problem = Turret.pulseRangeProblem(one, two);
+        assertNotNull(problem);
+        assertTrue(problem, problem.contains("500 to 2500") && problem.contains("600 to 2400"));
+        // Both agree in the middle and drift apart toward the ends: 80 us at position 0.9.
+        assertEquals(0, Turret.pulseUs(one, 0.5) - Turret.pulseUs(two, 0.5), EPS);
+        assertEquals(80, Turret.pulseUs(one, 0.9) - Turret.pulseUs(two, 0.9), 1e-6);
+    }
+
+    @Test
     public void rightIsMinusNinetyOnly() {
+        useDec11Numbers();
         // 270 is past the high limit (about 250.6), so right can only be -90: position near 0.27.
         assertEquals(-90, Turret.reachableAngle(-90, 0), EPS);
         assertEquals(0.27, Turret.positionFor(Turret.reachableAngle(-90, 0)), FIT_POSITION);
@@ -105,6 +172,7 @@ public class TurretLimitsTest {
 
     @Test
     public void inTheOverlapItPicksTheNearerWay() {
+        useDec11Numbers();
         // -160 is also reachable as 200.
         assertEquals(200, Turret.reachableAngle(-160, 240), EPS);
         assertEquals(-160, Turret.reachableAngle(-160, -150), EPS);
@@ -114,6 +182,7 @@ public class TurretLimitsTest {
 
     @Test
     public void lessThanATurnLeavesAGap() {
+        useDec11Numbers();
         // 0.6 limits both servos, and turret2 is mirrored: turret2 <= 0.6 means turret >= 0.415.
         // That leaves 0.415..0.6, about -22.7 to 66.8 degrees.
         Turret.MAX_SERVO_POSITION = 0.6;

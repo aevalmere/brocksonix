@@ -19,7 +19,8 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * It does not spin forever: it turns between minDeg() and maxDeg(), the angles where both
  * servos stay inside MIN_SERVO_POSITION..MAX_SERVO_POSITION (an Axon past 0.98 misbehaves).
  * They are worked out from the numbers below every time, so a Panels edit moves them at once.
- * With the measured numbers that is about -206.6 to +250.6 degrees, more than a full turn.
+ * With the numbers below that is about -19.4 to +435.5 degrees, more than a full turn (since
+ * Dec 12 2026 the front is near the low end of it, see CENTER_POSITION).
  *
  * Angles are in degrees, relative to the robot: 0 = shooter points out the robot's front,
  * counter-clockwise positive. The servo position is CENTER_POSITION at 0 degrees, and moves
@@ -45,10 +46,18 @@ import org.firstinspires.ftc.teamcode.util.Angles;
 public class Turret {
     // Measured in Turret Test, raw mode (Dec 11 2026, new shooter), turret's position for each angle:
     //   -180 deg (back) 0.09, -90 (right) 0.27, 0 (front) 0.47, 90 (left) 0.65, 180 (back) 0.83.
-    // The steps aren't quite even (0.18, 0.20, 0.18, 0.18), so these two numbers are the best
-    // straight line through the five: each is within 0.008 (about 4 degrees) of it, the front the worst.
+    // The steps aren't quite even (0.18, 0.20, 0.18, 0.18), so DEG_PER_POSITION is the best straight
+    // line through the five, and CENTER_POSITION was 0.462 on that line (each point within 0.008,
+    // about 4 degrees).
+    // CENTER_POSITION was changed after that, to 0.43 and then 0.08 (both Dec 12 2026), with no
+    // five-point measurement recorded. 0.08 is where the table above has the back: half a turn
+    // round. So the front is now at the low end of the travel instead of the middle, and the travel
+    // limits are 19 degrees right of the front and 75 degrees left of it, where the robot shoots,
+    // instead of behind it. An aim that passes a limit swings the turret a full turn the other way
+    // round (roomAroundFrontDeg()).
     // To measure again: note the position at each of the five, check they still step evenly, then
     // CENTER_POSITION = the 0 deg position and DEG_PER_POSITION = 90 / the step.
+    // TODO(5): Turret Test, raw mode: measure the five positions again. The front moved from 0.462 to 0.08 on Dec 12 2026 (half a turn) and the five were not measured again. The front belongs near raw 0.5, the middle of the travel, so the limits are behind the robot: if it is not there, mesh the servo gears again with the shooter facing forward at raw 0.5.
     /** Servo position at 0 degrees (shooter out the front). */
     public static double CENTER_POSITION = 0.08;
     /** Turret degrees per 1.0 of servo position: 90 degrees for every 0.186 (about 483.9). */
@@ -58,7 +67,10 @@ public class Turret {
     /** True mirrors turret2's position (1 - position): turret2 is mounted facing the other way. */
     public static boolean TURRET2_REVERSED = true;
     // Measured with TURRET2_REVERSED true: turret only (TURRET2_ON false), note the angle; then
-    // turret2 only (TURRET1_ON false), move this until the angle matches.
+    // turret2 only (TURRET1_ON false), move this until the angle matches. 0.02 since Dec 12 2026,
+    // was 0.015. It is only right for the way the two servo gears are meshed now: find it again
+    // every time the turret has been apart.
+    // TODO(5): Turret Test, raw mode, fight check: holding still at raw 0.3, 0.5 and 0.7, "Hub power" must read about the same with both servos on as with one alone. More with both on means they push against each other: find TURRET2_OFFSET again there. If no single value works at all three, check TURRET2_REVERSED and that both ports have the same servo type ("Turret pulses").
     /** Added to turret2's position only (after TURRET2_REVERSED), in servo units, so the two servos agree on the same angle. */
     public static double TURRET2_OFFSET = 0.02;
     /**
@@ -79,6 +91,9 @@ public class Turret {
     // For cutting a servo's signal (Turret Test only); null if the servo can't.
     private final PwmControl pwm1;
     private final PwmControl pwm2;
+    // Each port's pulse range, {lowest, highest} in microseconds, read once. Null if the servo can't say.
+    private final double[] pulseRange1;
+    private final double[] pulseRange2;
 
     private double targetDeg = 0;
     private double trimDeg = 0;
@@ -108,6 +123,8 @@ public class Turret {
         servo2 = new CachedServo(raw2);
         pwm1 = raw1 instanceof PwmControl ? (PwmControl) raw1 : null;
         pwm2 = raw2 instanceof PwmControl ? (PwmControl) raw2 : null;
+        pulseRange1 = pulseRange(pwm1);
+        pulseRange2 = pulseRange(pwm2);
         // Where the turret sits is unknown: the first move picks the way round from the middle.
         commandDeg = (minDeg() + maxDeg()) / 2;
     }
@@ -224,6 +241,22 @@ public class Turret {
     }
 
     /**
+     * How far the turret can turn either way from the front (0 degrees) before it reaches a travel
+     * limit and has to swing the long way round, in degrees. Biggest with the front in the middle
+     * of the travel. NaN if the front is outside the travel.
+     */
+    public static double roomAroundFrontDeg() {
+        double low = minDeg();
+        double high = maxDeg();
+        // The front is 0 degrees and every whole turn from it. Of those, the one nearest the middle
+        // of the travel has the most room: it is one of the two on either side of the middle.
+        double below = 360 * Math.floor((low + high) / 2 / 360);
+        double above = below + 360;
+        double room = Math.max(Math.min(below - low, high - below), Math.min(above - low, high - above));
+        return room >= 0 ? room : Double.NaN;
+    }
+
+    /**
      * The angle inside the limits that points at aim (wrapped to -180..180), the one nearest
      * to fromDeg if more than one does. NaN if none does. Static, so the tests can check it without hardware.
      */
@@ -333,7 +366,44 @@ public class Turret {
         return false;
     }
 
+    /**
+     * Null when both servos' ports have the same pulse range, otherwise what is wrong, for telemetry.
+     * The range comes from the servo type picked for each port in the configuration. With two
+     * different ranges the same position is not the same angle: the servos agree at one position
+     * and push against each other harder the farther the turret turns from it.
+     */
+    public String pulseRangeProblem() {
+        return pulseRangeProblem(pulseRange1, pulseRange2);
+    }
+
+    /** The same, from the two ranges ({lowest, highest} in microseconds, null if unknown). Static, so the tests can check it. */
+    static String pulseRangeProblem(double[] turret, double[] turret2) {
+        if (turret == null || turret2 == null) return null;
+        if (turret[0] == turret2[0] && turret[1] == turret2[1]) return null;
+        return String.format("turret's port sends pulses of %.0f to %.0f us but turret2's %.0f to %.0f. "
+                        + "The two ports are set to different servo types in the configuration, so the servos fight. Give both the same type.",
+                turret[0], turret[1], turret2[0], turret2[1]);
+    }
+
+    /** A port's pulse range, {lowest, highest} in microseconds. Null if the servo can't say (a fake one in the sim). */
+    private static double[] pulseRange(PwmControl pwm) {
+        if (pwm == null) return null;
+        try {
+            PwmControl.PwmRange range = pwm.getPwmRange();
+            return range == null ? null : new double[]{range.usPulseLower, range.usPulseUpper};
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The pulse a position becomes on a port with this range, in microseconds. */
+    static double pulseUs(double[] range, double position) {
+        return range[0] + position * (range[1] - range[0]);
+    }
+
     public void addTelemetry(Telemetry telemetry) {
+        String problem = pulseRangeProblem();
+        if (problem != null) telemetry.addLine("!! Turret: " + problem);
         if (testPosition != null) {
             double position = Range.clip(testPosition, minPosition(), maxPosition());
             telemetry.addData("Turret", "raw position %.3f%s, turret2 %.3f%s, angle %.1f",
@@ -342,6 +412,15 @@ public class Turret {
             telemetry.addData("Turret safe range", "turret %.3f to %.3f", minPosition(), maxPosition());
             telemetry.addData("Turret servos", "turret %s, turret2 %s",
                     servo1On ? "on" : "LIMP", servo2On ? "on" : "LIMP");
+            if (pulseRange1 != null && pulseRange2 != null) {
+                telemetry.addData("Turret pulses", "turret %.0f us (port %.0f to %.0f), turret2 %.0f us (port %.0f to %.0f)",
+                        pulseUs(pulseRange1, position), pulseRange1[0], pulseRange1[1],
+                        pulseUs(pulseRange2, turret2Position(position)), pulseRange2[0], pulseRange2[1]);
+            }
+            double room = roomAroundFrontDeg();
+            telemetry.addData("Turret travel", "%.0f to %.0f deg, %s", minDeg(), maxDeg(),
+                    Double.isNaN(room) ? "the front is outside it"
+                            : String.format("%.0f deg of room each way from the front", room));
             return;
         }
         telemetry.addData("Turret angle (estimate)", "%.1f -> %.1f (trim %+.1f)%s", angleDeg(), commandDeg, trimDeg,

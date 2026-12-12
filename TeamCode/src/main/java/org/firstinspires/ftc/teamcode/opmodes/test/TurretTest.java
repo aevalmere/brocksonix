@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
+import org.firstinspires.ftc.teamcode.robot.hardware.HubPower;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
 import org.firstinspires.ftc.teamcode.util.Angles;
 
@@ -29,6 +30,15 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * TURRET1_ON / TURRET2_ON (Panels, any mode): false makes that servo limp (no signal), so the
  *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
  *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
+ *   With both false the turret turns by hand: a tight spot then is mechanical.
+ * "Hub power" (any mode): each hub's battery current and 5 V reading, a few times a second. Raw
+ *   mode only ever sends each servo one fixed position, so a turret that stops short of it is held
+ *   back by something physical, and the current says what. Holding still, it must be about the same
+ *   with both servos on as with one alone: clearly more with both on means the two servos push
+ *   against each other (TURRET2_OFFSET, TURRET2_REVERSED, or two servo types on the ports:
+ *   "Turret pulses" shows each port's range). A current that jumps up and stays up at some
+ *   positions means the turret is tight there (a wire, a gear). "LOW" means the hub's 5 V supply
+ *   is giving all it can. TUNING_GUIDE step 5 has the checks in order.
  * Aiming:
  *   TARGET_DEG (Panels) is the target. D-pad sets it to 0 (up), 90 (left), -90 (right),
  *   180 (down); bumpers nudge it ±10°.
@@ -61,6 +71,7 @@ public class TurretTest extends LinearOpMode {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         BulkReads bulkReads = new BulkReads(hardwareMap);
         Turret turret = new Turret(hardwareMap);
+        HubPower hubPower = new HubPower(hardwareMap);
         TestPose testPose = new TestPose(hardwareMap, gamepad1, gamepad2);
         boolean raw = true;
         boolean stepping = false;
@@ -124,6 +135,10 @@ public class TurretTest extends LinearOpMode {
             String test = stepping ? "step (Square)" : sweeping ? "sweep (Triangle)" : "hold";
             screen.addData("Mode (Cross)", raw ? "raw servo position" : "aiming, " + test);
             turret.addTelemetry(screen);
+            // A servo pushing against something draws current while nothing moves (see HubPower).
+            screen.addData("Hub power", hubPower.status());
+            // A plain number, for the Panels graph.
+            screen.addData("hub amps", hubPower.amps());
             if (raw) {
                 screen.addData("Raw position means", "%.1f deg (Turret.angleFor)", Turret.angleFor(RAW_POSITION));
             } else {
