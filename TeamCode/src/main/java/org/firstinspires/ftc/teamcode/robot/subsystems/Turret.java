@@ -95,6 +95,8 @@ public class Turret {
      * weaker and slower. Turret Test uses them to line the two servos up (TURRET2_OFFSET). They
      * work in TeleOp and auto too, so the robot can still play on one servo while the pair is
      * being fixed: every turret screen says so while one is off. Both true is normal.
+     * A servo without a signal lets go only if it is set to release on signal loss (a setting in
+     * the servo itself, made with the Axon programmer). Set to hold, it keeps pushing where it was.
      */
     public static boolean TURRET1_ON = true;
     public static boolean TURRET2_ON = true;
@@ -107,7 +109,7 @@ public class Turret {
 
     private final CachedServo servo1;
     private final CachedServo servo2;
-    // For cutting a servo's signal (Turret Test only); null if the servo can't.
+    // For cutting a servo's signal (TURRET1_ON, TURRET2_ON); null if the servo can't.
     private final PwmControl pwm1;
     private final PwmControl pwm2;
     // Each port's pulse range, {lowest, highest} in microseconds, read once. Null if the servo can't say.
@@ -199,9 +201,9 @@ public class Turret {
         return Angles.wrapDegrees(aimDeg() - angleDeg);
     }
 
-    /** False while the aim is past the limits (canReach()), the turret is still on its way, or both servos are off. */
+    /** False while the aim is past the limits (canReach()), the turret is still on its way, both servos are off, or the servos are not written (limitsProblem()). */
     public boolean onTarget() {
-        return testPosition == null && canReach && (TURRET1_ON || TURRET2_ON)
+        return testPosition == null && canReach && (TURRET1_ON || TURRET2_ON) && limitsOk()
                 && settleLeftSec <= 0 && Math.abs(errorDeg()) < ON_TARGET_DEG;
     }
 
@@ -257,6 +259,24 @@ public class Turret {
     static double safeMaxPosition() {
         double fromTurret2 = TURRET2_REVERSED ? 1 + TURRET2_OFFSET - servoLow() : servoHigh() - TURRET2_OFFSET;
         return Math.min(servoHigh(), fromTurret2);
+    }
+
+    /** False when no position is inside the safe range for both servos (see limitsProblem()), and for a NaN in one of the numbers. */
+    private static boolean limitsOk() {
+        return safeMinPosition() <= safeMaxPosition();
+    }
+
+    /**
+     * Null when there is a position both servos may take, otherwise what is wrong, for telemetry.
+     * turret2 is mirrored, so MIN_SERVO_POSITION above the middle (or MAX_SERVO_POSITION below it)
+     * leaves no position inside the safe range for both. Each servo would then be held at its own
+     * limit and the two would push against each other, so update() writes nothing while this is so.
+     */
+    public static String limitsProblem() {
+        if (limitsOk()) return null;
+        return String.format("MIN_SERVO_POSITION %.2f, MAX_SERVO_POSITION %.2f and TURRET2_OFFSET %.3f leave no position that both servos may take, "
+                        + "so the servos get no new position. Put them back. To keep the turret out of one end of the travel use FREE_MIN_POSITION / FREE_MAX_POSITION.",
+                MIN_SERVO_POSITION, MAX_SERVO_POSITION, TURRET2_OFFSET);
     }
 
     /** The turret's lowest angle: where one servo reaches the end of its safe range. */
@@ -347,7 +367,11 @@ public class Turret {
 
     /** Picks the angle and writes both servos. Call it at the end of the loop. */
     public void update() {
+        // No position both servos may take (see limitsProblem()): they keep the one they have.
+        if (!limitsOk()) return;
         if (testPosition != null) {
+            // A NaN (a bad Panels value) holds the last position.
+            if (Double.isNaN(testPosition)) return;
             double position = Range.clip(testPosition, minPosition(), maxPosition());
             writeServos(position);
             sent(angleFor(position));
@@ -387,11 +411,12 @@ public class Turret {
             if (!limp) pwm.setPwmDisable();
             return true;
         }
-        if (limp) {
-            pwm.setPwmEnable();
-            servo.raw(); // clears the write cache, so the position goes out again
-        }
+        if (limp) servo.raw(); // clears the write cache, so the position goes out again
         servo.setPosition(position);
+        // The signal after the position, not before: turned on first, the port could put out the
+        // pulse from before it was cut until the new one arrives, a kick against the other servo.
+        // On a REV hub the position itself turns the signal on, so this call then sends nothing.
+        if (limp) pwm.setPwmEnable();
         return false;
     }
 
@@ -484,6 +509,8 @@ public class Turret {
         if (problem != null) telemetry.addLine("!! Turret: " + problem);
         problem = servosOffProblem();
         if (problem != null) telemetry.addLine("!! Turret: " + problem);
+        problem = limitsProblem();
+        if (problem != null) telemetry.addLine("!! Turret: " + problem);
         if (testPosition != null) {
             double position = Range.clip(testPosition, minPosition(), maxPosition());
             telemetry.addData("Turret", "raw position %.3f%s, turret2 %.3f%s, angle %.1f",
@@ -493,7 +520,7 @@ public class Turret {
                     minPosition() > safeMinPosition() || maxPosition() < safeMaxPosition()
                             ? " (cut by FREE_MIN_POSITION / FREE_MAX_POSITION)" : "");
             telemetry.addData("Turret servos", "turret %s (port %d), turret2 %s (port %d)%s",
-                    TURRET1_ON ? "on" : "LIMP", port1, TURRET2_ON ? "on" : "LIMP", port2,
+                    TURRET1_ON ? "on" : "no signal", port1, TURRET2_ON ? "on" : "no signal", port2,
                     sameHub ? ", on the same hub" : "");
             if (pulseRange1 != null && pulseRange2 != null) {
                 telemetry.addData("Turret pulses", "turret %.0f us (port %.0f to %.0f), turret2 %.0f us (port %.0f to %.0f)",

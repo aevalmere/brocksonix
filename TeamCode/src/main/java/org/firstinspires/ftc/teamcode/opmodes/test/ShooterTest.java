@@ -31,7 +31,8 @@ import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
  * Flywheel tuning and filling the shot tables. The pose carries over from the last OpMode,
  * so stopping and starting this test keeps it. With no pose saved in the last
  * POSE_MAX_AGE_SEC, it starts at the NEAR_RIGHT corner (driver 2's Cross spot: intake flat on
- * our alliance wall, side flat on the audience wall), trusted: put the robot there in init.
+ * our alliance wall, side flat on the side wall to the drivers' right: the audience wall on red,
+ * the far wall on blue), trusted: put the robot there in init.
  * Then push it, or drive it, and the Pinpoint follows. Driver 2 can still relocalize with Main
  * TeleOp's buttons. Drive to a spot with the sticks (Drive Test's stick code, RT slow), and
  * the screen shows the pose and the distance to the cell; Panels' field page draws

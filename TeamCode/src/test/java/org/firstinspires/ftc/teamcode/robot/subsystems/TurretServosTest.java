@@ -11,6 +11,9 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Turret on the sim's fake servos: what each servo is really sent, with one servo off
  * (TURRET1_ON, TURRET2_ON) and with the travel cut (FREE_MAX_POSITION). The numbers are
@@ -133,5 +136,74 @@ public class TurretServosTest {
         turret.update();
         assertEquals(0.6, servo1.getPosition(), EPS);
         assertTrue(turret.canReach());
+    }
+
+    @Test
+    public void limitsThatLeaveNoPositionWriteNothing() {
+        assertEquals(null, Turret.limitsProblem());
+        turret.setTestPosition(0.3);
+        turret.update();
+        // turret2 is mirrored: with 0.6 as the lowest position of each servo, no position suits both.
+        Turret.MIN_SERVO_POSITION = 0.6;
+        turret.setTestPosition(0.7);
+        turret.update();
+        assertTrue(Turret.limitsProblem().contains("MIN_SERVO_POSITION"));
+        assertEquals(0.3, servo1.getPosition(), EPS);
+        assertEquals(0.72, servo2.getPosition(), EPS);
+        // Put back: it moves again.
+        Turret.MIN_SERVO_POSITION = 0;
+        turret.update();
+        assertEquals(null, Turret.limitsProblem());
+        assertEquals(0.7, servo1.getPosition(), EPS);
+        assertEquals(0.32, servo2.getPosition(), EPS);
+    }
+
+    @Test
+    public void aNaNFromPanelsHoldsTheLastPosition() {
+        turret.setTestPosition(0.3);
+        turret.update();
+        turret.setTestPosition(Double.NaN);
+        turret.update();
+        assertEquals(0.3, servo1.getPosition(), EPS);
+        assertEquals(0.72, servo2.getPosition(), EPS);
+        Turret.TURRET2_OFFSET = Double.NaN;
+        turret.setTestPosition(0.5);
+        turret.update();
+        assertEquals(0.3, servo1.getPosition(), EPS);
+        assertEquals(0.72, servo2.getPosition(), EPS);
+    }
+
+    @Test
+    public void aServoTurnedBackOnGetsItsPositionBeforeItsSignal() {
+        final List<String> calls = new ArrayList<>();
+        FakeHardwareMap hardwareMap = new FakeHardwareMap();
+        FakeServo watched = new FakeServo() {
+            @Override
+            public void setPosition(double position) {
+                calls.add("position");
+                super.setPosition(position);
+            }
+
+            @Override
+            public void setPwmEnable() {
+                calls.add("signal on");
+                super.setPwmEnable();
+            }
+        };
+        hardwareMap.register(HardwareNames.TURRET_1, servo1);
+        hardwareMap.register(HardwareNames.TURRET_2, watched);
+        Turret watchedTurret = new Turret(hardwareMap);
+        watchedTurret.setTestPosition(0.3);
+        watchedTurret.update();
+        Turret.TURRET2_ON = false;
+        watchedTurret.update();
+        calls.clear();
+        // Back on at a new place: the port must hear the new position before its signal returns.
+        Turret.TURRET2_ON = true;
+        watchedTurret.setTestPosition(0.6);
+        watchedTurret.update();
+        assertEquals("position", calls.get(0));
+        assertTrue(watched.isPwmEnabled());
+        assertEquals(0.42, watched.getPosition(), EPS);
     }
 }

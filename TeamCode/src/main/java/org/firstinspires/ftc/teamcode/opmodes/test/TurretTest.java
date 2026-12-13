@@ -28,11 +28,11 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *   MAX_SERVO_POSITION: the stick stops at the safe range, and a Panels value past it is
  *   clipped (the Turret line says so).
  * Turret.TURRET1_ON / TURRET2_ON (Panels page "Turret", any mode, and they work in every other
- *   OpMode too): false makes that servo limp (no signal), so the
+ *   OpMode too): false cuts that servo's signal (it lets go if it is set to release on signal loss), so the
  *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
  *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
  *   With both false the turret turns by hand: a tight spot then is mechanical.
- * "Hub power" (any mode): each hub's battery current and 5 V reading, a few times a second. Raw
+ * "Hub power" (any mode): each hub's battery current, the current of its servo ports and 5 V reading, a few times a second. Raw
  *   mode only ever sends each servo one fixed position, so a turret that stops short of it is held
  *   back by something physical, and the current says what. Holding still, it must be about the same
  *   with both servos on as with one alone: clearly more with both on means the two servos push
@@ -136,6 +136,7 @@ public class TurretTest extends LinearOpMode {
             screen.addData("Hub power", hubPower.status());
             // A plain number, for the Panels graph.
             screen.addData("hub amps", hubPower.amps());
+            screen.addData("servo amps", hubPower.servoAmps());
             if (raw) {
                 screen.addData("Raw position means", "%.1f deg (Turret.angleFor)", Turret.angleFor(RAW_POSITION));
             } else {
