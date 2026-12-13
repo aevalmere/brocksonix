@@ -97,6 +97,24 @@ public class ShotStopsTest {
         assertFalse(stops.anyAfter("shootAllianceFlower"));
     }
 
+    @Test
+    public void mercuryAutoPreAimsTheAudienceLookAfterEitherPreload() throws IOException {
+        AutoFile mercury = AutoFile.load(AutoSource.directory(new File(repoRoot(), "autos")), "mercury-auto");
+        ShotStops stops = ShotStops.of(mercury.startPose, mercury.steps);
+
+        assertTrue(stops.isAimStop("waitForFarCell"));
+        assertTrue(stops.isAimStop("lookAfterAllianceFlower"));
+        // Either preload is followed, through the alliance FLOWER, by the AUDIENCE look spot.
+        assertPose(58, 23.58, stops.poseAfter("shootPreload"));
+        assertPose(58, 23.58, stops.poseAfter("shootPreloadAudience"));
+
+        // Right after the start wait the next stop is unknown (the two sides shoot in different places) ...
+        assertNull(stops.poseAfter("waitForFarCell"));
+        // ... but each side's first drive knows where it is going, so the turret turns once the side is decided.
+        assertPose(58, 133.51, stops.poseAfterPath("lookToShootStop"));
+        assertPose(58, 5.87, stops.poseAfterPath("laneToAudienceStopPreload"));
+    }
+
     /** A pose in the file's frame, given in our field frame (inches). */
     private static void assertPose(double fieldX, double fieldY, Pose pose) {
         assertNotNull(pose);

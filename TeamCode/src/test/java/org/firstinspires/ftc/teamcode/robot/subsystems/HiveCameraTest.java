@@ -139,4 +139,34 @@ public class HiveCameraTest {
         assertEquals(Cell.AUDIENCE, camera.upCell());
         assertEquals(1, camera.tips());
     }
+
+    @Test
+    public void forgettingTheAnswerLeavesNoStaleUpCell() {
+        HiveCamera camera = camera();
+        double hold = HiveCamera.CONFIRM_MS;
+        camera.frame(Cell.AUDIENCE, true, 0);
+        camera.frame(Cell.AUDIENCE, true, 2 * hold);
+        assertEquals(Cell.AUDIENCE, camera.upCell());
+        // A look starts: the old sighting is gone, nothing seen since means no answer.
+        camera.forgetAnswer();
+        assertNull(camera.upCell());
+        camera.frame(null, true, 3 * hold);
+        assertNull(camera.upCell());
+        // What it sees afterwards counts as the first answer, not a tip.
+        camera.frame(Cell.FAR, true, 4 * hold);
+        camera.frame(Cell.FAR, true, 6 * hold);
+        assertEquals(Cell.FAR, camera.upCell());
+        assertEquals(0, camera.tips());
+    }
+
+    @Test
+    public void tagsSayWhichAllianceTheHiveIs() {
+        assertEquals(Alliance.RED, HiveCamera.allianceOfIds(new int[] {30, 36}, 2));
+        assertEquals(Alliance.RED, HiveCamera.allianceOfIds(new int[] {37}, 1));
+        assertEquals(Alliance.BLUE, HiveCamera.allianceOfIds(new int[] {38, 45}, 2));
+        // Nothing, other tags, or both alliances' tags in one frame say nothing.
+        assertNull(HiveCamera.allianceOfIds(new int[] {}, 0));
+        assertNull(HiveCamera.allianceOfIds(new int[] {5, 29, 46}, 3));
+        assertNull(HiveCamera.allianceOfIds(new int[] {31, 42}, 2));
+    }
 }

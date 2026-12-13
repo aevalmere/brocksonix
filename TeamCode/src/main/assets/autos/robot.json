@@ -205,6 +205,31 @@
       "provenance": "SET BY HAND: RobotCommands.waitForTip(timeoutMs); the estimate is its upper bound"
     },
     {
+      "name": "waitForFarCellUp",
+      "summary": "Waits, stopped, until the hive camera sees the far cell (written for red) up. Unlike a look it never gives up early on not seeing it. It gives up (so the branch after it crosses) at the last moment there is still time to cross (crossSeconds), shoot (shootSeconds) and park from there (parkSeconds, with the park margin), all written in the file; timeoutMs is a cap. The turret aims live at the cell meanwhile. Runs to the end with no Limelight or the cell out of view.",
+      "params": {
+        "timeoutMs": {
+          "type": "number",
+          "min": 0
+        },
+        "crossSeconds": {
+          "type": "number",
+          "min": 0
+        },
+        "shootSeconds": {
+          "type": "number",
+          "min": 0
+        },
+        "parkSeconds": {
+          "type": "number",
+          "min": 0
+        }
+      },
+      "estimateS": "timeoutMs / 1000",
+      "stationary": true,
+      "provenance": "SET BY HAND: TeamZenithRobot.waitForFarCellUp; the estimate is its upper bound (timeoutMs)"
+    },
+    {
       "name": "lookForFarCell",
       "summary": "Run stopped behind the first tile line from the wall behind the far cell (written for red), where the turret's camera can see it; auto pre-aims the turret there on the drive in. Ends when it sees that cell up (not before watchMs, so the HIVE can still tip after our shots), or after HiveCamera.LOOK_MS of fresh frames without it, when it calls that cell down and the other up. At timeoutMs with neither, or at once from a spot where the cell can't be seen, the up cell stays as it was.",
       "params": {

@@ -43,6 +43,10 @@ public class MoveShotLogTest {
         row.feeding = aimValid;
         row.shots = 7;
         row.mark = mark;
+        row.forwardPower = aimValid ? 0.5 : Double.NaN;
+        row.strafePower = aimValid ? -0.25 : Double.NaN;
+        row.motionMissIn = aimValid ? 4.256 : Double.NaN;
+        row.fireHeld = aimValid;
         return row;
     }
 
@@ -67,14 +71,15 @@ public class MoveShotLogTest {
         assertEquals("# alliance=RED", lines.get(3));
         assertEquals("# tag=move-shot", lines.get(4));
         assertEquals("t_s,x,y,heading,vx,vy,omega,turn_power,goal_x,goal_y,aim_valid,turret_cmd_deg,turret_est_deg,"
-                + "distance,target_distance,launch_vx,launch_vy,rpm_target,rpm,feeding,shots,mark", lines.get(5));
+                + "distance,target_distance,launch_vx,launch_vy,rpm_target,rpm,feeding,shots,mark,"
+                + "forward_power,strafe_power,motion_miss,fire_held", lines.get(5));
         assertEquals(6 + 2, lines.size());
-        assertEquals("0.0000,40.12,-12.50,1.5708,30.04,0.00,0.2500,nan,nan,nan,0,-45.50,-40.25,nan,nan,nan,nan,3600.0,3580.4,0,7,0",
+        assertEquals("0.0000,40.12,-12.50,1.5708,30.04,0.00,0.2500,nan,nan,nan,0,-45.50,-40.25,nan,nan,nan,nan,3600.0,3580.4,0,7,0,nan,nan,nan,0",
                 lines.get(6));
-        assertEquals("0.0123,40.12,-12.50,1.5708,30.04,0.00,0.2500,nan,130.50,120.25,1,-45.50,-40.25,60.50,62.00,30.00,0.00,3600.0,3580.4,1,7,2",
+        assertEquals("0.0123,40.12,-12.50,1.5708,30.04,0.00,0.2500,nan,130.50,120.25,1,-45.50,-40.25,60.50,62.00,30.00,0.00,3600.0,3580.4,1,7,2,0.500,-0.250,4.26,1",
                 lines.get(7));
         // Every row has as many columns as the header.
-        for (int i = 6; i < lines.size(); i++) assertEquals(22, lines.get(i).split(",", -1).length);
+        for (int i = 6; i < lines.size(); i++) assertEquals(26, lines.get(i).split(",", -1).length);
     }
 
     @Test
@@ -90,7 +95,7 @@ public class MoveShotLogTest {
         List<String> lines = Files.readAllLines(file.toPath(), Charset.forName("US-ASCII"));
         assertEquals(2 + 3, lines.size());
         // The mark made after it filled up is not in the file.
-        for (int i = 2; i < lines.size(); i++) assertTrue(lines.get(i).endsWith(",0"));
+        for (int i = 2; i < lines.size(); i++) assertEquals("0", lines.get(i).split(",", -1)[21]);
     }
 
     @Test

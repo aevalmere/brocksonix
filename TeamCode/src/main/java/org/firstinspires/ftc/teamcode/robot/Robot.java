@@ -16,6 +16,7 @@ import org.firstinspires.ftc.teamcode.field.ShootingZone;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.robot.hardware.BulkReads;
 import org.firstinspires.ftc.teamcode.robot.hardware.VoltageCache;
+import org.firstinspires.ftc.teamcode.robot.shot.DrivePredictor;
 import org.firstinspires.ftc.teamcode.robot.shot.MoveShotLog;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolution;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
@@ -65,11 +66,21 @@ import java.util.Set;
  * turret and wheel are set for the next shot stop and held while the robot drives there, instead
  * of tracking the HIVE the whole way. Nothing fires with it set; every shooting command clears it,
  * so the shot itself is aimed from where the robot really stopped. wheelOff: no shots are left, so
- * the wheel coasts and the turret stays where it is.
+ * the wheel coasts and the turret stays where it is. quiet (also auto only): done shooting or
+ * parking, so the wheel and both transfers are off and only the intake still runs.
+ *
+ * Shots are aimed for a moving robot (ShotSolver: the virtual goal, the prediction from the
+ * sticks, and the motion gate). While the robot moves too hard for the shot to score, the aim
+ * is not steady and nothing is fed: a burst waits or pauses, the same as with the turret off
+ * target (moveShotStatus() says so on the Driver Station).
  *
  * The hood is fixed (topspin undershooter): the RPM sets the range, from ShotTables.SHOT_RPM by distance.
  * The turret turns only between Turret.minDeg() and maxDeg(); a target past them is not aimed
  * (the TURRET_LIMIT warning) until the robot turns.
+ *
+ * turretLockDeg (the turretcooked TeleOp only) keeps the turret at one angle. The aim is solved
+ * the same way, but the robot's heading has to do the turning: aimHeadingErrorDeg() says how far,
+ * and nothing is aimed until the robot is within Turret.ON_TARGET_DEG of it.
  *
  * With LOG_MOVE_SHOTS on, update() also records one row per loop into a MoveShotLog (pose,
  * velocity, the aim it used, the turret, the wheel, shots, driver 2's marks), and stop() saves
@@ -82,6 +93,21 @@ public class Robot {
      * at construction; the file is written once, by stop(), on its own thread.
      */
     public static boolean LOG_MOVE_SHOTS = true;
+
+    // TODO(3): Fill storage to 4 and watch the 4th ball: the pulse should press the balls together without pushing one out or into the wheel. Flip the signs if it pulls them the wrong way.
+    /**
+     * When storage turns full (4 balls, collecting), the intake and both transfer motors run for
+     * COMPRESS_MS at the three powers below, to press the 4th ball against the others so the rail is
+     * tight when a shot starts. Positive moves balls toward the shooter. Placeholder: -0.2 each, as
+     * the user asked (Dec 13 2026); with a ball held by transfer2's backward hold that pulls the
+     * stack toward the intake, so check the sign. Off with COMPRESS_ON false.
+     */
+    public static boolean COMPRESS_ON = true;
+    /** How long the pulse lasts, ms. */
+    public static double COMPRESS_MS = 150;
+    public static double COMPRESS_INTAKE_POWER = -0.2;
+    public static double COMPRESS_TRANSFER_POWER = -0.2;
+    public static double COMPRESS_TRANSFER2_POWER = -0.2;
 
     // OpModes may call these directly: drive, the flower intake, the aim trims (turret and shooter),
     // and setPose/relocalize/relocalizeHeading. update() decides everything else (the intake and transfer, and the shooter
@@ -111,6 +137,14 @@ public class Robot {
     /** Runs the rail and intake backwards to clear a jam or spit balls out. */
     public boolean unjamHeld = false;
     /**
+     * Driver 1's feed button in the turretcooked TeleOp: feeds at once at FORCE_FEED_POWER, with no
+     * aim, wheel, turret, heading or ball check and no burst (the user's call, Dec 13 2026). Unjam
+     * and the laptop's rail override still win. Off in every new Robot and after stop().
+     */
+    public boolean forceFeed = false;
+    /** The intake and transfer power while forceFeed is on; transfer2 feeds at Transfer's own power (or its closed loop). */
+    public static double FORCE_FEED_POWER = 0.8;
+    /**
      * Remote Tune only ("cmd intake off"): the intake and transfer stay stopped instead of
      * collecting. Firing and unjam still run them. Off in every new Robot, so it collects as always.
      */
@@ -137,6 +171,13 @@ public class Robot {
     public Pose aimFrom = null;
     /** Auto only: the wheel is off and the turret stays put, since no shots are left. Nothing fires while true. */
     public boolean wheelOff = false;
+    /**
+     * Auto only: the quiet state, for when it is done shooting or parking. The wheel is off (coasts),
+     * the turret stays put, the transfer motors (transfer and transfer2) are off, and only the intake
+     * keeps running, so a ball passed low on the way still gets picked up. Nothing fires while true.
+     * TeamZenithRobot sets it after the last shot and for the whole park; a shooting command clears it.
+     */
+    public boolean quiet = false;
 
     /** Who runs the flywheel: update()'s own logic (NONE), or the laptop in Remote Tune. */
     public enum WheelOverride { NONE, POWER, TARGET }
@@ -153,6 +194,29 @@ public class Robot {
      * puts it back; TeleOp and auto never set it.
      */
     public WheelOverride wheelOverride = WheelOverride.NONE;
+
+    /** Remote Tune's rail seam, like wheelOverride: ON = the laptop sets intake, transfer and transfer2 powers. */
+    public enum RailOverride { NONE, ON }
+
+    /**
+     * Remote Tune only (TeleOp and auto never set it; NONE in every new Robot and after stop()). ON: update() writes
+     * these powers and nothing else to the rail, and nothing fires. transfer2 runs open loop at railTransfer2Power, or
+     * closed loop at railTransfer2Rpm when that is a number (railTransferPower is then the transfer's). Sign: toward
+     * the shooter positive. transfer2 pushed over 0.5 power but under RAIL_STALL_RPM for RAIL_STALL_SEC (a jammed
+     * ball) zeroes all three and says why in railOverrideProblem; the laptop must "rail release" to go on.
+     */
+    public RailOverride railOverride = RailOverride.NONE;
+    public double railIntakePower = 0;
+    public double railTransferPower = 0;
+    public double railTransfer2Power = 0;
+    public double railTransfer2Rpm = Double.NaN;
+    /** Set by update() when the stall guard cut the rail override. Remote Tune reads and clears it. */
+    public String railOverrideProblem = null;
+    /** The stall guard's numbers. */
+    public static double RAIL_STALL_RPM = 50;
+    public static double RAIL_STALL_SEC = 3;
+    private final ElapsedTime railStallTimer = new ElapsedTime();
+    private boolean railStalling = false;
     public double wheelOverridePower = 0;
     public double wheelOverrideRpm = 0;
     /** Why the encoder check last ended an open-loop override, or null. Remote Tune shows and clears it. */
@@ -179,6 +243,10 @@ public class Robot {
     private final FireControl fireControl = new FireControl();
     /** TeleOp: predicts the robot's turn from the turn power sent, so the turret turns with it (see update()). */
     private final TurnPredictor turnPredictor = new TurnPredictor();
+    /** TeleOp: predicts the robot's motion from the stick powers sent, for the shot solver's PREDICT (see solve()). */
+    private final DrivePredictor drivePredictor = new DrivePredictor();
+    /** The powers the driver sent this loop, or null with no drive() call (auto). */
+    private DrivePowers sticks = null;
     private final ElapsedTime loopTimer = new ElapsedTime();
     /** Since the open-loop override last looked fine (wheel turning, or not pushed hard). */
     private final ElapsedTime wheelSeemsFine = new ElapsedTime();
@@ -186,6 +254,8 @@ public class Robot {
     /** Filled and handed to moveShotLog every loop, so recording makes nothing new. */
     private final MoveShotLog.Row moveShotRow = new MoveShotLog.Row();
     private final ElapsedTime moveShotClock = new ElapsedTime();
+    private final ElapsedTime compressTimer = new ElapsedTime();
+    private boolean wasFull = false;
     /** Driver 2's mark (MoveShotLog.MARK_SCORED and the rest), waiting for the next row. */
     private int pendingMark = MoveShotLog.MARK_NONE;
     /** The cell this loop's shot aims at (before the aim shift and lead), or null with no shot aim this loop. */
@@ -200,6 +270,30 @@ public class Robot {
     private double lastFeedPower = 0;
     private double lastRpm = 0;
     private double lastTurretDeg = 0;
+    /** Where the turret rests with no aim and no burst, degrees (0 = front). Main TeleOp's back-only arc sets 180. */
+    public double idleTurretDeg = 0;
+    /**
+     * The turretcooked TeleOp, for a turret that can't be trusted to turn: the turret is sent to this
+     * angle (degrees, 0 = front, 180 = out the back) and stays there, and the robot's heading does the
+     * aiming (aimHeadingErrorDeg()). Nothing fires until the robot has turned onto the aim. The turret
+     * trim then moves the heading the shot needs, not the turret. NaN (every new Robot): the turret aims.
+     * This angle only places the servos (the turret goes to exactly it, never the same direction a whole
+     * turn away); which way the shot then leaves the robot is turretLockFacesDeg.
+     */
+    public double turretLockDeg = Double.NaN;
+    /**
+     * With turretLockDeg set: which way the locked turret really points on the robot, degrees from the
+     * robot's front, counter-clockwise positive (180 = out the back). The heading aim turns this side
+     * at the goal. It is separate from turretLockDeg because the turret's calibration can call the back
+     * some other angle: on Dec 13 2026 the back was servo position 0.1, which Turret.angleFor() calls
+     * about 10 degrees, and aiming by that number pointed the robot's front at the goal.
+     */
+    public double turretLockFacesDeg = 180;
+    /**
+     * With turretLockDeg set: false sends the turret servos no signal at all (the turret is locked
+     * mechanically, so the servos would only fight the lock). The shot then doesn't wait for the turret.
+     */
+    public boolean turretLockPowered = true;
     /** The pose or velocity had a NaN this loop (odometry glitch). Nothing is aimed or saved while true. */
     private boolean poseIsNaN = false;
     /** The shot is ready this loop: aimed, and the wheel at speed. Starts a burst. */
@@ -235,7 +329,7 @@ public class Robot {
         drive = new Drive(follower);
         storage = new Storage(hardwareMap);
         intake = new Intake(hardwareMap);
-        transfer = new Transfer(hardwareMap);
+        transfer = new Transfer(hardwareMap, voltage);
         flowerIntake = new FlowerIntake(hardwareMap);
         shooter = new Shooter(hardwareMap, voltage);
         turret = new Turret(hardwareMap);
@@ -335,11 +429,14 @@ public class Robot {
     public String shotStatus() {
         if (RobotState.alliance == null) return "no alliance";
         if (!poseTrusted) return "pose not trusted";
+        if (quiet) return "quiet (done shooting or parking)";
         if (wheelOff) return "wheel off (no shots left)";
         if (wheelOverride != WheelOverride.NONE) return "wheel run by the laptop (Remote Tune)";
         if (aimFrom != null) return "aim preset for the next stop";
         if (aim == null || !aim.valid) return "no aim (out of range?)";
-        if (!turret.onTarget()) return "turret moving";
+        if (!aim.steady) return "holding fire: " + solver.holdReason();
+        if (!turretThere()) return "turret moving";
+        if (!headingOnAim()) return String.format("turn to the aim (%.0f° off)", aimHeadingErrorDeg());
         if (!shooter.atSpeed()) return String.format("wheel %.0f / %.0f RPM", shooter.rpm(), shooter.effectiveTargetRpm());
         return isFeeding() ? "feeding" : "ready";
     }
@@ -362,6 +459,16 @@ public class Robot {
         else if (aimMode == FireControl.Mode.PASS) doing = "wrong half: passing";
         else doing = "wrong half, passing off";
         return upCell + " up | " + doing;
+    }
+
+    /**
+     * One line for the drivers: shooting on the move. ON, or why it holds fire right now (the
+     * robot moves too hard for the shot to score; it fires again by itself once it doesn't).
+     */
+    public String moveShotStatus() {
+        if (aim != null && !aim.steady) return "HOLDING FIRE: " + solver.holdReason();
+        if (!ShotSolver.LEAD) return "OFF (ShotSolver.LEAD): stop to shoot";
+        return "ON";
     }
 
     /** One line for the drivers: zone fire off, or on and whether the robot is in the zone. */
@@ -394,6 +501,8 @@ public class Robot {
         intake.stop();
         transfer.off();
         wheelOverride = WheelOverride.NONE;
+        railOverride = RailOverride.NONE;
+        forceFeed = false;
         shooter.stop();
         hiveCamera.stop();
         // Written on its own thread, so the stop isn't held up. Skipped if the wheel barely ran.
@@ -431,6 +540,9 @@ public class Robot {
 
         Pose pose = drive.pose();
         poseIsNaN = isBad(pose) || isBad(drive.velocity());
+        // Every loop, aiming or not, so the model is already running when a shot is solved.
+        sticks = driverPowers;
+        if (!poseIsNaN) drivePredictor.update(driverPowers != null ? driverPowers : DrivePowers.zero(), pose.heading(), dt);
         // The half has the same band in the middle as the cell switch, so shoot and pass
         // don't flicker on the center line. A NaN pose keeps the last half.
         if (!poseIsNaN) half = Field.cellForSide(pose.y(), half);
@@ -443,7 +555,7 @@ public class Robot {
         else if (!poseIsNaN) inZone = ShootingZone.overlaps(RobotState.alliance, shootingZoneCell(), pose);
         // Auto's battery savers (see the class comment): no aim at all, or the next shot stop's aim.
         shotGoal = null;
-        if (wheelOff) aim = null;
+        if (wheelOff || quiet) aim = null;
         else if (aimFrom != null) aim = solveFrom(aimFrom);
         else aim = solve(pose, aimMode);
 
@@ -451,23 +563,30 @@ public class Robot {
             lastFeedPower = aim.feedPower;
             lastRpm = aim.rpm;
             lastTurretDeg = aim.turretDeg;
-        } else if (!isFiring() && !wheelOff) {
-            // No aim and no burst: the turret goes to 0. The wheel keeps lastRpm (see below).
+        } else if (!isFiring() && !wheelOff && !quiet) {
+            // No aim and no burst: the turret goes to idleTurretDeg (0, the front; Main TeleOp sets 180 with its back-only arc). The wheel keeps lastRpm (see below).
             // With wheelOff the turret stays where it is: moving it would only use the battery.
-            lastTurretDeg = 0;
+            lastTurretDeg = idleTurretDeg;
         }
         // No aim in the middle of a burst (NaN pose) keeps the last good aim. The rail pauses then
         // (not aimed), but moving the wheel would send a ball already past transfer2 into the wrong speed.
         // TeleOp, with an aim: the turret leads the turn the driver just asked for (TurnPredictor),
         // like Continuous Test. In auto, or at the turret's idle 0, it just goes to the angle.
         // ShotSolver.PREDICT already aims from a predicted heading, so then the turn is not led again.
-        if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT);
+        // A pass is never predicted (ShotSolver.solvePass), so it keeps the stick's lead.
+        // A locked turret (turretcooked) ignores all of that: it goes to the lock angle and stays. The
+        // trim is taken back out here, since with a lock it moves the heading instead (aimHeadingErrorDeg()).
+        if (turretLocked()) {
+            turret.setLockDeg(turretLockDeg);
+            turret.setTestServosOn(turretLockPowered, turretLockPowered);
+            turret.setTargetDeg(turretLockDeg - turret.trimDeg());
+        } else if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT || shotGoal == null);
         else turret.setTargetDeg(lastTurretDeg);
         // The wheel is heavy and slow to spin up, so it spins from the first loop to the end of the
         // OpMode, empty storage or not: the aim's RPM, else the last aim's, else IDLE_RPM before the
         // first aim. Only the watchdog stops it (Shooter.update()), Robot.stop() at the end, and
         // wheelOff (auto, no shots left): target 0 is power 0, so the wheel coasts.
-        if (wheelOff) shooter.setTargetRpm(0);
+        if (wheelOff || quiet) shooter.setTargetRpm(0);
         else shooter.setTargetRpm(lastRpm > 0 ? lastRpm : ShotTables.IDLE_RPM);
         applyWheelOverride();
 
@@ -476,32 +595,50 @@ public class Robot {
         // Nobody lets go of zone fire, and a burst that waits stops the intake. So zone fire starts
         // a burst only once the shot is ready, and keeps one only while the shot can come back.
         boolean zoneShot = zoneFire && inZone && (isFiring() ? shotCanComeBack() : ready);
-        FireControl.Mode wanted = (shootHeld || zoneShot) ? aimMode : FireControl.Mode.NONE;
+        FireControl.Mode wanted = (!quiet && railOverride == RailOverride.NONE && (shootHeld || zoneShot)) ? aimMode : FireControl.Mode.NONE;
         // TeleOp: a ball at slot 1. The beams (slots 1, 3, 4) can't tell 1 stacked ball from 2,
         // so waiting for 2 would mean waiting for 3. Auto (singleBallBursts): any ball seen.
         boolean enoughBalls = assumeLoaded || (singleBallBursts ? !storage.isEmpty() : storage.slot1Occupied());
         fireControl.update(wanted, enoughBalls, stopAfterOneShot,
                 ready, aimed, shooter.rpm(), shooter.effectiveTargetRpm());
 
+        // Storage turning full starts the compression pulse (used in the collect branch below).
+        boolean fullNow = storage.isFull();
+        if (fullNow && !wasFull) compressTimer.reset();
+        wasFull = fullNow;
+
         // Intake and transfer priority: unjam always wins, so a jam can be cleared at any time. Then feed
         // (transfer2 forward into the shooter). Then stopped while a burst waits or pauses, so balls stay
         // put for the shot. Collect is the default. Every branch but feed runs transfer2 backward (see Transfer).
-        if (unjamHeld) {
+        if (railOverride == RailOverride.ON) {
+            applyRailOverride();
+        } else if (unjamHeld) {
             intake.reverse();
             transfer.reverse();
+        } else if (forceFeed) {
+            intake.feed(FORCE_FEED_POWER);
+            transfer.feed(FORCE_FEED_POWER);
+        } else if (quiet) {
+            // Done shooting or parking: transfer and transfer2 off, the intake still collects.
+            intake.collect(storage.slot1Occupied(), storage.isFull());
+            transfer.off();
         } else if (fireControl.feeding()) {
             intake.feed(lastFeedPower);
             transfer.feed(lastFeedPower);
         } else if (isFiring() || intakePaused) {
             intake.stop();
             transfer.stop();
+        } else if (COMPRESS_ON && fullNow && compressTimer.milliseconds() < COMPRESS_MS) {
+            // Just filled: a short push on the whole rail to press the 4th ball in.
+            intake.run(COMPRESS_INTAKE_POWER);
+            transfer.compress(COMPRESS_TRANSFER_POWER, COMPRESS_TRANSFER2_POWER);
         } else {
             intake.collect(storage.slot1Occupied(), storage.isFull());
             transfer.collect(storage.slot1Occupied());
         }
 
         flowerIntake.update();
-        shooter.setFeeding(fireControl.feeding());
+        shooter.setFeeding(fireControl.feeding() || (forceFeed && !unjamHeld && railOverride == RailOverride.NONE));
         shooter.update();
         turret.update();
         if (LOG_MOVE_SHOTS) recordMoveShot(pose, driverPowers);
@@ -512,14 +649,56 @@ public class Robot {
     }
 
     /**
-     * The aim is good: an alliance and a trusted pose, a target in range, and the turret on it.
+     * The aim is good: an alliance and a trusted pose, a target in range, the turret on it, and
+     * the robot not moving too hard for the shot (ShotSolution.steady, the motion gate).
      * Never with aimFrom set: that aim is for the next shot stop, not for where the robot is.
      * The wheel's speed is left out on purpose: mid-burst it sags with every ball, and
      * FireControl checks it against BURST_RPM_FLOOR instead.
      */
     private boolean aimed() {
         return aim != null && aimFrom == null && wheelOverride == WheelOverride.NONE
-                && aim.valid && canFire() && turret.onTarget();
+                && aim.valid && aim.steady && canFire() && turretThere() && headingOnAim();
+    }
+
+    /** The turret is on its target. A locked turret with no servo power is held mechanically, so it always is. */
+    private boolean turretThere() {
+        return (turretLocked() && !turretLockPowered) || turret.onTarget();
+    }
+
+    /** The turret is locked at turretLockDeg and the heading aims (the turretcooked TeleOp). */
+    public boolean turretLocked() {
+        return !Double.isNaN(turretLockDeg);
+    }
+
+    /**
+     * With the turret locked: how far the robot still has to turn for the turret to point at the
+     * aim, degrees, counter-clockwise positive, the short way round. It is the angle from the robot's
+     * front to the aim (plus the turret trim) minus the side the locked turret points out of
+     * (turretLockFacesDeg, 180 = the back). NaN with no lock or no aim from where the robot is.
+     */
+    public double aimHeadingErrorDeg() {
+        if (!turretLocked() || aim == null || aimFrom != null) return Double.NaN;
+        return Angles.wrapDegrees(aim.turretDeg + turret.trimDeg() - turretLockFacesDeg);
+    }
+
+    /**
+     * With the turret locked: the heading the robot must have at (x, y) for the turret, out the side it
+     * faces (turretLockFacesDeg), to point at the shot from there (the shot standing still, the cell on that spot's half,
+     * the turret trim in). Radians, wrapped; auto uses it to turn the robot onto each shot and each
+     * look before it starts. NaN with no lock, no alliance, a bad pose, or a spot too close to the cell
+     * or too far from it to shoot from.
+     */
+    public double lockedHeadingAt(Pose at) {
+        if (!turretLocked() || RobotState.alliance == null || isBad(at)) return Double.NaN;
+        ShotSolution shot = solveFrom(at);
+        if (shot == null || !shot.valid) return Double.NaN;
+        double turnDeg = Angles.wrapDegrees(shot.turretDeg + turret.trimDeg() - turretLockFacesDeg);
+        return Angles.wrapRadians(at.heading() + Math.toRadians(turnDeg));
+    }
+
+    /** With the turret locked, the robot has turned onto the aim (within Turret.ON_TARGET_DEG). Always true with no lock. */
+    private boolean headingOnAim() {
+        return !turretLocked() || Math.abs(aimHeadingErrorDeg()) < Turret.ON_TARGET_DEG;
     }
 
     /** The shot is aimed, as of the last update() (see aimed()). Never while the laptop runs the wheel. */
@@ -541,6 +720,27 @@ public class Robot {
      * Remote Tune's wheel (wheelOverride), after update() has set its own target. The encoder
      * check runs first, on this loop's reading, and hands the wheel back to update() if it trips.
      */
+    /** Remote Tune's rail (railOverride ON): the laptop's powers, with a guard against a jammed ball. */
+    private void applyRailOverride() {
+        double rpm = transfer.rpm2();
+        boolean stalled = transfer.power2() > 0.5 && Math.abs(rpm) < RAIL_STALL_RPM;
+        if (stalled && !railStalling) railStallTimer.reset();
+        railStalling = stalled;
+        if (stalled && railStallTimer.seconds() > RAIL_STALL_SEC) {
+            railOverrideProblem = String.format(java.util.Locale.US,
+                    "transfer2 stalled: power %.2f but %.0f RPM for %.0f s (a jammed ball?): rail off, 'rail release' to go on",
+                    transfer.power2(), rpm, RAIL_STALL_SEC);
+            railIntakePower = 0;
+            railTransferPower = 0;
+            railTransfer2Power = 0;
+            railTransfer2Rpm = Double.NaN;
+            railStalling = false;
+        }
+        intake.run(railIntakePower);
+        if (Double.isNaN(railTransfer2Rpm)) transfer.setTestPowers(railTransferPower, railTransfer2Power);
+        else transfer.setTestRpm(railTransferPower, railTransfer2Rpm);
+    }
+
     private void applyWheelOverride() {
         boolean looksDead = wheelOverride == WheelOverride.POWER
                 && pushedNotTurning(wheelOverridePower, shooter.rpm(), WHEEL_CHECK_POWER, WHEEL_CHECK_RPM);
@@ -586,12 +786,13 @@ public class Robot {
         return aim != null && aim.valid;
     }
 
+    /** A NaN or an infinite number in it: both count as a NaN pose. */
     private static boolean isBad(Pose pose) {
-        return Double.isNaN(pose.x()) || Double.isNaN(pose.y()) || Double.isNaN(pose.heading());
+        return !Double.isFinite(pose.x()) || !Double.isFinite(pose.y()) || !Double.isFinite(pose.heading());
     }
 
     private static boolean isBad(Velocity velocity) {
-        return Double.isNaN(velocity.vx) || Double.isNaN(velocity.vy) || Double.isNaN(velocity.omega);
+        return !Double.isFinite(velocity.vx) || !Double.isFinite(velocity.vy) || !Double.isFinite(velocity.omega);
     }
 
     private ShotSolution solve(Pose pose, FireControl.Mode mode) {
@@ -608,7 +809,8 @@ public class Robot {
         RobotState.targetCell = half;
         Pose cell = Field.cellTarget(RobotState.alliance, half);
         shotGoal = cell;
-        return solver.solveShot(pose, drive.velocity(), cell);
+        // TeleOp: the prediction comes from the sticks. Auto: from the measured acceleration.
+        return solver.solveShot(pose, drive.velocity(), cell, sticks != null ? drivePredictor : null);
     }
 
     /**
@@ -629,6 +831,20 @@ public class Robot {
             moveShotLog.setSetting("MAX_ACCEL", ShotSolver.MAX_ACCEL);
             moveShotLog.setSetting("MAX_ANGULAR_ACCEL", ShotSolver.MAX_ANGULAR_ACCEL);
             moveShotLog.setSetting("LEAD_ITERATIONS", ShotSolver.LEAD_ITERATIONS);
+            moveShotLog.setSetting("FLIGHT_TIME_SCALE", ShotSolver.FLIGHT_TIME_SCALE);
+            moveShotLog.setSetting("STILL_SPEED", ShotSolver.STILL_SPEED);
+            moveShotLog.setSetting("STILL_TURN_DEG_PER_SEC", ShotSolver.STILL_TURN_DEG_PER_SEC);
+            moveShotLog.setSetting("TURN_RATE_FILTER", ShotSolver.TURN_RATE_FILTER);
+            moveShotLog.setSetting("MOTION_GATE", ShotSolver.MOTION_GATE);
+            moveShotLog.setSetting("FLIGHT_TIME_ERROR", ShotSolver.FLIGHT_TIME_ERROR);
+            moveShotLog.setSetting("TIMING_ERROR_SEC", ShotSolver.TIMING_ERROR_SEC);
+            moveShotLog.setSetting("MAX_MOTION_MISS_IN", ShotSolver.MAX_MOTION_MISS_IN);
+            moveShotLog.setSetting("WHEEL_LAG_SEC", ShotSolver.WHEEL_LAG_SEC);
+            moveShotLog.setSetting("WHEEL_BEHIND_RPM", ShotSolver.WHEEL_BEHIND_RPM);
+            moveShotLog.setSetting("DP_ENABLED", DrivePredictor.ENABLED);
+            moveShotLog.setSetting("DP_MAX_FORWARD_SPEED", DrivePredictor.MAX_FORWARD_SPEED);
+            moveShotLog.setSetting("DP_MAX_STRAFE_SPEED", DrivePredictor.MAX_STRAFE_SPEED);
+            moveShotLog.setSetting("DP_TIME_CONSTANT_SEC", DrivePredictor.TIME_CONSTANT_SEC);
             moveShotLog.setSetting("TP_ENABLED", TurnPredictor.ENABLED);
             moveShotLog.setSetting("TP_LEAD_SEC", TurnPredictor.LEAD_SEC);
             moveShotLog.setSetting("TP_MAX_TURN_RATE_DEG_PER_SEC", TurnPredictor.MAX_TURN_RATE_DEG_PER_SEC);
@@ -651,6 +867,8 @@ public class Robot {
         row.omega = velocity.omega;
         // Robot-centric, counter-clockwise positive (Pedro's sign). NaN without a drive() call (auto).
         row.turnPower = driverPowers != null ? driverPowers.turn() : Double.NaN;
+        row.forwardPower = driverPowers != null ? driverPowers.forward() : Double.NaN;
+        row.strafePower = driverPowers != null ? driverPowers.strafe() : Double.NaN;
         // A shot solved from where the robot is this loop. Not a pass, not auto's preset (aimFrom).
         boolean shotAim = shotGoal != null && aim != null && aimFrom == null;
         row.aimValid = shotAim;
@@ -661,6 +879,8 @@ public class Robot {
         Velocity launch = solver.lastLaunchVelocity();
         row.launchVx = shotAim ? launch.vx : Double.NaN;
         row.launchVy = shotAim ? launch.vy : Double.NaN;
+        row.motionMissIn = shotAim ? aim.motionMissIn : Double.NaN;
+        row.fireHeld = shotAim && !aim.steady;
         row.turretCmdDeg = Angles.wrapDegrees(turret.commandDeg());
         row.turretEstDeg = Angles.wrapDegrees(turret.angleDeg());
         row.rpmTarget = shooter.effectiveTargetRpm();
@@ -680,7 +900,7 @@ public class Robot {
     private ShotSolution solveFrom(Pose from) {
         if (RobotState.alliance == null) return null;
         Cell cell = Field.cellForSide(from.y(), half);
-        return solver.solveShot(from, new Velocity(0, 0, 0), Field.cellTarget(RobotState.alliance, cell));
+        return solver.solveStill(from, Field.cellTarget(RobotState.alliance, cell));
     }
 
     /** The problems active as of the last update(). It is a new set each call, so the caller may keep it. */
@@ -704,7 +924,8 @@ public class Robot {
     public void addTelemetry(Telemetry telemetry) {
         telemetry.addData("Alliance / cell", "%s / %s", RobotState.alliance, RobotState.targetCell);
         telemetry.addData("Fire", "%s%s", fireControl.status(), ready ? " (ready)" : "");
-        if (wheelOff) telemetry.addData("Aim", "wheel off (auto, no shots left)");
+        if (quiet) telemetry.addData("Aim", "quiet: wheel and transfers off, intake on (auto, done shooting or parking)");
+        else if (wheelOff) telemetry.addData("Aim", "wheel off (auto, no shots left)");
         else if (aimFrom != null) telemetry.addLine("Aim is preset for the next shot stop (auto)");
         if (aim != null) {
             // The real distance first. RPM and range use the led distance, which only differs while LEAD is moving the aim point.
@@ -714,7 +935,8 @@ public class Robot {
                 telemetry.addData("Aim", "%.0f in, %.0f rpm", aim.distance, aim.rpm);
             }
         }
-        if (ShotSolver.LEAD || ShotSolver.PREDICT) solver.addTelemetry(telemetry, drive.velocity());
+        if (shotGoal != null) solver.addTelemetry(telemetry, drive.velocity());
+        if (turretLocked()) telemetry.addData("Turret lock", "servo angle %.0f°, shoots %.0f° from the front, heading %.1f° off the aim", turretLockDeg, turretLockFacesDeg, aimHeadingErrorDeg());
         telemetry.addData("Turn prediction", TurnPredictor.ENABLED
                 ? String.format("on, lead %.1f deg", turnPredictor.headingAheadDeg())
                 : "off");

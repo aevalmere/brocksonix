@@ -72,10 +72,14 @@ public class MoveShotLog {
      * target_distance: to the shifted cell. launch_vx, launch_vy: the velocity LEAD used.
      * rpm_target: Shooter.effectiveTargetRpm(), rpm: measured. feeding: 1 while the rail feeds.
      * shots: Robot.shotsFired(). mark: see MARK_SCORED and the rest.
+     * forward_power, strafe_power: Drive.manualPowers()'s other two, robot-centric (forward, and
+     * to the robot's left), nan in auto: what DrivePredictor works from. motion_miss: ShotSolution.motionMissIn,
+     * inches, nan with no shot aim. fire_held: 1 while the motion gate holds fire (ShotSolution.steady false).
+     * These four were added Dec 13 2026, after mark, so older logs just lack them.
      */
     public static final String HEADER = "t_s,x,y,heading,vx,vy,omega,turn_power,goal_x,goal_y,aim_valid,"
             + "turret_cmd_deg,turret_est_deg,distance,target_distance,launch_vx,launch_vy,rpm_target,rpm,"
-            + "feeding,shots,mark";
+            + "feeding,shots,mark,forward_power,strafe_power,motion_miss,fire_held";
 
     /**
      * One loop's numbers. Robot fills one Row, made once, and hands it to add() every loop, so
@@ -95,13 +99,17 @@ public class MoveShotLog {
         public boolean feeding;
         public int shots;
         public int mark;
+        public double forwardPower, strafePower;
+        public double motionMissIn;
+        public boolean fireHeld;
     }
 
     private final int capacity;
     private final double[] time;
     private final float[] x, y, heading, vx, vy, omega, turnPower, goalX, goalY;
     private final float[] turretCmd, turretEst, distance, targetDistance, launchVx, launchVy, rpmTarget, rpm;
-    private final byte[] aimValid, feeding, mark;
+    private final float[] forwardPower, strafePower, motionMiss;
+    private final byte[] aimValid, feeding, mark, fireHeld;
     private final int[] shots;
     private final Map<String, String> settings = new LinkedHashMap<>();
     private int size = 0;
@@ -135,6 +143,10 @@ public class MoveShotLog {
         feeding = new byte[capacity];
         mark = new byte[capacity];
         shots = new int[capacity];
+        forwardPower = new float[capacity];
+        strafePower = new float[capacity];
+        motionMiss = new float[capacity];
+        fireHeld = new byte[capacity];
     }
 
     /** A "# key=value" line written before the header. Numbers are written plainly (0.000181, not 1.81E-4). */
@@ -192,6 +204,10 @@ public class MoveShotLog {
         feeding[i] = (byte) (row.feeding ? 1 : 0);
         shots[i] = row.shots;
         mark[i] = (byte) row.mark;
+        forwardPower[i] = (float) row.forwardPower;
+        strafePower[i] = (float) row.strafePower;
+        motionMiss[i] = (float) row.motionMissIn;
+        fireHeld[i] = (byte) (row.fireHeld ? 1 : 0);
         if (row.aimValid) aimRows++;
         size++;
         return true;
@@ -236,7 +252,11 @@ public class MoveShotLog {
         ShooterLog.appendFixed(line, row.rpm, 1).append(',');
         line.append(row.feeding ? 1 : 0).append(',');
         line.append(row.shots).append(',');
-        return line.append(row.mark);
+        line.append(row.mark).append(',');
+        ShooterLog.appendFixed(line, row.forwardPower, 3).append(',');
+        ShooterLog.appendFixed(line, row.strafePower, 3).append(',');
+        ShooterLog.appendFixed(line, row.motionMissIn, 2).append(',');
+        return line.append(row.fireHeld ? 1 : 0);
     }
 
     /** moveshot-yyyyMMdd-HHmmss-tag.csv, for the time given. */
@@ -296,7 +316,7 @@ public class MoveShotLog {
             out.write("# tag=" + tag + "\n");
             out.write(HEADER + "\n");
             // Built by hand, not with String.format, which is slow on the Control Hub (see ShooterLog).
-            StringBuilder line = new StringBuilder(192);
+            StringBuilder line = new StringBuilder(224);
             for (int i = 0; i < rows; i++) {
                 line.setLength(0);
                 ShooterLog.appendFixed(line, time[i], 4).append(',');
@@ -320,7 +340,11 @@ public class MoveShotLog {
                 ShooterLog.appendFixed(line, rpm[i], 1).append(',');
                 line.append(feeding[i]).append(',');
                 line.append(shots[i]).append(',');
-                line.append(mark[i]).append('\n');
+                line.append(mark[i]).append(',');
+                ShooterLog.appendFixed(line, forwardPower[i], 3).append(',');
+                ShooterLog.appendFixed(line, strafePower[i], 3).append(',');
+                ShooterLog.appendFixed(line, motionMiss[i], 2).append(',');
+                line.append(fireHeld[i]).append('\n');
                 out.append(line);
             }
         } finally {

@@ -22,6 +22,8 @@ import org.firstinspires.ftc.teamcode.field.ShootingZone;
 import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
 import org.firstinspires.ftc.teamcode.robot.Warning;
+import org.firstinspires.ftc.teamcode.robot.subsystems.Turret;
+import org.firstinspires.ftc.teamcode.util.Angles;
 import org.firstinspires.ftc.teamcode.util.DriveCurve;
 
 /**
@@ -55,6 +57,16 @@ public class MainTeleOp extends LinearOpMode {
     // TODO(12): Driver 2 practice: a typical miss should take about a second of full stick to fix. Raise it if fixing takes too long, lower it if the trim is hard to stop in the right place.
     /** Driver 2's left stick, full left or right: how fast the turret trim moves, degrees per second. */
     public static double TURRET_TRIM_RATE_DEG_PER_SEC = 4;
+    /**
+     * Keeps the turret in an arc around the robot's back, so the shooter never swings to the front
+     * (the user's call, Dec 13 2026). An aim outside the arc sends the turret to the arc's edge and
+     * shows the turret limit warning until the robot turns. Read every loop, so Panels edits apply live.
+     */
+    public static boolean TURRET_BACK_ONLY = true;
+    /** The turret servo position that points straight back (the user, Dec 13 2026: 0.1). The arc is centered on it, whatever angle the calibration calls it. */
+    public static double TURRET_BACK_POSITION = 0.1;
+    /** How far either side of the back the turret may turn, degrees: 90 is the back's -90 to +90. */
+    public static double TURRET_BACK_HALF_DEG = 90;
     // TODO(12): Same as the turret trim, for shots that land short or long.
     /** Driver 2's right stick, full up or down: how fast the RPM trim moves, RPM per second. */
     public static double RPM_TRIM_RATE_PER_SEC = 75;
@@ -78,6 +90,8 @@ public class MainTeleOp extends LinearOpMode {
         Telemetry screen = new JoinedTelemetry(PanelsTelemetry.INSTANCE.getFtcTelemetry(), telemetry);
         Scheduler.reset();
         robot = new Robot(hardwareMap);
+        // TeleOp never reads the hive camera: stop its polling now, not at the end.
+        robot.hiveCamera.stop();
         feedback = new Feedback(gamepad1, gamepad2);
 
         AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2);
@@ -108,6 +122,7 @@ public class MainTeleOp extends LinearOpMode {
             loopTimer.reset();
 
             // Same order as auto: buttons, then commands, then update applies both in this loop.
+            applyTurretArc(robot);
             driverOne(robot, gamepad1);
             driverTwo(robot, feedback, gamepad2, Math.min(loopMs / 1000, MAX_TRIM_LOOP_SEC));
             Scheduler.execute();
@@ -120,16 +135,29 @@ public class MainTeleOp extends LinearOpMode {
                 // Driver Station lines the drivers need in a match, so they show with FULL_TELEMETRY off too.
                 screen.addData("Goal", robot.goalStatus());
                 screen.addData("Zone fire", robot.zoneFireStatus());
+                screen.addData("Move shot", robot.moveShotStatus());
                 screen.addData("Loop", "%.1f ms", loopMs);
                 if (FULL_TELEMETRY) {
                     robot.addTelemetry(screen);
-                    drawShootingZone();
+                    drawShootingZone(robot);
                 }
                 screen.update();
             }
         }
         feedback.stop();
         robot.stop();
+    }
+
+    /** Sets or clears the turret's back-only arc. Move Shot Tune and Remote Tune call it too, so they match Main TeleOp. */
+    public static void applyTurretArc(Robot robot) {
+        if (TURRET_BACK_ONLY) {
+            double back = Turret.angleFor(TURRET_BACK_POSITION);
+            robot.turret.setArcLimit(back, TURRET_BACK_HALF_DEG);
+            robot.idleTurretDeg = Angles.wrapDegrees(back);
+        } else {
+            robot.turret.setArcLimit(Double.NaN, 180);
+            robot.idleTurretDeg = 0;
+        }
     }
 
     /**
@@ -195,8 +223,9 @@ public class MainTeleOp extends LinearOpMode {
      * Practice aid, Panels only: the shooting zone that counts now, and the robot's outline,
      * green while it is in the zone and red outside. Panels sends at most every 100 ms, so
      * this does nothing between sends. Nothing else draws on the field page in this OpMode.
+     * turretcooked draws it too.
      */
-    private void drawShootingZone() {
+    public static void drawShootingZone(Robot robot) {
         if (RobotState.alliance == null) return;
         FieldManager field = PanelsField.INSTANCE.getField();
         if (!field.getShouldUpdateCanvas()) return;

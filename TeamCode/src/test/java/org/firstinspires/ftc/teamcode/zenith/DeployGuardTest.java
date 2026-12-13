@@ -47,6 +47,22 @@ public class DeployGuardTest {
         }
     }
 
+    /**
+     * A branch step's sides are "then" and "else". Zenith's validator ignores any other key, and the
+     * runtime then runs that side as empty: the robot skips the drive (found Dec 13 2026, when an
+     * "otherwise" side never ran and the robot pushed straight across the field).
+     */
+    @Test
+    public void branchesUseElseNotOtherwise() throws IOException {
+        File[] files = new File(repoRoot(), "autos").listFiles();
+        assertTrue("no autos/ folder", files != null);
+        for (File f : files) {
+            if (!f.getName().endsWith(".auto.json")) continue;
+            assertTrue(f.getName() + ": a branch's second side is \"else\", not \"otherwise\" (Zenith drops it)",
+                    !read(f).contains("\"otherwise\""));
+        }
+    }
+
     /** Smart Auto is on the Driver Station, and no two OpModes share a name. */
     @Test
     public void smartAutoExistsAndOpModeNamesAreUnique() throws IOException {
@@ -66,12 +82,12 @@ public class DeployGuardTest {
                     String other = byName.put(m.group(1), f.getName());
                     if (other != null) {
                         fail("Two OpModes named \"" + m.group(1) + "\": " + other + " and " + f.getName()
-                                + (m.group(1).equals("Smart Auto") ? " (smart-auto now deploys: delete opmodes/auto/SmartAuto.java)" : ""));
+                                + (m.group(1).equals("* soloplswork auto") ? " (smart-auto now deploys: delete opmodes/auto/SmartAuto.java)" : ""));
                     }
                 }
             }
         }
-        assertTrue("No OpMode named \"Smart Auto\" (opmodes/auto/SmartAuto.java is gone?)", byName.containsKey("Smart Auto"));
+        assertTrue("No OpMode named \"* soloplswork auto\" (opmodes/auto/SmartAuto.java is gone?)", byName.containsKey("* soloplswork auto"));
     }
 
     private static String read(File f) throws IOException {

@@ -24,6 +24,7 @@ import org.firstinspires.ftc.teamcode.robot.RobotState;
 import org.firstinspires.ftc.teamcode.robot.subsystems.HiveCamera;
 import org.firstinspires.ftc.teamcode.util.Angles;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -262,6 +263,7 @@ public class RobotCommands {
         sinceShootStart.reset();
         robot.aimFrom = null;
         robot.wheelOff = false;
+        robot.quiet = false;
         robot.singleBallBursts = true;
     }
 
@@ -463,6 +465,30 @@ public class RobotCommands {
     }
 
     /**
+     * Waits, stopped, until the hive camera sees the cell up (its tags in view and held for
+     * HiveCamera.CONFIRM_MS), or timeoutMs passes. Unlike lookForCell it never gives up early:
+     * not seeing the cell for LOOK_MS ends a look, but here it only means keep waiting, so the
+     * whole timeout is spent while it isn't seen. It clears aimFrom and wheelOff so the turret
+     * aims live at the cell on the robot's half, where the camera can see it. With no Limelight,
+     * or the cell out of the camera's view, it runs to the timeout. The cell is field-true, not
+     * written for red.
+     */
+    public Command waitForCellUp(Cell cell, double timeoutMs) {
+        return waitForCellUp(cell, timeoutMs, () -> false);
+    }
+
+    /** As above, and it also ends the moment giveUp is true (say, when it is the last time to go elsewhere). */
+    public Command waitForCellUp(Cell cell, double timeoutMs, BooleanSupplier giveUp) {
+        return Groups.sequential(
+                Commands.instant(() -> {
+                    robot.aimFrom = null;
+                    robot.wheelOff = false;
+                }),
+                Commands.waitUntil(() -> robot.hiveCamera.upCell() == cell && robot.hiveCamera.sees(cell) || giveUp.getAsBoolean())
+                        .raceWith(Commands.waitMs(timeoutMs)));
+    }
+
+    /**
      * Run with the robot stopped on the cell's side, at a stop from which the camera sees it. The
      * camera rides on the turret (tilted up 32 degrees), so it only looks at a cell while the
      * turret aims there: this clears aimFrom and wheelOff so the turret aims live at the cell on
@@ -474,7 +500,8 @@ public class RobotCommands {
      * (the other one up). At timeoutMs with neither (no Limelight, wrong half, turret never on
      * target) the up cell is left as it was. It ends at once, deciding nothing, at a stop where
      * the camera can't see the cell (lookSpot). HiveCamera won't infer before it has read any
-     * HIVE tag. The cell is field-true, not written for red.
+     * HIVE tag. A look that can see the cell starts by forgetting the camera's last answer, so a
+     * stale one can't pass for this look's. The cell is field-true, not written for red.
      */
     public Command lookForCell(Cell cell, double timeoutMs, double watchMs) {
         ElapsedTime watching = new ElapsedTime();
@@ -482,6 +509,10 @@ public class RobotCommands {
                 Commands.instant(() -> {
                     robot.aimFrom = null;
                     robot.wheelOff = false;
+                    // From a stop that can see the cell, only what the camera sees now counts, not an
+                    // earlier sighting (otherwise a look that decides nothing leaves a stale "up").
+                    // From one that can't, the look decides nothing and the old answer stays.
+                    if (lookSpot(cell)) robot.hiveCamera.forgetAnswer();
                     robot.hiveCamera.lookingAt(cell);
                     watching.reset();
                 }),

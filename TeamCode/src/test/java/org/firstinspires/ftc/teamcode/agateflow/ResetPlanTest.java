@@ -18,7 +18,7 @@ import org.junit.Test;
  */
 public class ResetPlanTest {
     /** autos/solo-auto.auto.json's start, in our field frame. */
-    private static final Pose START = new Pose(55.16, 5.87, Math.PI);
+    private static final Pose START = new Pose(41.45, 5.87, Math.PI);
 
     private static final Pose[] ENDS = {
             new Pose(12.9, 90.7, Math.PI / 2),   // parked in the LOADING ZONE

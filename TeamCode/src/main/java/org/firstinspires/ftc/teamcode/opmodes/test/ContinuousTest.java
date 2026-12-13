@@ -47,7 +47,7 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * Rail, the whole ball path as Robot.update() runs it, with the real Storage (its debounce
  * and full rule). First match wins:
  * - LT: intake and transfer reverse (transfer2 at its idle reverse), whatever else is held.
- * - RB held with the wheel on: the intake and transfer feed at ShooterTest.FEED_POWER, and
+ * - RB held with the wheel on: the intake and transfer feed at ShooterTest.INTAKE_POWER and TRANSFER_POWER, and
  *   transfer2 runs forward at Transfer.TRANSFER2_SHOOT_POWER into the shooter.
  * - Otherwise they collect, and transfer2 runs backward (Transfer.TRANSFER2_IDLE_POWER) to
  *   hold the balls back. The intake runs until storage is full (Storage.isFull(): all
@@ -221,8 +221,8 @@ public class ContinuousTest extends LinearOpMode {
                     transfer.reverse();
                     intakeWhy = transferWhy = "reversing (LT)";
                 } else if (fire) {
-                    intake.feed(ShooterTest.FEED_POWER);
-                    transfer.feed(ShooterTest.FEED_POWER);
+                    intake.feed(ShooterTest.INTAKE_POWER);
+                    transfer.feed(ShooterTest.TRANSFER_POWER);
                     intakeWhy = transferWhy = "feeding (RB), transfer2 shooting";
                 } else if (storage == null) {
                     // No Storage: the rail can't see the balls, so nothing stops by itself.

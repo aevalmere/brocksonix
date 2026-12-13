@@ -64,6 +64,12 @@ public class Intake {
         state = "feeding";
     }
 
+    /** Any power for a moment (Robot's compression pulse). Positive moves balls toward the shooter. */
+    public void run(double power) {
+        setPower(power);
+        state = "compressing";
+    }
+
     public void reverse() {
         setPower(REVERSE_POWER);
         state = "reversing";

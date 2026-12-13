@@ -15,7 +15,7 @@ import java.util.List;
  * next shot while the robot is still driving there (Robot.aimFrom), and to turn the
  * wheel off once no shots are left (Robot.wheelOff).
  *
- * The hive camera's looks (lookForFarCell, lookForAudienceCell) are aim stops too: the camera
+ * The hive camera's looks (lookForFarCell, lookForAudienceCell, waitForFarCellUp) are aim stops too: the camera
  * rides on the turret, so the turret is pre-aimed at the cell from the look's stop on the way
  * there. They count for the preset only, never as shots, so they don't keep the wheel on.
  *
@@ -31,7 +31,7 @@ final class ShotStops {
     /** The named commands that fire (TeamZenithRobot.registerCommands). */
     private static final List<String> SHOOTING = Arrays.asList("shoot", "shootAll", "shootAllWithRetry", "shootPreload", "shootContinuous");
     /** The named commands that look at the HIVE with the turret's camera (TeamZenithRobot.registerCommands). */
-    private static final List<String> LOOKING = Arrays.asList("lookForFarCell", "lookForAudienceCell");
+    private static final List<String> LOOKING = Arrays.asList("lookForFarCell", "lookForAudienceCell", "waitForFarCellUp");
 
     // Every aim stop (shot or look) in file order, with where it is taken from and whether it fires.
     private final List<String> ids = new ArrayList<>();
@@ -41,11 +41,15 @@ final class ShotStops {
     // is written: a branch's two sides never follow each other. startNext: the first ones.
     private final List<List<Integer>> next = new ArrayList<>();
     private final List<Integer> startNext = new ArrayList<>();
+    // For each path step, the stops it can drive toward (by index): see poseAfterPath.
+    private final java.util.Map<String, List<Integer>> pathNext = new java.util.HashMap<>();
 
     /** Where the walk is: the robot's pose (null: unknown) and the stops still waiting for their next one (-1: Start). */
     private static final class Flow {
         Pose at;
         List<Integer> waiting;
+        /** Path steps since the last aim stop: they all drive toward the next one. */
+        List<String> paths = new ArrayList<>();
 
         Flow(Pose at, List<Integer> waiting) {
             this.at = at;
@@ -53,7 +57,9 @@ final class ShotStops {
         }
 
         Flow copy() {
-            return new Flow(at, new ArrayList<>(waiting));
+            Flow copy = new Flow(at, new ArrayList<>(waiting));
+            copy.paths = new ArrayList<>(paths);
+            return copy;
         }
     }
 
@@ -105,6 +111,21 @@ final class ShotStops {
         return first;
     }
 
+    /**
+     * Where the next shot or look after this path step is taken from, or null if unknown or none:
+     * the stop the path is driving toward. Unlike poseAfter, this is known for the first path of a
+     * branch's side, so the turret can start turning when the side is decided.
+     */
+    Pose poseAfterPath(String pathId) {
+        List<Integer> candidates = pathNext.get(pathId);
+        if (candidates == null || candidates.isEmpty()) return null;
+        Pose first = poses.get(candidates.get(0));
+        for (int i : candidates) {
+            if (!samePlace(first, poses.get(i))) return null;
+        }
+        return first;
+    }
+
     private List<Integer> nextOf(String stepId) {
         if (stepId == null) return startNext;
         int i = ids.indexOf(stepId);
@@ -116,6 +137,7 @@ final class ShotStops {
         for (AutoFile.Step step : steps) {
             if (step instanceof AutoFile.PathStep) {
                 flow.at = endOf((AutoFile.PathStep) step, flow.at);
+                flow.paths.add(step.id);
             } else if (step instanceof AutoFile.CommandStep) {
                 String name = ((AutoFile.CommandStep) step).name;
                 if (SHOOTING.contains(name) || LOOKING.contains(name)) {
@@ -128,6 +150,12 @@ final class ShotStops {
                         (waiting < 0 ? startNext : next.get(waiting)).add(index);
                     }
                     flow.waiting = new ArrayList<>(Arrays.asList(index));
+                    for (String path : flow.paths) {
+                        List<Integer> toward = pathNext.get(path);
+                        if (toward == null) pathNext.put(path, toward = new ArrayList<Integer>());
+                        toward.add(index);
+                    }
+                    flow.paths = new ArrayList<>();
                 }
             } else if (step instanceof AutoFile.SequenceStep) {
                 walk(((AutoFile.SequenceStep) step).steps, flow);
@@ -143,6 +171,10 @@ final class ShotStops {
                 flow.waiting = new ArrayList<>(afterThen.waiting);
                 for (int waiting : afterElse.waiting) {
                     if (!flow.waiting.contains(waiting)) flow.waiting.add(waiting);
+                }
+                flow.paths = new ArrayList<>(afterThen.paths);
+                for (String path : afterElse.paths) {
+                    if (!flow.paths.contains(path)) flow.paths.add(path);
                 }
             }
         }

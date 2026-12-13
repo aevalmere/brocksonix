@@ -26,6 +26,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 - Let go of RB and the rail stops at once, and `transfer2` goes back to holding the balls. With zone fire on, leaving the zone does the same when RB is not held.
 - The rail intakes on its own. The flower intake goes up at Start, then moves only when you press LB: it stays down when storage fills (the soft rumble says full), so raise it yourself.
 - Whether RB shoots or passes, and at which cell, depends on the half of the field the robot is on (see Up goal, shoot or pass, below).
+- RB works while driving. If the robot moves too hard for the shot to score, the rail waits by itself and goes on once the robot is steady (see Shooting on the move, below).
 - LT counts as pressed past `MainTeleOp.TRIGGER_THRESHOLD` (0.5). RT, the D-pad, Circle, Square and Cross do nothing on driver 1.
 
 ## Driver 2 (gamepad2)
@@ -47,6 +48,24 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 - Every relocalize that happens gives both drivers one strong buzz (see Driver feedback).
 - The trims move at a rate while the stick is held, so they feel the same at any loop speed. A stick inside `MainTeleOp.TRIM_STICK_DEADBAND` (0.15) counts as centered.
 - D-pad right does nothing on driver 2. In init, D-pad up on either gamepad picks the alliance; that press is thrown away at Start.
+
+## turretcooked (the turret locked at the back)
+
+A second TeleOp, `turretcooked` on the Driver Station (`opmodes/teleop/TurretCooked`), for when the turret can't be trusted to turn. The turret goes to the back (servo position `MainTeleOp.TURRET_BACK_POSITION`, 0.1, the same back as Main TeleOp's arc; `TurretCooked.TURRET_DEG` NaN means that, a number overrides it) at Start and stays there, and the robot's heading does the aiming. Everything not listed here is Main TeleOp's, driver 2 included.
+
+| Input (driver 1) | Action |
+|---|---|
+| **LT (hold)** | **Aim lock**: the robot turns until its back points at the shot and keeps it there. The left stick still drives; the turn stick does nothing while LT is held |
+| **RT (hold)** | **Feed, no checks**: the intake, transfer and transfer2 feed at once (`Robot.FORCE_FEED_POWER`, 0.8 on the intake and transfer) whatever the aim, turret, heading, wheel or ball count says; the wheel keeps spinning, nothing counts the shot |
+| **Cross (hold)** | **Unjam** (LT in Main TeleOp). Unjam beats the feed |
+| **RB (hold)** | **Fire**, as in Main TeleOp. The rail feeds only once the heading is within `Turret.ON_TARGET_DEG` (3°) of the aim, with or without LT |
+
+- The aim is the one Main TeleOp gives the turret (the cell on the robot's half, led for a moving robot); the robot turns its back to it instead (`Robot.turretLockDeg`, `Robot.aimHeadingErrorDeg()`). Which side of the robot goes at the goal is `TurretCooked.TURRET_FACES_DEG` (180, the back), not the turret's own angle for servo 0.1, which the calibration calls about 10° (Dec 13 2026: aiming by that pointed the front at the goal). The servos go to exactly 0.1, never to the back's other position a turn away (about 0.84).
+- The Driver Station's `Aim lock` line says `ON` or `off (hold LT)` and how many degrees the heading is off the aim, or `no aim (relocalize?)`. With no aim, LT does nothing and the turn stick works as usual.
+- With LT held and the sticks let go, only the heading is held: the robot is not held in place, so a defender can push it.
+- Driver 2's turret trim (left stick X) moves the heading the lock aims for, not the turret.
+- Zone fire still works: in the zone it fires once the heading is on the aim, so hold LT there.
+- The aim lock's gains (`TurretCooked.AIM_KP`, `AIM_KD`, `AIM_MIN_POWER`, `AIM_MAX_POWER`) are starting values, not tuned on the robot (`TUNING_GUIDE.md` step 12).
 
 ## Up goal, shoot or pass
 
@@ -82,19 +101,34 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 - With the placeholder, in the zone's first 13 in. the shot is closer than `ShotTables.SHOT_MIN_DISTANCE` (30 in.), so `OUT_OF_RANGE` shows and a burst waits there. Main TeleOp refuses shots outside 30 to 82 in. (`SHOT_MIN_DISTANCE` / `SHOT_MAX_DISTANCE`) for now.
 - The Driver Station shows `Zone fire : OFF`, `Zone fire : ON, in zone` or `Zone fire : ON, out of zone`, also with `FULL_TELEMETRY` off. With `FULL_TELEMETRY` on, Panels' field page also draws the zone in yellow and the robot's outline, green in the zone and red outside it. The drawing is for practice only.
 
+## Shooting on the move
+
+Added Dec 13 2026. Not run on the robot yet, so treat the first moving shots as a test. No button changed: RB and zone fire work as before, and now also while the robot drives.
+
+- The turret aims for the robot's motion, not just its position. It points at a virtual goal, the cell moved back by how far the ball will drift while it flies, and it works out where the robot is about to be from your sticks (the code behind it: `ShotSolver`, `DrivePredictor`). A brake is seen the loop you let go of the sticks.
+- Standing still gives the plain shot, exactly as before (slower than 2.5 in/s and turning slower than 15 deg/s counts as standing).
+- When the robot moves too hard for the shot to score, it holds fire by itself. A burst that was going pauses its rail, a burst that hasn't started waits. When the robot is steady again it fires on its own: keep RB held (or stay in the zone), there is nothing to let go of. With the starting numbers a pass across the front at 50 in. fires up to about 40 in/s (worked out from the formulas, not measured). Driving at or away from the HIVE where the RPM table is steep (inside about 42.5 in.) is held too, because the RPM the shot needs changes faster than the wheel can follow. The gate starts cautious and gets looser as the numbers are tuned (`TUNING_GUIDE.md`, step 11).
+- Passes (only with an up cell, which Main TeleOp never sets now) get no lead and no hold.
+- The Driver Station shows one Move shot line, also with `FULL_TELEMETRY` off:
+  - `Move shot : ON`: shooting on the move is on and nothing is held back right now.
+  - `Move shot : HOLDING FIRE: moving too hard to score (miss 6 in, limit 4)`: the shot would miss by that many inches across the cell's opening. Slow down, or ease off the turn. A steady drive past the cell, slower, fires.
+  - `Move shot : HOLDING FIRE: distance changing too fast for the wheel (180 RPM)`: driving at or away from the HIVE too fast for the wheel. Slow down, or stop.
+  - `Move shot : OFF (ShotSolver.LEAD): stop to shoot`: the lead was switched off in the code, so only still shots are good.
+- With `FULL_TELEMETRY` on (practice), "Move shot aim" and "Move shot velocity" show the lead, the miss against its limit and the velocities. They are for tuning.
+
 ## Driver feedback
 
 - **Gamepad light**, on driver 1's gamepad only (PlayStation controllers only): red = no ball at slot 1 (can't shoot), yellow = a ball at slot 1 (1 to 3 stored, can shoot), green = 4. The beams can't tell 1 stored ball from 2.
 - **Rumble**, three kinds. On driver 1's gamepad: 3 strong pulses = a new warning; a soft constant rumble = storage is full. On both gamepads: one short, strong pulse (200 ms, `Feedback.RELOCALIZE_MS`) = a relocalize just happened. Driver 2 knows the press counted, and driver 1 knows the robot can leave the corner. Driver 1 feels it after a warning buzz that is already playing, then the soft rumble comes back.
-- **Warnings** show as `!!` lines on the Driver Station. With `MainTeleOp.FULL_TELEMETRY` off (competition), they, the Goal and Zone fire lines and the loop time are all that's sent:
+- **Warnings** show as `!!` lines on the Driver Station. With `MainTeleOp.FULL_TELEMETRY` off (competition), they, the Goal, Zone fire and Move shot lines and the loop time are all that's sent:
 
 | Warning | Shows when | Buzzes |
 |---|---|---|
 | `NO_ALLIANCE` | No alliance at all. It starts blue, so this only shows if something cleared it. Restart the OpMode | yes |
 | `POSE_UNKNOWN` | The pose isn't trusted. Relocalize in a corner. Until then, driving assumes the intake faced you at Start | yes |
-| `POSE_NAN` | Odometry glitch. Nothing is aimed or saved until it clears | yes |
+| `POSE_NAN` | Odometry glitch (a NaN or infinite pose or velocity). Nothing is aimed or saved until it clears | yes |
 | `OUT_OF_RANGE` | The target is outside the shot table's distances | no |
-| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -19.4° to +435.5°, so only with a narrower servo range): turn the robot toward it. The turret waits at the nearest limit | no |
+| `TURRET_LIMIT` | In Main TeleOp the turret stays within `MainTeleOp.TURRET_BACK_HALF_DEG` (90) of the back, the servo position `TURRET_BACK_POSITION` (0.1) (`TURRET_BACK_ONLY`, Panels), so a target outside that arc shows this until the robot turns its back toward it. Otherwise (and in autos): the target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -19.4° to +435.5°, so only with a narrower servo range): turn the robot toward it. The turret waits at the nearest limit | no |
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
 | `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances out of order | yes |
 
@@ -106,7 +140,7 @@ From the 2026-27 Competition Manual (TU04). The code is built around them:
 - **Still after INIT.** Once INIT is done, nothing may move until Start (G304.H). Between AUTO and TELEOP nothing may move under power (G403). Our INIT code writes no motor or servo, so Main TeleOp can be INITed during that transition. The one exception is a Zenith auto, which sends the flower intake up in INIT (R103 allows a servo set to a still position in INIT). Everything moves in the first loop after Start: `transfer2` starts backward, the flower intake goes up, the turret servos go to their target, the rail starts collecting, and the shooter spins up (always: to the aim's RPM, or `ShotTables.IDLE_RPM`). At the end of every OpMode `Robot.stop()` sets the shooter's power to 0 with the drive, intake and transfer, so the wheel only coasts during the AUTO to TELEOP transition.
 - **If INIT ever moves something** (R103 allows setting servos to a still position in INIT), it must be done before INIT ends, and after auto the drive team must wait until TELEOP has started before pressing INIT (G403). Check on the robot: `TUNING_GUIDE.md`, step 10.
 - **No endgame.** TELEOP is 2:00 with no named ENDGAME, and the code has no match timer. Watch the field clock for the 1:00 cue.
-- **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal and Zone fire lines and the loop time. The shooting zone drawing is Panels only, for practice.
+- **No Panels at events** (R704.D). An event build keeps it off (`PanelsSettings.EVENT_BUILD`, `TUNING_GUIDE.md` step 10). Everything the drivers need is on the Driver Station: the warnings above, the Goal, Zone fire and Move shot lines and the loop time. The shooting zone drawing is Panels only, for practice.
 
 ## Field coordinates
 

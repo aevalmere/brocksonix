@@ -297,4 +297,26 @@ public class RemoteCommandTest {
             assertTrue(verb, reason.contains(verb));
         }
     }
+
+    @Test
+    public void railWordsAreRead() {
+        RemoteCommand a = parse("rail transfer2 0.6");
+        assertEquals(RemoteCommand.Kind.RAIL, a.kind);
+        assertEquals("transfer2", a.word);
+        assertEquals(0.6, a.value, 1e-9);
+        assertEquals(-0.2, parse("rail intake -0.2").value, 1e-9);
+        assertEquals(1500, parse("RAIL RPM 1500").value, 1e-9);
+        assertEquals("off", parse("rail off").word);
+        assertEquals("release", parse("rail release").word);
+    }
+
+    @Test
+    public void railRefusals() {
+        assertTrue(refused("rail").contains("usage"));
+        assertTrue(refused("rail spin 1").contains("usage"));
+        assertTrue(refused("rail transfer").contains("usage"));
+        assertTrue(refused("rail rpm -5").contains("0 or more"));
+        assertTrue(refused("rail off 1").contains("nothing after"));
+        assertTrue(refused("rail transfer2 NaN").contains("finite"));
+    }
 }

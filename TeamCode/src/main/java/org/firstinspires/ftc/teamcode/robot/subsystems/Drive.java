@@ -98,16 +98,35 @@ public class Drive {
             return;
         }
 
-        double speed = Math.min(Math.hypot(away, left), 1);
-        double shapedSpeed = DriveCurve.shape(speed, STICK_DEADBAND, DRIVE_CUBIC);
-        double stretch = speed > 0 ? shapedSpeed / speed : 0;
-
+        double stretch = stretch(away, left);
         DrivePowers fromDriver = new DrivePowers(
                 away * stretch,
                 left * stretch,
                 turnPower(turnLeft));
         manualPowers = driverToField(fromDriver, pose().heading(), alliance);
         follower.manual(manualPowers);
+    }
+
+    /**
+     * Like drive(), but the caller works out the turn (the turretcooked TeleOp's aim lock): turnPower
+     * is used as it is (positive turns counter-clockwise, clipped to -1..1), with no stick curve and
+     * no heading hold. The pose hold is off too, since the robot may still have to turn with the
+     * sticks let go.
+     */
+    public void driveTurning(double away, double left, double turnPower, Alliance alliance) {
+        // drive() takes a new heading to hold when the caller goes back to it.
+        heldHeading = Double.NaN;
+        double stretch = stretch(away, left);
+        double turn = Double.isNaN(turnPower) ? 0 : Math.max(-1, Math.min(1, turnPower));
+        manualPowers = driverToField(new DrivePowers(away * stretch, left * stretch, turn), pose().heading(), alliance);
+        follower.manual(manualPowers);
+    }
+
+    /** What to multiply both drive sticks by, so the stick's length gets the curve and its direction stays. */
+    private static double stretch(double away, double left) {
+        double speed = Math.min(Math.hypot(away, left), 1);
+        double shapedSpeed = DriveCurve.shape(speed, STICK_DEADBAND, DRIVE_CUBIC);
+        return speed > 0 ? shapedSpeed / speed : 0;
     }
 
     /**

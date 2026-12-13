@@ -19,7 +19,7 @@ import org.horizon36596.zenith.ivy.ZenithRobot;
  * If smart-auto ever validates with no errors, deploy writes SmartAutoAuto with the same name;
  * delete this file then (OpModeNamesTest fails while both exist).
  */
-@Autonomous(name = "Smart Auto", group = "Zenith", preselectTeleOp = "Main TeleOp")
+@Autonomous(name = "* soloplswork auto", group = "Generated", preselectTeleOp = "Main TeleOp")
 public final class SmartAuto extends ZenithAuto {
     @Override protected String autoName() { return "smart-auto"; }
     @Override protected ZenithRobot createRobot() { return new TeamZenithRobot(); }

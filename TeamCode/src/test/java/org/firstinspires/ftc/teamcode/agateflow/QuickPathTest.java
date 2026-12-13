@@ -26,7 +26,7 @@ public class QuickPathTest {
     private static final Pose PARK = new Pose(12.9, 90.7, Math.PI / 2);
     /** Where the Solo autos can be: the start, the GARDEN, both FLOWERS, the shot stops, the sweep, mid-field. */
     private static final Pose[] FROM = {
-            new Pose(55.16, 5.87, Math.PI), new Pose(8.99, 6.37, Math.PI), new Pose(30, 6.37, Math.PI),
+            new Pose(41.45, 5.87, Math.PI), new Pose(8.99, 6.37, Math.PI), new Pose(30, 6.37, Math.PI),
             new Pose(34, 27, Math.PI), new Pose(25.34, 47.3, Math.PI), new Pose(13.34, 47.3, Math.PI),
             new Pose(47.3, 120.16, Math.PI / 2), new Pose(47.3, 128.16, Math.PI / 2), new Pose(59.5, 133, Math.PI / 2),
             new Pose(32, 135.13, Math.PI), new Pose(8.99, 135.13, Math.PI), new Pose(58.76, 6.37, 0),

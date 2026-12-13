@@ -29,11 +29,14 @@ android {
             test.useJUnitPlatform()
             // Gradle does not hand -D settings to the test JVM by itself. zenith.auto names the auto
             // to simulate; zenith.alliance (or the ZENITH_ALLIANCE environment variable) runs it for
-            // RED or BLUE instead of the alliance the file is written for.
+            // RED or BLUE instead of the alliance the file is written for. zenith.locked=true runs it
+            // the way its locked-turret clone does (the turret stays at the back, the robot turns to aim).
             def zenithAuto = System.getProperty('zenith.auto')
             def zenithAlliance = System.getProperty('zenith.alliance') ?: System.getenv('ZENITH_ALLIANCE')
             if (zenithAuto) test.systemProperty 'zenith.auto', zenithAuto
             if (zenithAlliance) test.systemProperty 'zenith.alliance', zenithAlliance
+            def zenithLocked = System.getProperty('zenith.locked')
+            if (zenithLocked) test.systemProperty 'zenith.locked', zenithLocked
             // The auto files are not test inputs, so a named run must always run.
             if (zenithAuto || zenithAlliance) test.outputs.upToDateWhen { false }
         }

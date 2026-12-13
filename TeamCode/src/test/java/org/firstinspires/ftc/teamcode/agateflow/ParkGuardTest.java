@@ -169,4 +169,24 @@ public class ParkGuardTest {
         assertEquals(park.parkDrive().problem(), DriveRoute.Status.ARRIVED, park.parkDrive().status());
         assertTrue(Math.hypot(robot.pose().x() - PARK.x(), robot.pose().y() - PARK.y()) < 1.5);
     }
+
+    @Test
+    public void withTwoParkSpotsWatchesTheNearerOneAndKeepsItOnceParkingStarts() {
+        Route far = new Route().to(PARK);
+        Route near = new Route().to(new Pose(24, 8, Math.PI / 2));
+        // Started at (24, 16): the second spot is 8 in away, the first 44.
+        ParkGuard park = new ParkGuard(agateFlow, far, secondsLeft(100), shooter).alsoParkAt(near);
+        loop(park);
+        assertTrue(park.chosenRoute() == near);
+
+        // Moved up the field, close to the first spot: it switches back.
+        robot.place(new Pose(24, 52, Math.PI / 2));
+        loop(park);
+        assertTrue(park.chosenRoute() == far);
+
+        // Halfway, neither is 10 in closer than the one in use: it stays put.
+        robot.place(new Pose(24, 33, Math.PI / 2));
+        loop(park);
+        assertTrue(park.chosenRoute() == far);
+    }
 }

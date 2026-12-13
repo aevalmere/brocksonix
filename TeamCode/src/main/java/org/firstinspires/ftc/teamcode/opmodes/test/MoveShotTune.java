@@ -59,6 +59,18 @@ public class MoveShotTune extends LinearOpMode {
                 robot.shooter.appendStreamRow(line);
             }
         });
+        // "t" rows for tools/transfer2_tune.py watch: t_s,wheel_target_rpm,wheel_rpm,t2_target_rpm,t2_rpm,t2_power,volts,rail,wheel_on
+        // (rail: 1 while the burst feeds; transfer2's power is signed, toward the shooter positive).
+        ElapsedTime streamClock = new ElapsedTime();
+        link.addRowSource("t", new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                line.append(String.format(java.util.Locale.US, "%.4f,%.1f,%.1f,%.1f,%.1f,%.4f,%.3f,%d,%d",
+                        streamClock.seconds(), robot.shooter.effectiveTargetRpm(), robot.shooter.rpm(), robot.transfer.target2(),
+                        robot.transfer.rpm2(), robot.transfer.power2(), robot.voltage.get(),
+                        robot.isFeeding() ? 1 : 0, robot.shooter.effectiveTargetRpm() > 0 ? 1 : 0));
+            }
+        });
         Feedback feedback = new Feedback(gamepad1, gamepad2);
 
         AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2);
@@ -89,6 +101,7 @@ public class MoveShotTune extends LinearOpMode {
                 double loopMs = loopTimer.milliseconds();
                 loopTimer.reset();
 
+                MainTeleOp.applyTurretArc(robot);
                 MainTeleOp.driverOne(robot, gamepad1);
                 MainTeleOp.driverTwo(robot, feedback, gamepad2, Math.min(loopMs / 1000, MainTeleOp.MAX_TRIM_LOOP_SEC));
                 int mark = readMark(gamepad2);

@@ -22,6 +22,7 @@ import org.firstinspires.ftc.teamcode.agateflow.Route;
 import org.firstinspires.ftc.teamcode.field.Alliance;
 import org.firstinspires.ftc.teamcode.field.Cell;
 import org.firstinspires.ftc.teamcode.opmodes.teleop.MainTeleOp;
+import org.firstinspires.ftc.teamcode.opmodes.teleop.TurretCooked;
 import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.RobotState;
 import org.firstinspires.ftc.teamcode.robot.subsystems.HiveCamera;
@@ -78,6 +79,11 @@ import java.util.function.BooleanSupplier;
  *   itself aims live, from where the robot really stopped. After the last shooting command
  *   the wheel is off (Robot.wheelOff), so a sweep or a park doesn't spin it for nothing.
  *   PRESET_AIM and WHEEL_OFF_AFTER_LAST_SHOT turn each off.
+ * - Locked turret (ZenithAuto.turretLocked, the clones in opmodes/auto/locked): the turret stays at
+ *   TurretCooked.lockDeg() and LockedTurret turns the robot onto the aim before each shot and each look.
+ * - After the last shooting command, and for the whole park (any auto), the robot is quiet
+ *   (Robot.quiet): wheel, transfer and transfer2 off, the intake still collecting, so a ball
+ *   passed low on the way is still picked up. QUIET_WHEN_DONE turns it off.
  */
 @Configurable
 public class TeamZenithRobot implements ZenithRobot {
@@ -107,7 +113,7 @@ public class TeamZenithRobot implements ZenithRobot {
      * usual ones, so the stop is as exact as any other. Empty: every path brakes from full speed.
      * Read when each path step starts.
      */
-    public static String COAST_STOP_STEPS = "gardenToShootStop,audienceToFarStop,allianceFlowerToFarStop";
+    public static String COAST_STOP_STEPS = "laneToFarStopGarden,audienceToFarStop,allianceFlowerToFarStopEnd";
     public static double COAST_DECEL_SCALE = 1.0;
     public static double COAST_DOWN_TO_SPEED = 15;
 
@@ -118,6 +124,17 @@ public class TeamZenithRobot implements ZenithRobot {
     public static boolean PRESET_AIM = true;
     /** Turn the wheel off once the file has no shooting command left. Read at the same times. */
     public static boolean WHEEL_OFF_AFTER_LAST_SHOT = true;
+    /**
+     * The quiet state (Robot.quiet): once the file has no shooting command left, and for the whole park,
+     * the wheel and both transfers are off and only the intake runs. Read at the same times, and every loop while parking.
+     */
+    public static boolean QUIET_WHEN_DONE = true;
+    /**
+     * Stop the hive camera's polling once nothing reads it any more: at Start for an auto with no look,
+     * wait for the cell or camera condition, after the last of those has run, and while parking.
+     * The camera stays on in INIT (it picks the alliance from the HIVE tags). Off: it runs to the end.
+     */
+    public static boolean CAMERA_OFF_WHEN_DONE = true;
 
     // TODO(9): Drive into a FLOWER with the flower intake down. Lower these until the drive-in ends within about half a second of touching, but never while it is still speeding up.
     /** For the "stalled" end condition: on a path, slower than this (in/s) counts as stopped. */
@@ -155,9 +172,20 @@ public class TeamZenithRobot implements ZenithRobot {
     private ElapsedTime sinceTelemetry;
     /** Where this auto parks, on our field, written for red. Null: no ParkGuard. */
     private Pose parkPose;
+    /** A second park pose on the audience side (waypoint park-<auto>-audience), or null. */
+    private Pose audienceParkPose;
     /** Telemetry line while there is no ParkGuard. */
     private String parkProblem = "";
     private ParkGuard park;
+    /** The last step in file order that reads the hive camera, or null when no step does. */
+    private String lastCameraStep;
+    /** Times a camera condition (farCellUp, audienceCellUp) was read. */
+    private int conditionReads;
+    /** conditionReads when the last camera step, a branch, started; -1 before. The branch reads it as it starts. */
+    private int readsAtLastCheck = -1;
+
+    /** The locked-turret turn and hold around every aiming command, or null for an auto with a turret that turns (ZenithAuto.turretLocked). */
+    private LockedTurret locked;
 
     /** The ParkGuard, or null (no park pose, or before Start). */
     protected ParkGuard parkGuard() {
@@ -185,8 +213,15 @@ public class TeamZenithRobot implements ZenithRobot {
         sinceTelemetry = new ElapsedTime();
         steps.clear();
         addSteps(opMode.spec().steps);
+        lastCameraStep = lastCameraStep(opMode.spec().steps, null);
+        conditionReads = 0;
+        readsAtLastCheck = -1;
         // A file with no commands (Path Only) tests the drive: only the drivetrain gets power, and the flower intake is held up.
         robot.driveOnly = true;
+        // The locked-turret autos: the turret stays at the lock angle and the robot turns onto each shot and look.
+        locked = ((ZenithAuto) opMode).turretLocked() ? new LockedTurret(robot) : null;
+        robot.turretLockDeg = locked != null ? TurretCooked.lockDeg() : Double.NaN;
+        if (locked != null) robot.turretLockFacesDeg = TurretCooked.TURRET_FACES_DEG; robot.turretLockPowered = TurretCooked.TURRET_POWERED;
         for (AutoFile.Step step : steps.values()) {
             if (step instanceof AutoFile.CommandStep) robot.driveOnly = false;
         }
@@ -202,6 +237,7 @@ public class TeamZenithRobot implements ZenithRobot {
             parkProblem = "Park: off";
         } else {
             parkPose = zenithAuto.loadParkPose();
+            audienceParkPose = zenithAuto.loadAudienceParkPose();
             parkProblem = zenithAuto.parkPoseProblem;
             // Built here, at init, while the follower is idle. Built once: init runs again for the other alliance.
             if (parkPose != null) zenithAuto.agateFlow();
@@ -220,6 +256,60 @@ public class TeamZenithRobot implements ZenithRobot {
         }
     }
 
+    /** Commands that read the hive camera. */
+    private static final String[] CAMERA_COMMANDS = {"waitForTip", "lookForFarCell", "lookForAudienceCell", "waitForFarCellUp"};
+
+    private static boolean cameraCondition(String name) {
+        return "farCellUp".equals(name) || "audienceCellUp".equals(name);
+    }
+
+    /** Does this step read the hive camera: one of its commands, or a condition on its up cell? */
+    private static boolean readsCamera(AutoFile.Step step) {
+        if (step instanceof AutoFile.CommandStep) {
+            for (String name : CAMERA_COMMANDS) {
+                if (name.equals(((AutoFile.CommandStep) step).name)) return true;
+            }
+            return false;
+        }
+        if (step instanceof AutoFile.BranchStep) return cameraCondition(((AutoFile.BranchStep) step).condition);
+        if (step instanceof AutoFile.WaitStep) return cameraCondition(((AutoFile.WaitStep) step).until);
+        if (step instanceof AutoFile.PathStep) return cameraCondition(((AutoFile.PathStep) step).endCondition);
+        return false;
+    }
+
+    /**
+     * The id of the last step, in file order (a branch's sides after the branch, then before it ends), that
+     * reads the hive camera; `last` if none comes later. Null when no step reads it.
+     */
+    static String lastCameraStep(List<AutoFile.Step> list, String last) {
+        for (AutoFile.Step step : list) {
+            if (readsCamera(step)) last = step.id;
+            if (step instanceof AutoFile.SequenceStep) last = lastCameraStep(((AutoFile.SequenceStep) step).steps, last);
+            if (step instanceof AutoFile.ParallelStep) last = lastCameraStep(((AutoFile.ParallelStep) step).steps, last);
+            if (step instanceof AutoFile.BranchStep) {
+                last = lastCameraStep(((AutoFile.BranchStep) step).then, last);
+                last = lastCameraStep(((AutoFile.BranchStep) step).otherwise, last);
+            }
+        }
+        return last;
+    }
+
+    private void cameraOff() {
+        if (CAMERA_OFF_WHEN_DONE) robot.hiveCamera.stop();
+    }
+
+    /**
+     * The step that is the file's last camera check: the camera goes off when it is done. A branch
+     * reads its condition as it starts, so periodic() turns the camera off once it has been read;
+     * any other step ends first. A park or Stop that cuts it off turns the camera off too.
+     */
+    private Command offAfterLastCameraStep(String id, Command command) {
+        if (steps.get(id) instanceof AutoFile.BranchStep) {
+            return Groups.sequential(Commands.instant(() -> readsAtLastCheck = conditionReads), command);
+        }
+        return Groups.sequential(command, Commands.instant(this::cameraOff));
+    }
+
     /**
      * The names an auto file can use. Each is the RobotCommands method it calls, so a file
      * reads like AutoTemplate's routine. A file can only pass numbers, so the methods that
@@ -228,10 +318,10 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     @Override
     public void registerCommands(AutoFromFile opMode) {
-        NamedCommands.register("shoot", (args, ctx) -> commands.shoot());
-        NamedCommands.register("shootAll", (args, ctx) -> commands.shootAll());
-        NamedCommands.register("shootPreload", (args, ctx) -> commands.shootPreload());
-        NamedCommands.register("shootAllWithRetry", (args, ctx) -> commands.shootAllWithRetry());
+        NamedCommands.register("shoot", (args, ctx) -> aimed(commands.shoot()));
+        NamedCommands.register("shootAll", (args, ctx) -> aimed(commands.shootAll()));
+        NamedCommands.register("shootPreload", (args, ctx) -> aimed(commands.shootPreload()));
+        NamedCommands.register("shootAllWithRetry", (args, ctx) -> aimed(commands.shootAllWithRetry()));
         // Never ends by itself: put it in a parallel step whose deadline is a path.
         NamedCommands.register("shootContinuous", (args, ctx) -> commands.shootContinuous());
         NamedCommands.register("flowerDown", (args, ctx) -> commands.flowerDown());
@@ -243,13 +333,20 @@ public class TeamZenithRobot implements ZenithRobot {
         // Look at one cell from a stop under it: seen means up, not seen for LOOK_MS means down. Written for red.
         // A look is an aim stop (ShotStops): when it ends, the turret is preset for the next shot or look.
         NamedCommands.register("lookForFarCell", (args, ctx) -> Groups.sequential(
-                commands.lookForCell(fieldCell(Cell.FAR), NamedCommands.argDouble(args, "lookForFarCell", "timeoutMs"),
-                        NamedCommands.argDouble(args, "lookForFarCell", "watchMs")),
+                aimed(commands.lookForCell(fieldCell(Cell.FAR), NamedCommands.argDouble(args, "lookForFarCell", "timeoutMs"),
+                        NamedCommands.argDouble(args, "lookForFarCell", "watchMs"))),
                 Commands.instant(this::presetNextShot)));
         NamedCommands.register("lookForAudienceCell", (args, ctx) -> Groups.sequential(
-                commands.lookForCell(fieldCell(Cell.AUDIENCE), NamedCommands.argDouble(args, "lookForAudienceCell", "timeoutMs"),
-                        NamedCommands.argDouble(args, "lookForAudienceCell", "watchMs")),
+                aimed(commands.lookForCell(fieldCell(Cell.AUDIENCE), NamedCommands.argDouble(args, "lookForAudienceCell", "timeoutMs"),
+                        NamedCommands.argDouble(args, "lookForAudienceCell", "watchMs"))),
                 Commands.instant(this::presetNextShot)));
+        // Waits for the far cell to be seen up, the whole timeout if it isn't (a look gives up after LOOK_MS), and
+        // gives up early at the last moment it can still cross, shoot and park. A stop for the turret preset.
+        NamedCommands.register("waitForFarCellUp", (args, ctx) -> waitForFarCellUp(
+                NamedCommands.argDouble(args, "waitForFarCellUp", "timeoutMs"),
+                NamedCommands.argDouble(args, "waitForFarCellUp", "crossSeconds"),
+                NamedCommands.argDouble(args, "waitForFarCellUp", "shootSeconds"),
+                NamedCommands.argDouble(args, "waitForFarCellUp", "parkSeconds")));
         NamedCommands.registerCondition("farCellUp", () -> cellUp(Cell.FAR));
         NamedCommands.registerCondition("audienceCellUp", () -> cellUp(Cell.AUDIENCE));
         NamedCommands.register("unjam", (args, ctx) ->
@@ -307,11 +404,16 @@ public class TeamZenithRobot implements ZenithRobot {
         RobotState.noteAuto(((ZenithAuto) opMode).fileName(), startPose);
         sinceStart = new ElapsedTime();
         shotStep = null;
+        readsAtLastCheck = -1;
+        // No step reads the camera (it only picked the alliance in init): off from the first loop.
+        if (lastCameraStep == null) cameraOff();
         presetNextShot();
         if (parkPose != null) {
             // Route poses are written for red: AgateFlow flips the park pose for blue itself.
             park = commands.parkGuard(((ZenithAuto) opMode).agateFlow(), new Route().to(parkPose),
                     () -> AUTO_SECONDS - sinceStart.seconds());
+            // Two park spots: park from the side the robot is on.
+            if (audienceParkPose != null) park.alsoParkAt(new Route().to(audienceParkPose));
         }
     }
 
@@ -327,6 +429,18 @@ public class TeamZenithRobot implements ZenithRobot {
         // alliance() moves the file's pose onto our field and flips it for blue, once.
         robot.aimFrom = filePose != null ? opMode.alliance(filePose) : null;
         robot.wheelOff = WHEEL_OFF_AFTER_LAST_SHOT && !shotsLeft;
+        // Parking (a shot cut off by the park ends through here too) stays quiet.
+        robot.quiet = QUIET_WHEN_DONE && (!shotsLeft || (park != null && park.isParking()));
+    }
+
+    /**
+     * A path starting while the turret has no preset (the stop was unknown before a branch): preset the
+     * stop this path drives toward, if the file says where it is. Never changes an existing preset.
+     */
+    private void presetForPath(String pathId) {
+        if (!PRESET_AIM || robot.aimFrom != null || robot.wheelOff) return;
+        Pose filePose = shotStops.poseAfterPath(pathId);
+        if (filePose != null) robot.aimFrom = opMode.alliance(filePose);
     }
 
     /**
@@ -335,7 +449,12 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     @Override
     public void periodic(AutoFromFile opMode) {
-        if (park != null) park.update();
+        if (park != null) {
+            park.update();
+            if (QUIET_WHEN_DONE && park.isParking()) robot.quiet = true;
+            if (park.isParking()) cameraOff();
+        }
+        if (readsAtLastCheck >= 0 && conditionReads > readsAtLastCheck) cameraOff();
     }
 
     /**
@@ -344,6 +463,7 @@ public class TeamZenithRobot implements ZenithRobot {
      * until the camera has seen the HIVE.
      */
     private boolean cellUp(Cell redCell) {
+        conditionReads++;
         Cell up = robot.hiveCamera.upCell();
         return up != null && up == fieldCell(redCell);
     }
@@ -362,6 +482,39 @@ public class TeamZenithRobot implements ZenithRobot {
         boolean stalled = follower().following() && sinceMoving.milliseconds() >= STALLED_MS;
         if (stalled) lastPathStalled = true;
         return stalled;
+    }
+
+    /**
+     * Waits, stopped, for the FAR cell to be seen up, so the preload is shot there. It gives up at the
+     * last moment there is still time to cross, shoot and park, and then the branch after it crosses. The
+     * three times are written in the auto file, since the look spot, the cross drive and the park are the
+     * same every run: crossSeconds (the drive to the other side's shot stop, measured), shootSeconds and
+     * parkSeconds (from that stop, with the ParkGuard's margin). timeoutMs is a cap.
+     */
+    private Command waitForFarCellUp(double timeoutMs, double crossSeconds, double shootSeconds, double parkSeconds) {
+        return Groups.sequential(
+                aimed(commands.waitForCellUp(fieldCell(Cell.FAR), timeoutMs,
+                        () -> timeToCross(AUTO_SECONDS - sinceStart.seconds(), crossSeconds, shootSeconds, parkSeconds))),
+                Commands.instant(this::presetNextShot));
+    }
+
+    /**
+     * A command that needs the robot pointed at its aim (a shot, a look, the wait for a cell). With a
+     * locked turret (ZenithAuto.turretLocked) the robot first turns onto the aim and stays on it while the
+     * command runs (LockedTurret); with a turret that turns, the command as it is. shootContinuous is not
+     * wrapped: it runs beside a drive, which can't turn the robot onto an aim at the same time.
+     */
+    private Command aimed(Command command) {
+        return locked != null ? locked.around(command) : command;
+    }
+
+    /**
+     * Is it the last moment to cross: the time left is no more than the drive there, the shot and the
+     * park from there (with the park margin)? False while any of them is unknown (NaN), so it keeps waiting.
+     */
+    static boolean timeToCross(double secondsLeft, double driveSeconds, double shootSeconds, double parkSeconds) {
+        double needs = driveSeconds + shootSeconds + parkSeconds;
+        return !Double.isNaN(needs) && !Double.isNaN(secondsLeft) && secondsLeft <= needs;
     }
 
     /**
@@ -439,6 +592,11 @@ public class TeamZenithRobot implements ZenithRobot {
     /** Runs right after Scheduler.execute(), so commands set what to do and robot.update() does it this same loop. */
     @Override
     public void afterLoop(AutoFromFile opMode) {
+        // Read every loop, so a Panels edit of the lock angle applies live (as in the turretcooked TeleOp).
+        if (locked != null) {
+            robot.turretLockDeg = TurretCooked.lockDeg();
+            robot.turretLockFacesDeg = TurretCooked.TURRET_FACES_DEG; robot.turretLockPowered = TurretCooked.TURRET_POWERED;
+        }
         robot.update();
         Velocity velocity = follower().velocity();
         if (!follower().following() || Math.hypot(velocity.vx, velocity.vy) >= STALLED_SPEED) sinceMoving.reset();
@@ -455,6 +613,7 @@ public class TeamZenithRobot implements ZenithRobot {
             sinceTelemetry.reset();
             robot.addWarnings(opMode.telemetry);
             opMode.telemetry.addLine("Shot: " + robot.shotStatus());
+            if (locked != null) opMode.telemetry.addLine("Aim turn: " + locked.status());
             if (!settleResult.isEmpty()) opMode.telemetry.addLine("Settle: " + settleResult);
             opMode.telemetry.addLine(park != null ? park.describe() : parkProblem);
             if (MainTeleOp.FULL_TELEMETRY) robot.addTelemetry(opMode.telemetry);
@@ -513,6 +672,11 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     @Override
     public Command step(String id, Command body) {
+        Command command = stepCommand(id, body);
+        return id.equals(lastCameraStep) ? offAfterLastCameraStep(id, command) : command;
+    }
+
+    private Command stepCommand(String id, Command body) {
         AutoFile.Step step = steps.get(id);
         if (shotStops.isAimStop(id)) return Groups.sequential(Commands.instant(() -> shotStep = id), body);
         if (!(step instanceof AutoFile.PathStep)) return body;
@@ -528,7 +692,12 @@ public class TeamZenithRobot implements ZenithRobot {
             drive = new StallRecovery(drive, follower(), condition(path.endCondition), timeoutS);
         }
         // Every path step sets the coast stop on or off as it starts, so one step's setting never leaks into the next.
-        return Groups.sequential(Commands.instant(() -> coastStop(coastsToStop(id))), drive);
+        // And with no turret preset (the next stop was unknown before a branch), the first drive of the
+        // chosen side presets it now: the turret turns once the side is decided, not before.
+        return Groups.sequential(Commands.instant(() -> {
+            coastStop(coastsToStop(id));
+            presetForPath(id);
+        }), drive);
     }
 
     /** Is this step's id in COAST_STOP_STEPS? */

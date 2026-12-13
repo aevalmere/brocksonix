@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.firstinspires.ftc.teamcode.util.Angles;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -270,5 +271,65 @@ public class TurretLimitsTest {
         assertEquals(45, Turret.angleFor(Turret.positionFor(45)), EPS);
         Turret.REVERSED = true;
         assertEquals(-60, Turret.angleFor(Turret.positionFor(-60)), EPS);
+    }
+
+    /** The numbers in the code now (Dec 12 2026): travel about -19.4 to +435.5 degrees. */
+    private static void useRobotNumbers() {
+        Turret.CENTER_POSITION = 0.08;
+        Turret.DEG_PER_POSITION = 90 / 0.186;
+        Turret.REVERSED = false;
+        Turret.TURRET2_OFFSET = 0.02;
+        Turret.TURRET2_REVERSED = true;
+        Turret.MIN_SERVO_POSITION = 0;
+        Turret.MAX_SERVO_POSITION = 0.98;
+    }
+
+    @Test
+    public void backArcUsesOneCopyOfTheBack() {
+        useRobotNumbers();
+        // Servo 0.1 is straight back: about +9.7 degrees. One turn on is 369.7 (servo 0.84).
+        double back = Turret.angleFor(0.1);
+        double[] window = Turret.arcWindow(back, 90);
+        // The low copy loses 61 degrees to the travel's end, the high copy 24: the high copy wins.
+        assertEquals(back + 360 - 90, window[0], 1e-6);
+        assertEquals(Turret.maxDeg(), window[1], 1e-6);
+        assertTrue(window[1] - window[0] > 150);
+    }
+
+    @Test
+    public void backArcNeverGoesThroughTheFront() {
+        useRobotNumbers();
+        double back = Turret.angleFor(0.1);
+        double[] w = Turret.arcWindow(back, 90);
+        // Every aim that points inside the arc is the one angle in the window, whichever side it is on.
+        for (double aim = -179; aim <= 180; aim += 5) {
+            double r = Turret.reachableAngle(aim, w[0], w[0], w[1]);
+            if (!Double.isNaN(r)) {
+                assertTrue(r >= w[0] - EPS && r <= w[1] + EPS);
+                // The position sent is on the same side of the front (servo 0.47 +- 0.1) as the back.
+                double position = Turret.positionFor(r);
+                assertTrue("aim " + aim + " goes to servo " + position, position > 0.6 || position < 0.3);
+            }
+        }
+        // Straight ahead (servo 0.47 is -0.39*484 = about 188 from the back) is out.
+        assertTrue(Double.isNaN(Turret.reachableAngle(Angles.wrapDegrees(Turret.angleFor(0.47)), w[0], w[0], w[1])));
+    }
+
+    @Test
+    public void noArcIsTheOldRule() {
+        useDec11Numbers();
+        for (double aim = -180; aim <= 180; aim += 15) {
+            assertEquals(Turret.reachableAngle(aim, 20), Turret.reachableAngle(aim, 20, Double.NaN, Double.NaN), EPS);
+        }
+        assertEquals(Turret.nearestLimit(300), Turret.nearestLimit(300, Double.NaN, Double.NaN), EPS);
+        assertTrue(Turret.arcWindow(Double.NaN, 90) == null);
+        assertTrue(Turret.arcWindow(180, 180) == null);
+    }
+
+    @Test
+    public void aimOutsideTheArcGoesToTheNearerEnd() {
+        // A window of 270 to 435 (the 0.84 copy): an aim at 250 is nearer the low end, 40 the high end.
+        assertEquals(270, Turret.nearestLimit(-110, 270, 435), EPS);
+        assertEquals(435, Turret.nearestLimit(70, 270, 435), EPS);
     }
 }

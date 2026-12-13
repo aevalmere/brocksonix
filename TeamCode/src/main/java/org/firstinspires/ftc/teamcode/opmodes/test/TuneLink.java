@@ -7,6 +7,7 @@ import org.firstinspires.ftc.teamcode.robot.Robot;
 import org.firstinspires.ftc.teamcode.robot.commands.RobotCommands;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotSolver;
 import org.firstinspires.ftc.teamcode.robot.shot.ShotTables;
+import org.firstinspires.ftc.teamcode.robot.shot.DrivePredictor;
 import org.firstinspires.ftc.teamcode.robot.shot.TurnPredictor;
 import org.firstinspires.ftc.teamcode.robot.subsystems.Drive;
 import org.firstinspires.ftc.teamcode.robot.subsystems.FlowerIntake;
@@ -110,9 +111,9 @@ public class TuneLink {
      * Never RemoteTune or Geofence: the laptop must not change its own limits.
      */
     public static Class<?>[] standardClasses() {
-        return new Class<?>[]{Shooter.class, ShotSolver.class, ShotTables.class, TurnPredictor.class,
+        return new Class<?>[]{Shooter.class, ShotSolver.class, ShotTables.class, TurnPredictor.class, DrivePredictor.class,
                 FireControl.class, Robot.class, Turret.class, Transfer.class, Intake.class, Storage.class,
-                ShooterTune.class, ShooterTest.class, SaveMyShooter.class, FuckYesMyShooter.class, ContinuousTest.class,
+                ShooterTune.class, ShooterTest.class, ContinuousTest.class,
                 Drive.class, MainTeleOp.class, FlowerIntake.class, RobotCommands.class, TeamZenithRobot.class,
                 ShootingZone.class};
     }

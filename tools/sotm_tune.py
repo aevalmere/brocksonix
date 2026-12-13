@@ -7,10 +7,17 @@ ShotSolver's LEAD / PREDICT numbers, TurnPredictor and SHOT_FLIGHT_TIME, with th
     python tools/sotm_tune.py --selftest            # no robot: made-up drills with known errors
 Options: --plot (PNG next to the log), --json.
 
-Part A uses the log alone, no human needed: how late Pedro's velocity is, a replay of MotionPredictor
-and ShotSolver (ported line for line from the Java) to check and tune PREDICT, the turn model, and
-each shot's timing. Part B reads driver 2's marks on each volley (Move Shot Tune) for what only the
-ball can show: the flight times and the turret's delay.
+Part A uses the log alone, no human needed: A1 sanity, A2 how late Pedro's velocity is, A3 a replay of
+MotionPredictor, DrivePredictor and ShotSolver (ported line for line from the Java) to check and tune
+PREDICT, A4 the turn model (TurnPredictor), A5 each shot's timing, A6 the drive model (DrivePredictor,
+from TeleOp's stick powers). Part B reads driver 2's marks on each volley (Move Shot Tune) for what only
+the ball can show: the flight times (or the one-number ShotSolver.FLIGHT_TIME_SCALE) and the turret's delay.
+
+Columns: the 22 the robot wrote until Dec 12 2026 (t_s ... mark), then four added Dec 13 2026:
+forward_power, strafe_power (Drive.manualPowers(), robot-centric, nan in auto), motion_miss (inches,
+ShotSolution.motionMissIn) and fire_held (1 while the motion gate held fire). A log or a streamed "m"
+row with only the first 22 still loads: the four are filled with nan, nan, nan, 0. Logs written before
+Dec 13 2026 (no MOTION_GATE in the '#' lines) are replayed with the old ShotSolver, the one that wrote them.
 
 Sign conventions, the same as the Java and MoveShotLog:
     x, y      field inches, Pedro frame. heading: radians, counter-clockwise positive.
@@ -40,9 +47,13 @@ REPO = Path(__file__).resolve().parent.parent
 ROBOT_LOG_DIR = "/sdcard/FIRST/moveshotlogs"
 LOCAL_LOG_DIR = REPO / ".claude" / "moveshotlogs"
 ROBOT_LOG_CAPACITY = 60000          # MoveShotLog.CAPACITY: a log this long filled the buffer
-COLUMNS = ["t_s", "x", "y", "heading", "vx", "vy", "omega", "turn_power", "goal_x", "goal_y", "aim_valid",
-           "turret_cmd_deg", "turret_est_deg", "distance", "target_distance", "launch_vx", "launch_vy",
-           "rpm_target", "rpm", "feeding", "shots", "mark"]
+# MoveShotLog.HEADER. Every log has the first 22 (OLD_COLUMNS); the last four came Dec 13 2026 and are optional.
+OLD_COLUMNS = ["t_s", "x", "y", "heading", "vx", "vy", "omega", "turn_power", "goal_x", "goal_y", "aim_valid",
+               "turret_cmd_deg", "turret_est_deg", "distance", "target_distance", "launch_vx", "launch_vy",
+               "rpm_target", "rpm", "feeding", "shots", "mark"]
+NEW_COLUMNS = ["forward_power", "strafe_power", "motion_miss", "fire_held"]
+NEW_COLUMN_FILL = [math.nan, math.nan, math.nan, 0.0]   # what an old row gets for them
+COLUMNS = OLD_COLUMNS + NEW_COLUMNS                    # what the robot writes now, and what the tools write
 MARK_NAMES = {0: "none", 1: "scored", 2: "ahead", 3: "behind", 4: "short", 5: "long", 6: "scrap"}
 
 # Field.java and AgateFlow.java.
@@ -68,7 +79,8 @@ SIGMAS = (1.0, 2.0, 3.0, 4.5)       # spread of the miss (inches) tried by the m
 STAND_SPEED, SPIN_RATE, BRAKE_ACCEL = 6.0, 0.6, 60.0   # drill guessing: in/s, rad/s, in/s^2
 CATEGORIES = ("steady", "accelerating", "braking", "turning")
 
-# The Java's values, used when a log's metadata doesn't have them.
+# The Java's values, used when a log's metadata doesn't have them. The keys from FLIGHT_TIME_SCALE on came with
+# the Dec 13 2026 ShotSolver (NEW_KEYS); their values are the Java's as of then.
 DEFAULTS = {"LEAD": False, "PREDICT": False, "TURRET_LATENCY_SEC": 0.08, "RELEASE_LATENCY_SEC": 0.03,
             "VELOCITY_LATENCY_SEC": 0.06, "USE_ACCEL": True, "ACCEL_FILTER": 0.7, "MAX_ACCEL": 200.0,
             "MAX_ANGULAR_ACCEL": 20.0, "LEAD_ITERATIONS": 3.0, "TP_ENABLED": True, "TP_LEAD_SEC": 0.08,
@@ -76,7 +88,17 @@ DEFAULTS = {"LEAD": False, "PREDICT": False, "TURRET_LATENCY_SEC": 0.08, "RELEAS
             "AIM_SHIFT_IN": 2.0, "RPM_TOLERANCE": 90.0,
             "SHOT_RPM": [(30.0, 3810), (32.0, 3575), (35.0, 3370), (39.0, 3220), (39.9, 3200), (47.0, 3355),
                          (50.3, 3450), (69.0, 3730), (70.2, 3750), (82.2, 3910)],
-            "SHOT_FLIGHT_TIME": [(30.0, 0.31), (35.0, 0.38), (39.9, 0.45), (50.3, 0.56), (70.2, 0.72), (82.2, 0.80)]}
+            "SHOT_FLIGHT_TIME": [(30.0, 0.31), (35.0, 0.38), (39.9, 0.45), (50.3, 0.56), (70.2, 0.72), (82.2, 0.80)],
+            "FLIGHT_TIME_SCALE": 1.0, "STILL_SPEED": 2.5, "STILL_TURN_DEG_PER_SEC": 15.0, "TURN_RATE_FILTER": 0.5,
+            "MOTION_GATE": True, "FLIGHT_TIME_ERROR": 0.15, "TIMING_ERROR_SEC": 0.03, "MAX_MOTION_MISS_IN": 4.0,
+            "WHEEL_LAG_SEC": 0.15, "WHEEL_BEHIND_RPM": 150.0, "DP_ENABLED": True, "DP_MAX_FORWARD_SPEED": 85.0, "DP_MAX_STRAFE_SPEED": 70.0,
+            "DP_TIME_CONSTANT_SEC": 0.25}
+NEW_KEYS = ("FLIGHT_TIME_SCALE", "STILL_SPEED", "STILL_TURN_DEG_PER_SEC", "TURN_RATE_FILTER", "MOTION_GATE",
+            "FLIGHT_TIME_ERROR", "TIMING_ERROR_SEC", "MAX_MOTION_MISS_IN", "WHEEL_LAG_SEC", "WHEEL_BEHIND_RPM", "DP_ENABLED",
+            "DP_MAX_FORWARD_SPEED", "DP_MAX_STRAFE_SPEED", "DP_TIME_CONSTANT_SEC")
+RELEASE_FRACTION = 0.8              # ShotSolver: once held, the miss must come down to this share of the limit
+MIN_TIME_CONSTANT = 1e-3            # DrivePredictor: no dividing by a 0 time constant
+MAX_SOLVE_GAP_SEC = 0.25            # ShotSolver: a longer gap between shot solves starts the turn filter and hold again
 
 JSON_ONLY = False
 
@@ -119,13 +141,17 @@ def read_log(path):
                 skipped += 1
     if header is None or not rows:
         raise ValueError(f"{path}: no header or no rows")
-    missing = [c for c in COLUMNS if c not in header]
+    missing = [c for c in OLD_COLUMNS if c not in header]
     if missing:
         raise ValueError(f"{path}: missing columns {missing} (not a move-shot log?)")
     data = np.array(rows)
-    log = {"path": str(path), "meta": meta, "rows_read": len(rows), "rows_skipped": skipped}
-    for name in COLUMNS:
+    log = {"path": str(path), "meta": meta, "rows_read": len(rows), "rows_skipped": skipped,
+           "new_columns": all(c in header for c in NEW_COLUMNS)}
+    for name in OLD_COLUMNS:
         log[name] = data[:, header.index(name)]
+    # The four Dec 13 2026 columns: an older log just lacks them.
+    for name, fill in zip(NEW_COLUMNS, NEW_COLUMN_FILL):
+        log[name] = data[:, header.index(name)] if name in header else np.full(len(data), fill)
     # Keep only rows whose time goes forward.
     keep, last = np.zeros(len(data), bool), -np.inf
     for i, ti in enumerate(log["t_s"]):
@@ -134,10 +160,21 @@ def read_log(path):
     log["rows_skipped"] += int(len(data) - keep.sum())
     for name in COLUMNS:
         log[name] = log[name][keep]
-    for name in ("aim_valid", "feeding", "mark"):
+    for name in ("aim_valid", "feeding", "mark", "fire_held"):
         log[name] = np.nan_to_num(log[name]).astype(int)
     log["shots"] = np.maximum.accumulate(np.nan_to_num(log["shots"]))
     return log
+
+
+def row_ok(row):
+    """A streamed "m" row the tools take: the 22 columns of a robot app before Dec 13 2026, or all 26."""
+    return len(row) in (len(OLD_COLUMNS), len(COLUMNS))
+
+
+def full_row(row):
+    """A streamed "m" row with all 26 columns: an old 22-column row gets NEW_COLUMN_FILL for the last four."""
+    row = list(row)
+    return row + NEW_COLUMN_FILL if len(row) == len(OLD_COLUMNS) else row
 
 
 def parse_table(text):
@@ -170,6 +207,10 @@ def settings_from_meta(meta):
             missing.append(key)
     s["LEAD_ITERATIONS"] = int(s["LEAD_ITERATIONS"])
     s["alliance"] = meta.get("alliance", "?")
+    # A log from before the Dec 13 2026 ShotSolver: replayed with the solver that wrote it (ShotSolver.solve_legacy).
+    s["legacy"] = "MOTION_GATE" not in meta
+    if s["legacy"]:
+        missing = [k for k in missing if k not in NEW_KEYS]
     return s, missing
 
 
@@ -289,14 +330,183 @@ def shifted_aim(x, y, cx, cy, shift_in):
     return cx + shift, cy
 
 
+def wheel_scale(forward, strafe, turn):
+    """DrivePredictor.wheelScale: what Pedro's Mecanum multiplies every power by so no wheel goes past 1.
+    Works on numbers and on numpy arrays."""
+    fl, fr = forward - strafe - turn, forward + strafe + turn
+    bl, br = forward + strafe - turn, forward - strafe + turn
+    most = np.maximum.reduce([np.ones_like(np.asarray(forward, float)), np.abs(fl), np.abs(fr), np.abs(bl), np.abs(br)])
+    return 1 / most if np.ndim(most) else 1 / float(most)
+
+
+def toward(position, measured, asked, model, tau, seconds):
+    """DrivePredictor.toward: one axis after seconds, (position, velocity). The velocity starts at measured and
+    changes by (asked - model) x the share of a first-order change that happens in that time, never past asked."""
+    share = 1 - math.exp(-seconds / tau)
+    change = (asked - model) * share
+    end = measured + change
+    if change > 0:
+        end = min(end, max(measured, asked))
+    else:
+        end = max(end, min(measured, asked))
+    kept = (end - measured) / change if change != 0 else 0.0
+    extra = (asked - model) * (seconds - tau * share) * kept
+    return position + measured * seconds + extra, end
+
+
+class DrivePredictor:
+    """DrivePredictor.java: TeleOp's prediction from the stick powers. s holds the settings (DP_* and TurnPredictor's
+    TP_MAX_TURN_RATE_DEG_PER_SEC and TP_TURN_TIME_CONSTANT_SEC), read on every call like the Java's statics."""
+
+    def __init__(self, s):
+        self.s = s
+        self.asked = [0.0, 0.0, 0.0]        # field vx, vy (in/s) and turn (rad/s) the sticks ask for
+        self.model = [0.0, 0.0, 0.0]        # where the first-order model is on its way there
+
+    def drive_tau(self):
+        return max(self.s["DP_TIME_CONSTANT_SEC"], MIN_TIME_CONSTANT)
+
+    def turn_tau(self):
+        return max(self.s["TP_TURN_TIME_CONSTANT_SEC"], MIN_TIME_CONSTANT)
+
+    def update(self, forward, strafe, turn, heading, dt):
+        """Once per loop with the robot-centric powers sent (0 with the sticks let go), heading in radians, dt seconds."""
+        scale = wheel_scale(forward, strafe, turn)
+        f = forward * scale * self.s["DP_MAX_FORWARD_SPEED"]
+        left = strafe * scale * self.s["DP_MAX_STRAFE_SPEED"]
+        asked = (f * math.cos(heading) - left * math.sin(heading), f * math.sin(heading) + left * math.cos(heading),
+                 math.radians(turn * scale * self.s["TP_MAX_TURN_RATE_DEG_PER_SEC"]))
+        self.asked = [0.0 if math.isnan(a) else a for a in asked]
+        seconds = max(dt, 0.0)
+        keep = (math.exp(-seconds / self.drive_tau()),) * 2 + (math.exp(-seconds / self.turn_tau()),)
+        self.model = [a + (m - a) * k for a, m, k in zip(self.asked, self.model, keep)]
+
+    def predict(self, pose, velocity, seconds):
+        """((x, y, heading), (vx, vy, omega)) seconds from now: the measured velocity plus the change still to come."""
+        t = seconds if seconds > 0 else 0.0
+        taus = (self.drive_tau(), self.drive_tau(), self.turn_tau())
+        out = [toward(p, v, a, m, tau, t) for p, v, a, m, tau in zip(pose, velocity, self.asked, self.model, taus)]
+        return tuple(o[0] for o in out), tuple(o[1] for o in out)
+
+
 class ShotSolver:
-    """ShotSolver.solve (shots only, not passes)."""
+    """ShotSolver.solve (shots only, not passes), as of Dec 13 2026: the velocity steadied (turn rate smoothed, a
+    standing robot counts as 0), each of the two moments solved whole, FLIGHT_TIME_SCALE, and the motion gate with
+    its hold. s["legacy"] (a log from before then) replays the solver that wrote it instead (solve_legacy)."""
 
     def __init__(self, s):
         self.s = s
         self.motion = MotionPredictor(s)
+        self.sticks = None
+        self.turn_rate, self.have_turn_rate = 0.0, False
+        self.standing = self.not_turning = False
+        self.last_solve = math.nan
+        self.hold = "NONE"                  # ShotSolver.Hold: NONE, MOVING or WHEEL
 
-    def solve(self, x, y, heading, vx, vy, omega, goal_x, goal_y, now):
+    def solve(self, x, y, heading, vx, vy, omega, goal_x, goal_y, now, sticks=None):
+        """sticks: the DrivePredictor that saw this loop's stick powers (TeleOp), or None (auto)."""
+        s = self.s
+        if s.get("legacy"):
+            return self.solve_legacy(x, y, heading, vx, vy, omega, goal_x, goal_y, now)
+        # Also with PREDICT off, so the estimate is ready the moment PREDICT is turned on.
+        self.motion.update(vx, vy, omega, now)
+        # After a gap the smoothed turn rate and the hold are from another moment: start again (the first solve too).
+        if not (now - self.last_solve <= MAX_SOLVE_GAP_SEC):
+            self.have_turn_rate = False
+            self.hold = "NONE"
+        self.last_solve = now
+        self.sticks = sticks if sticks is not None and s["DP_ENABLED"] else None
+        robot, goal = (x, y, heading), (goal_x, goal_y)
+        velocity = self.steadied(vx, vy, omega)
+        release = self.aim_at(robot, velocity, goal, s["RELEASE_LATENCY_SEC"] if s["PREDICT"] else 0.0)
+        turret = self.aim_at(robot, velocity, goal, s["TURRET_LATENCY_SEC"] if s["PREDICT"] else 0.0)
+        miss = self.motion_miss(release, turret, robot, velocity, goal)
+        rpm_change = self.rpm_change(release, robot, velocity, goal)
+        self.hold = self.hold_for(miss, rpm_change)
+        gx, gy = release["goal"]
+        return {"turret_deg": turret["turret_deg"], "distance": release["distance"],
+                "target_distance": math.hypot(gx - release["from"][0], gy - release["from"][1]),
+                "rpm": lookup(s["SHOT_RPM"], release["distance"]), "launch_vx": release["velocity"][0],
+                "launch_vy": release["velocity"][1], "flight": release["flight"], "motion_miss": miss,
+                "rpm_change": rpm_change, "steady": self.hold == "NONE", "hold": self.hold}
+
+    def steadied(self, vx, vy, omega):
+        """ShotSolver.steadied: Pedro's velocity, the turn rate smoothed, and all of it 0 for a standing robot."""
+        s = self.s
+        if not (math.isfinite(vx) and math.isfinite(vy) and math.isfinite(omega)):
+            return vx, vy, omega
+        self.turn_rate = smooth(self.turn_rate, omega, s["TURN_RATE_FILTER"]) if self.have_turn_rate else omega
+        if not math.isfinite(self.turn_rate):
+            self.turn_rate = omega
+        self.have_turn_rate = True
+        self.standing = math.hypot(vx, vy) < s["STILL_SPEED"]
+        self.not_turning = abs(math.degrees(self.turn_rate)) < s["STILL_TURN_DEG_PER_SEC"]
+        return (0.0 if self.standing else vx, 0.0 if self.standing else vy, 0.0 if self.not_turning else self.turn_rate)
+
+    def flight_time(self, distance):
+        return lookup(self.s["SHOT_FLIGHT_TIME"], distance) * self.s["FLIGHT_TIME_SCALE"]
+
+    def aim_at(self, robot, velocity, goal, seconds):
+        """ShotSolver.aimAt: the shot solved whole for the moment seconds from now (its pose, velocity, virtual goal)."""
+        s = self.s
+        if seconds > 0 and self.sticks is not None:
+            frm, vel = self.sticks.predict(robot, velocity, seconds)
+        elif seconds > 0:
+            # No sticks: the measured acceleration, but not on a part that counts as 0 (noise, or a brake's tail).
+            p, v = self.motion.predict(robot, velocity, seconds)
+            st, nt = self.standing, self.not_turning
+            frm = (robot[0] if st else p[0], robot[1] if st else p[1], robot[2] if nt else p[2])
+            vel = (0.0 if st else v[0], 0.0 if st else v[1], 0.0 if nt else v[2])
+        else:
+            frm, vel = robot, velocity
+        gx, gy = shifted_aim(frm[0], frm[1], goal[0], goal[1], s["AIM_SHIFT_IN"])
+        aim_x, aim_y = gx, gy
+        flight = self.flight_time(math.hypot(aim_x - frm[0], aim_y - frm[1]))
+        if s["LEAD"]:
+            for _ in range(s["LEAD_ITERATIONS"]):
+                flight = self.flight_time(math.hypot(aim_x - frm[0], aim_y - frm[1]))
+                aim_x, aim_y = gx - vel[0] * flight, gy - vel[1] * flight
+        field_angle = math.atan2(aim_y - frm[1], aim_x - frm[0])
+        return {"from": frm, "velocity": vel, "goal": (gx, gy), "flight": flight,
+                "distance": math.hypot(aim_x - frm[0], aim_y - frm[1]),
+                "turret_deg": wrap_deg(math.degrees(field_angle - frm[2]))}
+
+    def motion_miss(self, release, turret, robot, velocity, goal):
+        """ShotSolver.motionMiss: inches across the opening the shot may miss by because the robot moves."""
+        s = self.s
+        to_x, to_y = release["goal"][0] - release["from"][0], release["goal"][1] - release["from"][1]
+        to_goal = math.hypot(to_x, to_y)
+        vel = release["velocity"]
+        across = 0.0 if to_goal < 1e-9 else abs(vel[0] * to_y - vel[1] * to_x) / to_goal
+        lead_miss = across * release["flight"] * (abs(s["FLIGHT_TIME_ERROR"]) if s["LEAD"] else 1.0)
+        later = (s["TURRET_LATENCY_SEC"] if s["PREDICT"] else 0.0) + abs(s["TIMING_ERROR_SEC"])
+        turn_deg = wrap_deg(self.aim_at(robot, velocity, goal, later)["turret_deg"] - turret["turret_deg"])
+        miss = lead_miss + abs(math.radians(turn_deg)) * turret["distance"]
+        return 0.0 if math.isnan(miss) else miss
+
+    def rpm_change(self, release, robot, velocity, goal):
+        """ShotSolver.rpmChange: how much the RPM the shot needs changes in WHEEL_LAG_SEC."""
+        s = self.s
+        later = (s["RELEASE_LATENCY_SEC"] if s["PREDICT"] else 0.0) + abs(s["WHEEL_LAG_SEC"])
+        change = lookup(s["SHOT_RPM"], self.aim_at(robot, velocity, goal, later)["distance"]) \
+            - lookup(s["SHOT_RPM"], release["distance"])
+        return 0.0 if math.isnan(change) else change
+
+    def hold_for(self, miss, rpm_change):
+        """ShotSolver.holdFor: once holding, it lets go a little under the limit (RELEASE_FRACTION)."""
+        s = self.s
+        if not s["MOTION_GATE"]:
+            return "NONE"
+        ease = 1.0 if self.hold == "NONE" else RELEASE_FRACTION
+        if miss > abs(s["MAX_MOTION_MISS_IN"]) * ease:
+            return "MOVING"
+        if abs(rpm_change) > abs(s["WHEEL_BEHIND_RPM"]) * ease:
+            return "WHEEL"
+        return "NONE"
+
+    def solve_legacy(self, x, y, heading, vx, vy, omega, goal_x, goal_y, now):
+        """ShotSolver.solve before Dec 13 2026: no steadying, the turret aimed from its own pose at the release's aim
+        point, no FLIGHT_TIME_SCALE, no motion gate. Only for replaying the logs it wrote."""
         s = self.s
         self.motion.update(vx, vy, omega, now)
         shot, launch, turret_from = (x, y, heading), (vx, vy), (x, y, heading)
@@ -306,6 +516,7 @@ class ShotSolver:
             turret_from = self.motion.predict((x, y, heading), (vx, vy, omega), s["TURRET_LATENCY_SEC"])[0]
         gx, gy = shifted_aim(shot[0], shot[1], goal_x, goal_y, s["AIM_SHIFT_IN"])
         aim_x, aim_y = gx, gy
+        flight = lookup(s["SHOT_FLIGHT_TIME"], math.hypot(aim_x - shot[0], aim_y - shot[1]))
         if s["LEAD"]:
             for _ in range(s["LEAD_ITERATIONS"]):
                 flight = lookup(s["SHOT_FLIGHT_TIME"], math.hypot(aim_x - shot[0], aim_y - shot[1]))
@@ -314,7 +525,8 @@ class ShotSolver:
         field_angle = math.atan2(aim_y - turret_from[1], aim_x - turret_from[0])
         return {"turret_deg": wrap_deg(math.degrees(field_angle - turret_from[2])), "distance": distance,
                 "target_distance": math.hypot(gx - shot[0], gy - shot[1]), "rpm": lookup(s["SHOT_RPM"], distance),
-                "launch_vx": launch[0], "launch_vy": launch[1]}
+                "launch_vx": launch[0], "launch_vy": launch[1], "flight": flight, "motion_miss": math.nan,
+                "rpm_change": math.nan, "steady": True, "hold": "NONE"}
 
 
 def estimate_toward(from_deg, sent_deg, seconds, deg_per_sec):
@@ -398,6 +610,14 @@ def sanity(log, s, missing):
     say(f"   {info['rows']} rows over {info['duration_s']:.1f} s ({log['rows_skipped']} bad or cut-off lines skipped); "
         f"loop {fmt(info['rate_hz'], ' Hz')}, 95% under {info['dt_p95_ms']:.1f} ms, {info['gaps_over_100ms']} gaps over 100 ms")
     say(f"   NaN poses: {info['nan_pose_rows']} rows. Aimed at the HIVE: {info['aim_rows']} rows")
+    if log["new_columns"]:
+        info["stick_rows"] = int(stick_rows(log).sum())
+        info["held_rows"] = int(((log["fire_held"] == 1) & (log["aim_valid"] == 1)).sum())
+        miss = log["motion_miss"][np.isfinite(log["motion_miss"])]
+        say(f"   driven by the sticks: {info['stick_rows']} rows. Motion gate held fire: {info['held_rows']} aimed rows"
+            + (f"; motion miss median {np.median(miss):.1f}, 95% under {np.percentile(miss, 95):.1f} in" if len(miss) else ""))
+    else:
+        say("   a log from before Dec 13 2026: no stick powers, motion miss or fire held columns")
     say(f"   speed (Pedro): median {info['speed_median']:.0f}, top {info['speed_max']:.0f} in/s; "
         f"fastest turn {math.degrees(info['omega_max']):.0f} deg/s")
     say(f"   shots counted: {shots}. Marks: " + (", ".join(f"{k} {v}" for k, v in info["marks"].items()) or "none"))
@@ -520,31 +740,65 @@ def agreement(logged, replayed, exact_tol, slope_tol, min_r):
             "ok": abs(slope - 1) <= slope_tol and r >= min_r}
 
 
+def stick_rows(log):
+    """Rows the driver's sticks drove (TeleOp): forward_power is there. nan in auto and in logs before Dec 13 2026."""
+    return np.isfinite(log["forward_power"]) & np.isfinite(log["strafe_power"])
+
+
 def port_check(log, s):
     """Replays ShotSolver over the aimed rows with the logged settings and compares with what the
-    robot logged: what PREDICT did to the velocity, what LEAD did to the distance, and the distance
-    to the shifted cell. Returns a dict (no printing)."""
+    robot logged: what PREDICT did to the velocity, what LEAD did to the distance, the distance
+    to the shifted cell, and (logs from Dec 13 2026 on) the motion miss and when the gate held fire.
+    DrivePredictor is updated on every row with a good pose, as Robot.update() does, and used on
+    the rows the sticks drove. Returns a dict (no printing)."""
     solver = ShotSolver(s)
+    sticks = DrivePredictor(s)
     rows = aimed_rows(log)
-    rep = {k: [] for k in ("launch", "lead", "target")}
-    got = {k: [] for k in ("launch", "lead", "target")}
-    d_turret, predicted = [], {}
-    for i in rows:
+    aimed = np.zeros(len(log["t_s"]), bool)
+    aimed[rows] = True
+    driven = stick_rows(log)
+    good = np.ones(len(log["t_s"]), bool)
+    for c in ("x", "y", "heading", "vx", "vy", "omega"):
+        good &= np.isfinite(log[c])
+    keys = ("launch", "lead", "target", "miss", "held", "sticks")
+    rep = {k: [] for k in keys}
+    got = {k: [] for k in keys}
+    d_turret, predicted, from_sticks = [], {}, 0
+    t = log["t_s"]
+    for i in range(len(t)):
+        if good[i] and not s.get("legacy"):
+            # Robot.update(): the powers sent this loop, zero without a drive() call (auto), and the loop's dt.
+            f, l, w = ((log["forward_power"][i], log["strafe_power"][i],
+                        log["turn_power"][i] if np.isfinite(log["turn_power"][i]) else 0.0) if driven[i] else (0.0, 0.0, 0.0))
+            sticks.update(f, l, w, log["heading"][i], t[i] - t[i - 1] if i else 0.0)
+        if not aimed[i]:
+            continue
+        use_sticks = driven[i] and not s.get("legacy")
+        from_sticks += int(use_sticks and s["DP_ENABLED"])
         sol = solver.solve(log["x"][i], log["y"][i], log["heading"][i], log["vx"][i], log["vy"][i],
-                           log["omega"][i], log["goal_x"][i], log["goal_y"][i], log["t_s"][i])
+                           log["omega"][i], log["goal_x"][i], log["goal_y"][i], log["t_s"][i],
+                           sticks if use_sticks else None)
         pose, vel = (log["x"][i], log["y"][i], log["heading"][i]), (log["vx"][i], log["vy"][i], log["omega"][i])
         predicted[int(i)] = solver.motion.predict(pose, vel, s["RELEASE_LATENCY_SEC"])
         rep["launch"] += [sol["launch_vx"] - vel[0], sol["launch_vy"] - vel[1]]
         got["launch"] += [log["launch_vx"][i] - vel[0], log["launch_vy"][i] - vel[1]]
+        if use_sticks:
+            # The stick rows alone too: in a log that is mostly auto they would hide in the pooled numbers.
+            rep["sticks"] += rep["launch"][-2:]
+            got["sticks"] += got["launch"][-2:]
         rep["lead"].append(sol["distance"] - sol["target_distance"])
         got["lead"].append(log["distance"][i] - log["target_distance"][i])
         rep["target"].append(sol["target_distance"])
         got["target"].append(log["target_distance"][i])
+        rep["miss"].append(sol["motion_miss"])
+        got["miss"].append(log["motion_miss"][i])
+        rep["held"].append(0 if sol["steady"] else 1)
+        got["held"].append(int(log["fire_held"][i]))
         # The turret command has TurnPredictor's lead and the trim on top: compare only where neither should be.
         no_lead = s["PREDICT"] or not s["TP_ENABLED"] or not np.isfinite(log["turn_power"][i]) or abs(log["turn_power"][i]) < 0.02
         if no_lead and abs(log["omega"][i]) < 0.2 and np.isfinite(log["turret_cmd_deg"][i]):
             d_turret.append(abs(wrap_deg(sol["turret_deg"] - log["turret_cmd_deg"][i])))
-    out = {"rows": len(rows), "predicted": predicted,
+    out = {"rows": len(rows), "predicted": predicted, "legacy": bool(s.get("legacy")), "from_sticks": from_sticks,
            "launch": agreement(got["launch"], rep["launch"], 0.05, 0.05, 0.9),
            "lead": agreement(got["lead"], rep["lead"], 0.05, 0.01, 0.99),
            "turret_median": float(np.median(d_turret)) if d_turret else None}
@@ -553,6 +807,18 @@ def port_check(log, s):
     out["target"] = {"n": int(len(target)), "p99": float(np.percentile(target, 99)) if len(target) else None}
     out["target"]["ok"] = len(target) >= 20 and out["target"]["p99"] <= 0.3
     out["ok"] = out["launch"]["ok"] and out["lead"]["ok"] and out["target"]["ok"]
+    if not s.get("legacy") and log["new_columns"]:
+        # The miss goes through the prediction too, so it gets the same slope test as the launch velocity.
+        out["miss"] = agreement(got["miss"], rep["miss"], 0.1, 0.1, 0.9)
+        held_got, held_rep = np.array(got["held"]), np.array(rep["held"])
+        same = float(np.mean(held_got == held_rep)) if len(held_got) else 1.0
+        # Row by row the hold can flip a loop apart near the limit (the hysteresis, the clock): 95% is plenty.
+        out["held"] = {"n": int(len(held_got)), "logged": int(held_got.sum()), "replayed": int(held_rep.sum()),
+                       "same": same, "ok": same >= 0.95}
+        out["ok"] = out["ok"] and out["miss"]["ok"] and out["held"]["ok"]
+        if len(got["sticks"]) >= 40:
+            out["sticks"] = agreement(got["sticks"], rep["sticks"], 0.05, 0.05, 0.9)
+            out["ok"] = out["ok"] and out["sticks"]["ok"]
     return out
 
 
@@ -561,14 +827,28 @@ def print_port(port):
     if port["rows"] == 0:
         say("      no aimed rows: nothing to check")
         return
+    if port["legacy"]:
+        say("      a log from before Dec 13 2026 (no MOTION_GATE in its settings): replayed with the old ShotSolver that"
+            " wrote it, no motion gate, no stick prediction")
+    elif port["from_sticks"]:
+        say(f"      {port['from_sticks']} of {port['rows']} aimed rows predicted from the sticks (DrivePredictor), the rest"
+            " from the measured acceleration (MotionPredictor)")
     for key, what in (("launch", "launch velocity minus measured (PREDICT's change)"),
-                      ("lead", "distance minus target_distance (LEAD's change)")):
-        a = port[key]
+                      ("lead", "distance minus target_distance (LEAD's change)"),
+                      ("sticks", "the same on the stick rows alone (DrivePredictor's change)"),
+                      ("miss", "motion miss (the gate's inches)")):
+        a = port.get(key)
+        if a is None:
+            continue
         if "slope" in a:
             say(f"      {what}: logged = {a['slope']:.3f} x replayed, correlation {a['r']:.3f} "
                 f"(needs within {a['slope_tol']} of 1 and {a['min_r']}) {'ok' if a['ok'] else 'OFF'}")
         else:
             say(f"      {what}: nearly zero, 99% match within {fmt(a.get('p99'), '', 3)} {'ok' if a['ok'] else 'OFF'}")
+    if "held" in port:
+        h = port["held"]
+        say(f"      fire held by the gate: logged {h['logged']}, replayed {h['replayed']} of {h['n']} rows, the same on "
+            f"{h['same'] * 100:.1f}% (needs 95%) {'ok' if h['ok'] else 'OFF'}")
     say(f"      distance to the shifted cell: 99% match within {fmt(port['target']['p99'], ' in', 3)} "
         f"{'ok' if port['target']['ok'] else 'OFF'}")
     if port["turret_median"] is not None:
@@ -594,7 +874,7 @@ def score_targets(log, ref, s, rows):
     speed = np.hypot(vx, vy)
     a_par = (ax * vx + ay * vy) / np.maximum(speed, 1e-6)
     distance = np.where(np.isfinite(log["distance"][rows]), log["distance"][rows], 50.0)
-    tg["flight"] = np.array([lookup(s["SHOT_FLIGHT_TIME"], d) for d in distance])
+    tg["flight"] = np.array([lookup(s["SHOT_FLIGHT_TIME"], d) * s["FLIGHT_TIME_SCALE"] for d in distance])
     tg["lever"] = distance
     usable = np.ones(len(rows), bool)
     for k in ("xR", "yR", "vxR", "vyR", "xT", "yT", "hT"):
@@ -758,8 +1038,13 @@ def fit_turn_model(log, ref, s):
     ok = np.isfinite(turn) & np.isfinite(log["x"]) & np.isfinite(log["heading"])
     measured = np.degrees(at(ref, "om", t))
     speed = np.hypot(at(ref, "vx", t), at(ref, "vy", t))
-    # Pedro scales the turn down while driving hard too, and the drive powers aren't logged: fit on slow rows only.
-    use = ok & np.isfinite(measured) & (speed < 15)
+    # Pedro scales every power down when a wheel would pass 1 (DrivePredictor.wheelScale). Logs from Dec 13 2026
+    # have the drive powers, so the turn is scaled the same; older ones don't: slow rows only, as before.
+    driven = stick_rows(log)
+    scale = np.where(driven, wheel_scale(np.nan_to_num(log["forward_power"]), np.nan_to_num(log["strafe_power"]),
+                                         np.nan_to_num(turn)), 1.0)
+    turn = np.where(ok, turn * scale, turn)
+    use = ok & np.isfinite(measured) & ((speed < 15) | driven)
     if use.sum() < 200 or np.nanmax(np.abs(np.where(use, turn, 0))) < 0.3:
         say("   not enough turning with the stick while standing or creeping (need 200 loops, turn power past 0.3; "
             "remote_tune.py drill turnmodel records it)")
@@ -787,7 +1072,8 @@ def fit_turn_model(log, ref, s):
            "rms": float(math.sqrt(max(sse[best], 0) / n)), "rms_logged": float(math.sqrt(max(sse_old, 0) / n)),
            "r2_logged": float(1 - sse_old / sst), "rows": n}
     out["recommend"] = out["r2"] >= 0.8 and out["rms"] < 0.9 * out["rms_logged"]
-    say(f"   fitted on {n} loops (moving under 15 in/s; Pedro's scaling for turning while driving isn't logged)")
+    say(f"   fitted on {n} loops (" + ("Pedro's wheel scaling from the logged drive powers"
+                                    if driven.any() else "moving under 15 in/s; this log has no drive powers") + ")")
     say(f"   fit:    MAX {out['max_rate']:.0f} deg/s, time constant {out['tau']:.3f} s: explains {out['r2'] * 100:.0f}%, "
         f"off by {out['rms']:.0f} deg/s RMS")
     say(f"   logged: MAX {old_max:.0f} deg/s, time constant {s['TP_TURN_TIME_CONSTANT_SEC']:.3f} s: explains "
@@ -795,6 +1081,130 @@ def fit_turn_model(log, ref, s):
     if out["r2"] < 0.8:
         say("   !! the first-order model fits poorly: the turn may saturate, slip, or lag more than the model allows")
     say("   (LEAD_SEC, the turret's own delay, can't come from the log: no turret sensor. The spin drill's marks give it.)")
+    return out
+
+
+# ---------------------------------------------------------------- A6. drive model
+
+def fit_drive_model(log, ref, s):
+    """Section A6: DrivePredictor's model from the rows the sticks drove (TeleOp, logs from Dec 13 2026 on).
+    Full power drives at MAX_FORWARD_SPEED forward and MAX_STRAFE_SPEED sideways (after Pedro's wheel scaling),
+    and the velocity closes on what is asked first-order, time constant TIME_CONSTANT_SEC. The fit runs in the
+    field frame, the way DrivePredictor runs it (the asked velocity turns with the robot): for each time constant
+    tried, the asked velocity from unit forward and unit strafe power is filtered first-order and the two speeds
+    are a straight least-squares fit to the velocity from the pose. Checked in the robot frame too: the steady
+    speed per unit power where the sticks held still for a while."""
+    say()
+    say("A6. DRIVE MODEL (DrivePredictor: MAX_FORWARD_SPEED, MAX_STRAFE_SPEED, TIME_CONSTANT_SEC)")
+    t = log["t_s"]
+    driven = stick_rows(log) & np.isfinite(log["x"]) & np.isfinite(log["y"]) & np.isfinite(log["heading"])
+    if ref is None or not driven.any():
+        say("   no stick powers in this log (auto, Remote Tune's own drives, or a log from before Dec 13 2026): "
+            "nothing to fit. Drive Move Shot Tune with the sticks for a minute: full stick forward, back and sideways, "
+            "let go, and some half stick.")
+        return {}
+    turn = np.where(np.isfinite(log["turn_power"]), log["turn_power"], 0.0)
+    scale = wheel_scale(np.nan_to_num(log["forward_power"]), np.nan_to_num(log["strafe_power"]), turn)
+    uf = np.where(driven, np.nan_to_num(log["forward_power"]) * scale, 0.0)
+    ul = np.where(driven, np.nan_to_num(log["strafe_power"]) * scale, 0.0)
+    h = log["heading"]
+    vx, vy = at(ref, "vx", t), at(ref, "vy", t)
+    use = driven & np.isfinite(vx) & np.isfinite(vy)
+    rows_f, rows_l = int((use & (np.abs(uf) > 0.3)).sum()), int((use & (np.abs(ul) > 0.3)).sum())
+    fit_f, fit_l = rows_f >= 100, rows_l >= 100
+    old = (s["DP_MAX_FORWARD_SPEED"], s["DP_MAX_STRAFE_SPEED"], s["DP_TIME_CONSTANT_SEC"])
+    if use.sum() < 300 or not (fit_f or fit_l):
+        say(f"   too little data: {int(use.sum())} stick loops, {rows_f} past 0.3 forward power, {rows_l} past 0.3 strafe "
+            "(need 300 loops and 100 past 0.3 on an axis). Nothing fitted; the settings stay.")
+        return {"rows": int(use.sum()), "rows_forward": rows_f, "rows_strafe": rows_l}
+    taus = np.append(np.geomspace(0.03, 1.5, 60), max(old[2], MIN_TIME_CONSTANT))
+    K = len(taus)
+    mff, mfl, mll, bf_v, bl_v = (np.zeros(K) for _ in range(5))
+    vv, vsum, n = 0.0, np.zeros(2), 0
+    for r in runs(driven, t, max_gap=0.1):
+        c, si = np.cos(h[r[0]]), np.sin(h[r[0]])
+        af = np.tile([uf[r[0]] * c, uf[r[0]] * si], (K, 1))        # filtered, from unit forward speed (K, 2)
+        al = np.tile([-ul[r[0]] * si, ul[r[0]] * c], (K, 1))       # filtered, from unit strafe speed
+        for k, i in enumerate(r):
+            dt = t[i] - t[r[k - 1]] if k else 0.0
+            keep = np.exp(-max(dt, 0.0) / taus)[:, None]
+            c, si = math.cos(h[i]), math.sin(h[i])
+            rf, rl = np.array([uf[i] * c, uf[i] * si]), np.array([-ul[i] * si, ul[i] * c])
+            af = rf + (af - rf) * keep
+            al = rl + (al - rl) * keep
+            if use[i]:
+                v = np.array([vx[i], vy[i]])
+                mff += np.sum(af * af, axis=1)
+                mfl += np.sum(af * al, axis=1)
+                mll += np.sum(al * al, axis=1)
+                bf_v += af @ v
+                bl_v += al @ v
+                vv += float(v @ v)
+                vsum += v
+                n += 1
+    sst = vv - float(vsum @ vsum) / n
+
+    def sse_for(f, l, j):
+        return vv - 2 * f * bf_v[j] - 2 * l * bl_v[j] + f * f * mff[j] + 2 * f * l * mfl[j] + l * l * mll[j]
+
+    best = None
+    for j in range(K - 1):
+        # An axis without enough stick on it stays at the setting; the other is fitted alone.
+        if fit_f and fit_l:
+            det = mff[j] * mll[j] - mfl[j] ** 2
+            if det <= 1e-12:
+                continue
+            f = (bf_v[j] * mll[j] - bl_v[j] * mfl[j]) / det
+            l = (bl_v[j] * mff[j] - bf_v[j] * mfl[j]) / det
+        elif fit_f:
+            f, l = (bf_v[j] - old[1] * mfl[j]) / max(mff[j], 1e-12), old[1]
+        else:
+            f, l = old[0], (bl_v[j] - old[0] * mfl[j]) / max(mll[j], 1e-12)
+        e = sse_for(f, l, j)
+        if best is None or e < best[0]:
+            best = (e, f, l, taus[j])
+    e, f, l, tau = best
+    e_old = sse_for(old[0], old[1], K - 1)
+    out = {"max_forward": float(f), "max_strafe": float(l), "tau": float(tau), "rows": n, "rows_forward": rows_f,
+           "rows_strafe": rows_l, "fitted_forward": fit_f, "fitted_strafe": fit_l,
+           "r2": float(1 - e / sst) if sst > 0 else None, "rms": float(math.sqrt(max(e, 0) / n)),
+           "r2_logged": float(1 - e_old / sst) if sst > 0 else None, "rms_logged": float(math.sqrt(max(e_old, 0) / n))}
+    out["recommend"] = out["r2"] is not None and out["r2"] >= 0.8 and out["rms"] < 0.9 * out["rms_logged"]
+
+    # Robot frame, steady sticks: the speed per unit power once the powers held for 3 time constants.
+    steady = {"forward": [], "strafe": []}
+    since = 0.0
+    for i in range(1, len(t)):
+        same = driven[i] and driven[i - 1] and abs(uf[i] - uf[i - 1]) < 0.02 and abs(ul[i] - ul[i - 1]) < 0.02 \
+            and t[i] - t[i - 1] < 0.1
+        since = since + (t[i] - t[i - 1]) if same else 0.0
+        if use[i] and since > 3 * tau:
+            c, si = math.cos(h[i]), math.sin(h[i])
+            forward, left = vx[i] * c + vy[i] * si, -vx[i] * si + vy[i] * c
+            if abs(uf[i]) > 0.3:
+                steady["forward"].append(forward / uf[i])
+            if abs(ul[i]) > 0.3:
+                steady["strafe"].append(left / ul[i])
+    out["steady_forward"] = float(np.median(steady["forward"])) if len(steady["forward"]) >= 20 else None
+    out["steady_strafe"] = float(np.median(steady["strafe"])) if len(steady["strafe"]) >= 20 else None
+
+    say(f"   fitted on {n} stick loops ({rows_f} past 0.3 forward power, {rows_l} past 0.3 strafe; powers after Pedro's"
+        " wheel scaling)")
+    say(f"   fit:    forward {f:.1f} in/s" + ("" if fit_f else " (kept: too little forward stick)")
+        + f", strafe {l:.1f} in/s" + ("" if fit_l else " (kept: too little strafe)")
+        + f", time constant {tau:.3f} s: explains {fmt(out['r2'] * 100 if out['r2'] is not None else None, '%')}, "
+        f"off by {out['rms']:.1f} in/s RMS")
+    say(f"   logged: forward {old[0]:.1f}, strafe {old[1]:.1f} in/s, time constant {old[2]:.3f} s: explains "
+        f"{fmt(out['r2_logged'] * 100 if out['r2_logged'] is not None else None, '%')}, off by {out['rms_logged']:.1f} in/s RMS")
+    say(f"   robot frame, sticks held steady 3 time constants: forward {fmt(out['steady_forward'], ' in/s', 1)} "
+        f"({len(steady['forward'])} loops), strafe {fmt(out['steady_strafe'], ' in/s', 1)} ({len(steady['strafe'])} loops) "
+        "per unit power (- = not enough steady stick)")
+    if out["r2"] is not None and out["r2"] < 0.8:
+        say("   !! the first-order model fits poorly: wheel slip, a wall the robot pushed against, or Pedro's pose hold"
+            " fighting the sticks. Only DrivePredictor's change is used (the measured velocity is the start), so a"
+            " poor fit hurts less than it reads")
+    elif not out["recommend"]:
+        say("   the settings explain it about as well: keep them")
     return out
 
 
@@ -847,7 +1257,8 @@ def add_motion(shot, ref, s):
     r_hat = to_goal / max(np.hypot(*to_goal), 1e-9)
     t_hat = np.array([-r_hat[1], r_hat[0]])
     speed = float(np.hypot(*v))
-    flight = lookup(s["SHOT_FLIGHT_TIME"], shot["distance"]) if math.isfinite(shot["distance"]) else math.nan
+    # The flight time the robot led with: the table x FLIGHT_TIME_SCALE.
+    flight = lookup(s["SHOT_FLIGHT_TIME"], shot["distance"]) * s["FLIGHT_TIME_SCALE"] if math.isfinite(shot["distance"]) else math.nan
     shot.update(v=v, v_before=before, r_hat=r_hat, t_hat=t_hat, speed=speed, speed_before=float(np.hypot(*before)),
                 v_rad=float(v @ r_hat), v_tan=float(v @ t_hat),
                 a_par=float(a @ v / speed) if speed > 1e-6 else 0.0,
@@ -1134,18 +1545,30 @@ def marks_section(log, shots, s, lag):
         say(f"   flight time, all drills: table x {fit['best']:.2f}, likely {fit['low']:.2f} to {fit['high']:.2f}"
             + (" (the edge of the search)" if fit["low_edge"] or fit["high_edge"] else ""))
         fit["recommend"] = n >= MIN_VOLLEYS and (fit["low"] > 1 or fit["high"] < 1)
+        # The scale is against the flight times the robot led with: the table x FLIGHT_TIME_SCALE.
+        scale_now = s["FLIGHT_TIME_SCALE"]
+        if scale_now != 1:
+            say(f"      (this run led with the table x FLIGHT_TIME_SCALE {scale_now:g}; the scale above is on top of that)")
         if n >= MIN_VOLLEYS:
             if fit["recommend"]:
+                one = round(scale_now * fit["best"], 2)
                 recs.append({"cls": "ShotTables", "name": "SHOT_FLIGHT_TIME", "old": s["SHOT_FLIGHT_TIME"],
-                             "new": [(d, round(v * fit["best"], 2)) for d, v in s["SHOT_FLIGHT_TIME"]],
-                             "why": f"every row x {fit['best']:.2f} (likely {fit['low']:.2f} to {fit['high']:.2f}): "
-                                    "balls land " + ("ahead / long" if fit["best"] > 1 else "behind / short") + " at speed",
-                             "confidence": f"inferred from {n} marks"})
+                             "new": [(d, round(v * scale_now * fit["best"], 2)) for d, v in s["SHOT_FLIGHT_TIME"]],
+                             "why": f"every row x {scale_now * fit['best']:.2f} (likely {scale_now * fit['low']:.2f} to "
+                                    f"{scale_now * fit['high']:.2f}): balls land "
+                                    + ("ahead / long" if fit["best"] > 1 else "behind / short") + " at speed"
+                                    + ("; with FLIGHT_TIME_SCALE back to 1" if scale_now != 1 else ""),
+                             "confidence": f"inferred from {n} marks",
+                             "alternative": {"cls": "ShotSolver", "name": "FLIGHT_TIME_SCALE", "old": scale_now, "new": one}})
+                say(f"      recommended: every SHOT_FLIGHT_TIME row x {scale_now * fit['best']:.2f}"
+                    + (" and FLIGHT_TIME_SCALE back to 1" if scale_now != 1 else "")
+                    + f". Or the one-number fix instead (not both): ShotSolver.FLIGHT_TIME_SCALE = {one} (was {scale_now:g})")
             else:
                 say("      no change: x 1.00 is inside the likely range")
         else:
             direction = "raise" if fit["best"] > 1 else "lower"
-            say(f"      fewer than {MIN_VOLLEYS} volleys: direction only. Try: {direction} every SHOT_FLIGHT_TIME row by 5 to 10%")
+            say(f"      fewer than {MIN_VOLLEYS} volleys: direction only. Try: {direction} every SHOT_FLIGHT_TIME row by 5 to 10%,"
+                f" or, one number for all of them, {direction} ShotSolver.FLIGHT_TIME_SCALE ({scale_now:g}) by 0.05 to 0.1")
     elif n:
         say(f"   flight time: {n} across/radial volleys, fewer than {MIN_DIRECTION}: nothing to say")
 
@@ -1178,9 +1601,10 @@ def marks_section(log, shots, s, lag):
 
 # ---------------------------------------------------------------- recommendations
 
-def log_recommendations(s, lag, pred, turn):
+def log_recommendations(s, lag, pred, turn, drive=None):
     """What part A can recommend from the log alone."""
     recs = []
+    drive = drive or {}
     if pred.get("recommend") and pred.get("port", {}).get("ok"):
         for name, new in pred["best"].items():
             old = pred["logged"][name]
@@ -1200,6 +1624,16 @@ def log_recommendations(s, lag, pred, turn):
                      "confidence": "measured from the log"})
         recs.append({"cls": "TurnPredictor", "name": "TURN_TIME_CONSTANT_SEC", "old": s["TP_TURN_TIME_CONSTANT_SEC"],
                      "new": round(turn["tau"], 3), "why": "A4 fit", "confidence": "measured from the log"})
+    if drive.get("recommend"):
+        why = f"A6 fit, explains {drive['r2'] * 100:.0f}% (the settings {drive['r2_logged'] * 100:.0f}%)"
+        if drive["fitted_forward"]:
+            recs.append({"cls": "DrivePredictor", "name": "MAX_FORWARD_SPEED", "old": s["DP_MAX_FORWARD_SPEED"],
+                         "new": round(drive["max_forward"], 1), "why": why, "confidence": "measured from the log"})
+        if drive["fitted_strafe"]:
+            recs.append({"cls": "DrivePredictor", "name": "MAX_STRAFE_SPEED", "old": s["DP_MAX_STRAFE_SPEED"],
+                         "new": round(drive["max_strafe"], 1), "why": why, "confidence": "measured from the log"})
+        recs.append({"cls": "DrivePredictor", "name": "TIME_CONSTANT_SEC", "old": s["DP_TIME_CONSTANT_SEC"],
+                     "new": round(drive["tau"], 3), "why": "A6 fit", "confidence": "measured from the log"})
     return recs
 
 
@@ -1214,7 +1648,7 @@ def print_paste(recs, s):
     say("PASTE INTO THE JAVA (each line: new value, was, why, how sure)")
     if not recs:
         say("   nothing to change")
-    for cls in ("ShotSolver", "TurnPredictor", "ShotTables"):
+    for cls in ("ShotSolver", "TurnPredictor", "DrivePredictor", "ShotTables"):
         mine = [r for r in recs if r["cls"] == cls]
         if not mine:
             continue
@@ -1226,13 +1660,18 @@ def print_paste(recs, s):
                 for (d, new), (_, old) in zip(r["new"], r["old"]):
                     say(f"           {{{d}, {new:.2f}}},   // was {old}")
                 say("   };")
+                alt = r.get("alternative")
+                if alt:
+                    say(f"   // or instead, one number for every row (not both): ShotSolver.FLIGHT_TIME_SCALE = "
+                        f"{alt['new']};   // was {alt['old']}")
             else:
                 kind = "boolean" if isinstance(r["new"], bool) else "double"
                 say(f"   public static {kind} {r['name']} = {java_value(r['new'])};   // was {java_value(r['old'])}: "
                     f"{r['why']}; {r['confidence']}")
     changed = {r["name"] for r in recs}
     same = [n for n in ("VELOCITY_LATENCY_SEC", "ACCEL_FILTER", "MAX_ACCEL", "MAX_ANGULAR_ACCEL", "TURRET_LATENCY_SEC",
-                        "SHOT_FLIGHT_TIME", "MAX_TURN_RATE_DEG_PER_SEC", "TURN_TIME_CONSTANT_SEC", "LEAD_SEC")
+                        "SHOT_FLIGHT_TIME", "MAX_TURN_RATE_DEG_PER_SEC", "TURN_TIME_CONSTANT_SEC", "LEAD_SEC",
+                        "MAX_FORWARD_SPEED", "MAX_STRAFE_SPEED", "TIME_CONSTANT_SEC")
             if n not in changed]
     say("   unchanged (not enough data, or the data fits them): " + ", ".join(same))
 
@@ -1249,6 +1688,9 @@ def print_limits():
     say("   - The 'true' motion is the Pinpoint's pose: odometry drift and wheel slip are in it, and if the pose is "
         "late the velocity lag can't be seen (A2).")
     say("   - Settings are recorded once, when the log starts: a Panels change mid-run breaks the port check.")
+    say("   - A3's search tunes MotionPredictor (auto, and TeleOp with DrivePredictor.ENABLED off). TeleOp's rows are")
+    say("     predicted from the sticks: A6 fits that model. A robot pinned on a wall with the stick held, or")
+    say("     shoved, reads as a slower robot in A6.")
 
 
 # ---------------------------------------------------------------- plot
@@ -1310,9 +1752,11 @@ def analyze(path, args):
     shots = find_shots(log, ref, s)
     add_landing(shots, log, ref)
     result["shots"] = print_shots(shots, s)
+    drive = fit_drive_model(log, ref, s)
+    result["drive"] = drive
     marks, mark_recs = marks_section(log, shots, s, lag)
     result["marks"] = marks
-    recs = log_recommendations(s, lag, pred, turn) + mark_recs
+    recs = log_recommendations(s, lag, pred, turn, drive) + mark_recs
     result["recommendations"] = recs
     print_paste(recs, s)
     print_limits()
@@ -1354,13 +1798,16 @@ def pull_logs():
 
 LOG_DECIMALS = {"t_s": 4, "x": 2, "y": 2, "heading": 4, "vx": 2, "vy": 2, "omega": 4, "turn_power": 3, "goal_x": 2,
                 "goal_y": 2, "turret_cmd_deg": 2, "turret_est_deg": 2, "distance": 2, "target_distance": 2,
-                "launch_vx": 2, "launch_vy": 2, "rpm_target": 1, "rpm": 1}
+                "launch_vx": 2, "launch_vy": 2, "rpm_target": 1, "rpm": 1, "forward_power": 3, "strafe_power": 3,
+                "motion_miss": 2}
 
 
 class DrillSim:
     """A made-up robot doing Move Shot Tune's drills, logged the way MoveShotLog writes. truth holds what
     the analysis must find: Pedro's velocity delay (a pure delay plus smoothing), the turret's delay, the
-    turn model, and k, the real flight time over the table's."""
+    turn model, k, the real flight time over the table's, and the drive model (max_forward, max_strafe,
+    drive_tau) for the loops driven by stick powers (step's powers), where the solver predicts from
+    DrivePredictor like TeleOp."""
 
     def __init__(self, s, truth, seed):
         self.s, self.truth, self.rng = s, truth, random.Random(seed)
@@ -1376,6 +1823,8 @@ class DrillSim:
         self.rows, self.balls, self.counts, self.dips = [], [], [], []
         self.feeding_until, self.rpm_offset, self.turn = -1.0, 0.0, 0.0
         self.volley, self.mark, self.travel, self.spin = [], 0, None, False
+        self.sticks = None if s.get("legacy") else DrivePredictor(s)    # updated every loop, like Robot.update()
+        self.last_row_t = None
 
     def delayed(self, k, when):
         i = max(bisect.bisect_right(self.hist[0], when) - 1, 0)
@@ -1386,18 +1835,29 @@ class DrillSim:
             return 0.0
         return float(np.interp(when, self.turret_t[-400:], self.turret_u[-400:]))
 
-    def step(self, cmd=(0.0, 0.0), turn=0.0, accel=150.0):
-        """One robot loop: the true motion in 1 ms steps, then what the robot measures, solves and logs."""
+    def step(self, cmd=(0.0, 0.0), turn=0.0, accel=150.0, powers=None):
+        """One robot loop: the true motion in 1 ms steps, then what the robot measures, solves and logs.
+        cmd is a field velocity reached at accel (a path, or Remote Tune's drive). powers = (forward, strafe)
+        drives by the sticks instead: the true velocity closes first-order (drive_tau) on the powers, after
+        Pedro's wheel scaling, x max_forward / max_strafe in the robot frame, and the turn is scaled too."""
         tr, rng = self.truth, self.rng
         dt = rng.uniform(0.0055, 0.008) + (0.02 if rng.random() < 0.005 else 0.0)
         n = max(1, round(dt / 0.001))
         h = dt / n
-        target_om = math.radians(turn * tr["max_turn_deg"])
+        scale = wheel_scale(powers[0], powers[1], turn) if powers is not None else 1.0
+        target_om = math.radians(turn * scale * tr["max_turn_deg"])
         for _ in range(n):
-            dvx, dvy = cmd[0] - self.vx, cmd[1] - self.vy
-            size, room = math.hypot(dvx, dvy), accel * h
-            if size > room:
-                dvx, dvy = dvx * room / size, dvy * room / size
+            if powers is not None:
+                f = powers[0] * scale * tr.get("max_forward", 80.0)
+                left = powers[1] * scale * tr.get("max_strafe", 65.0)
+                c, si = math.cos(self.h), math.sin(self.h)
+                share = 1 - math.exp(-h / tr.get("drive_tau", 0.2))
+                dvx, dvy = (f * c - left * si - self.vx) * share, (f * si + left * c - self.vy) * share
+            else:
+                dvx, dvy = cmd[0] - self.vx, cmd[1] - self.vy
+                size, room = math.hypot(dvx, dvy), accel * h
+                if size > room:
+                    dvx, dvy = dvx * room / size, dvy * room / size
             self.vx += dvx
             self.vy += dvy
             self.om += (target_om - self.om) * (1 - math.exp(-h / tr["turn_tau"]))
@@ -1414,8 +1874,14 @@ class DrillSim:
         self.pedro = [p + a * (d - p) for p, d in zip(self.pedro, late)]
         pv = (self.pedro[0] + rng.gauss(0, 0.3), self.pedro[1] + rng.gauss(0, 0.3), self.pedro[2] + rng.gauss(0, 0.005))
         pose = (self.x + rng.gauss(0, 0.01), self.y + rng.gauss(0, 0.01), self.h + rng.gauss(0, 0.0003))
+        # Robot.update(): DrivePredictor sees this loop's powers (zero without sticks) before the shot is solved.
+        stick = (powers[0], powers[1], turn) if powers is not None else (0.0, 0.0, 0.0)
+        if self.sticks is not None:
+            self.sticks.update(*stick, pose[2], self.t - self.last_row_t if self.last_row_t is not None else 0.0)
+        self.last_row_t = self.t
         # The solver's clock is read a moment apart from the log's, like on the robot.
-        self.sol = self.solver.solve(*pose, *pv, *self.goal, self.t + rng.uniform(-3e-4, 3e-4))
+        self.sol = self.solver.solve(*pose, *pv, *self.goal, self.t + rng.uniform(-3e-4, 3e-4),
+                                     self.sticks if powers is not None else None)
         for ball in self.balls:
             if ball["sol"] is None and self.t >= ball["solve"]:
                 ball["sol"], ball["release"] = self.sol, self.t + tr["release"]
@@ -1442,7 +1908,9 @@ class DrillSim:
                "target_distance": self.sol["target_distance"], "launch_vx": self.sol["launch_vx"],
                "launch_vy": self.sol["launch_vy"], "rpm_target": self.sol["rpm"], "rpm": rpm,
                "feeding": int(self.t <= self.feeding_until), "shots": sum(1 for c in self.counts if c <= self.t),
-               "mark": self.mark}
+               "mark": self.mark, "forward_power": powers[0] if powers is not None else math.nan,
+               "strafe_power": powers[1] if powers is not None else math.nan,
+               "motion_miss": self.sol["motion_miss"], "fire_held": 0 if self.sol["steady"] else 1}
         self.rows.append(row)
         self.mark = 0
 
@@ -1500,17 +1968,28 @@ class DrillSim:
         self.hold(0.2)
 
 
-def run_drills(sim):
-    """Move Shot Tune's drills in a shuffled order: across, radial, braking, spinning, standing."""
+def run_drills(sim, plan=None):
+    """Move Shot Tune's drills in a shuffled order: across, radial, braking, spinning, standing, and 30 s driven
+    by the sticks (TeleOp). plan: these drills instead, in this order."""
     rng = sim.rng
     gx, gy = sim.goal
+    if plan is not None:
+        run_plan(sim, plan)
+        return
     plan = [("across", v, d) for v in (20, 28, 36, 44, 52, 60, 68, 75) for d in (1, -1)]
     plan += [("across", v, d) for v, d in ((40, 1), (56, -1), (64, 1), (72, -1), (32, 1), (48, -1), (66, 1), (58, -1))]
     plan += [("radial", v, d) for v in (30, 38, 46, 55) for d in (1, -1)] + [("radial", v, d) for v, d in ((34, 1), (50, -1), (42, 1), (52, -1))]
     plan += [("braking", v, d) for v, d in ((45, 1), (50, -1), (55, 1), (60, -1), (48, 1), (52, -1), (58, 1), (62, -1))]
     plan += [("spinning", p, 0) for p in (0.3, -0.3, 0.45, -0.45, 0.6, -0.6, 0.75, -0.75, 0.9, -0.9, 1.0, -1.0)]
-    plan += [("standing", 0, 0)] * 6 + [("wheel", 50, 1)]
+    plan += [("standing", 0, 0)] * 6 + [("wheel", 50, 1), ("sticks", 30.0, 0)]
     rng.shuffle(plan)
+    run_plan(sim, plan)
+
+
+def run_plan(sim, plan):
+    """Runs (kind, value, sign) drills in order (run_drills)."""
+    rng = sim.rng
+    gx, gy = sim.goal
     diag = (math.sqrt(0.5), math.sqrt(0.5))
     for kind, value, sign in plan:
         if kind in ("across", "wheel"):
@@ -1556,6 +2035,28 @@ def run_drills(sim):
                 sim.step((0.0, 0.0), value)
                 if not sim.balls and not sim.volley and sim.t > end - 0.8 and sim.feeding_until < sim.t - 1:
                     sim.fire(3, 0.12)
+        elif kind == "sticks":
+            # TeleOp: value seconds of the driver's sticks, steps of random power, staying within 30 in. of the start.
+            home = (40.0, 40.0)
+            sim.teleport(*home)
+            sim.hold(0.3)
+            end = sim.t + value
+            levels = (-1.0, -0.6, -0.3, 0.0, 0.3, 0.6, 1.0)
+            while sim.t < end:
+                dx, dy = home[0] - sim.x, home[1] - sim.y
+                far = math.hypot(dx, dy)
+                if far > 30:
+                    c, si = math.cos(sim.h), math.sin(sim.h)
+                    f, left = round(0.6 * (dx * c + dy * si) / far, 2), round(0.6 * (-dx * si + dy * c) / far, 2)
+                else:
+                    f, left = rng.choice(levels), rng.choice(levels)
+                turn = rng.choice((0.0, 0.0, 0.0, 0.0, 0.3, -0.3))
+                segment_end = sim.t + rng.uniform(0.5, 1.2)
+                while sim.t < segment_end:
+                    sim.step(turn=turn, powers=(f, left))
+            segment_end = sim.t + 1.0
+            while sim.t < segment_end:
+                sim.step(powers=(0.0, 0.0))     # let go
         else:
             sim.teleport(rng.uniform(45, 70), rng.uniform(120, 132))
             sim.hold(0.5)
@@ -1563,8 +2064,10 @@ def run_drills(sim):
         sim.finish_volley()
 
 
-def write_log(path, s, rows, keep_marks=True, cut_last_line=False):
-    """Writes rows the way MoveShotLog.save does."""
+def write_log(path, s, rows, keep_marks=True, cut_last_line=False, columns=None):
+    """Writes rows the way MoveShotLog.save does (all 26 columns; columns=OLD_COLUMNS writes a log from before
+    Dec 13 2026)."""
+    columns = columns or COLUMNS
     def number(v, decimals):
         return "nan" if not math.isfinite(v) else f"{v:.{decimals}f}"
 
@@ -1573,7 +2076,7 @@ def write_log(path, s, rows, keep_marks=True, cut_last_line=False):
 
     with open(path, "w") as f:
         for key, value in s.items():
-            if key == "alliance":
+            if key in ("alliance", "legacy"):
                 continue
             if isinstance(value, bool):
                 text = "true" if value else "false"
@@ -1583,10 +2086,10 @@ def write_log(path, s, rows, keep_marks=True, cut_last_line=False):
                 text = repr(float(value))
             f.write(f"# {key}={text}\n")
         f.write("# alliance=RED\n# tag=selftest\n")
-        f.write(",".join(COLUMNS) + "\n")
+        f.write(",".join(columns) + "\n")
         for r in rows:
             parts = []
-            for c in COLUMNS:
+            for c in columns:
                 if c in LOG_DECIMALS:
                     parts.append(number(r[c], LOG_DECIMALS[c]))
                 else:
@@ -1602,7 +2105,9 @@ def selftest(args):
     folder = Path(tempfile.mkdtemp(prefix="sotm_tune_selftest_"))
     s = dict(DEFAULTS)
     s.update(LEAD=True, PREDICT=True, LEAD_ITERATIONS=3, alliance="RED")
-    base = dict(vel_delay=0.05, vel_tau=0.015, max_turn_deg=420.0, turn_tau=0.11, release=0.03, ball_noise=1.0)
+    # The drive model is off the settings (85, 70, 0.25) on purpose: A6 must find it and recommend it.
+    base = dict(vel_delay=0.05, vel_tau=0.015, max_turn_deg=420.0, turn_tau=0.11, release=0.03, ball_noise=1.0,
+                max_forward=78.0, max_strafe=62.0, drive_tau=0.18)
     true_lag = base["vel_delay"] + base["vel_tau"]
     scenarios = [("slow table", dict(base, k=1.3, turret_delay=0.12)), ("right table", dict(base, k=1.0, turret_delay=0.08))]
     show, all_ok, first_log = JSON_ONLY, True, None
@@ -1620,6 +2125,7 @@ def selftest(args):
         vec_diff = max((abs(v[0] - check["predicted"][row][0][0]) + abs(v[1] - check["predicted"][row][0][1])
                         for row, v in check["first_column"].items()), default=math.nan)
         scale, turret, turn = res["marks"].get("scale", {}), res["marks"].get("turret", {}), res["turn"]
+        drive, port = res["drive"], res["prediction"]["port"]
         say(f"{name}: true flight time = table x {truth['k']}, turret {truth['turret_delay'] * 1000:.0f} ms "
             f"(set {s['TURRET_LATENCY_SEC'] * 1000:.0f}), Pedro's velocity ~{true_lag * 1000:.0f} ms late, {len(sim.rows)} rows")
         say(f"   found: velocity lag {lag * 1000:.0f} ms; port check {'PASS' if res['port_ok'] else 'FAIL'}; "
@@ -1628,15 +2134,27 @@ def selftest(args):
             f"turret delay {fmt(turret.get('best', math.nan) * 1000, ' ms')} "
             f"({fmt(turret.get('low', math.nan) * 1000, '')} to {fmt(turret.get('high', math.nan) * 1000, ' ms')}); "
             f"turn model {fmt(turn.get('max_rate'), ' deg/s')}, {fmt(turn.get('tau'), ' s', 3)}; "
+            f"drive model {fmt(drive.get('max_forward'), '', 1)} / {fmt(drive.get('max_strafe'), '', 1)} in/s, "
+            f"{fmt(drive.get('tau'), ' s', 3)} (true {truth['max_forward']:.0f} / {truth['max_strafe']:.0f}, "
+            f"{truth['drive_tau']:.2f}), explains {fmt(drive.get('r2', math.nan) * 100, '%')}; "
+            f"{port.get('from_sticks', 0)} aimed rows from the sticks; gate held {port.get('held', {}).get('logged')} rows, "
+            f"replay agrees on {fmt(port.get('held', {}).get('same', math.nan) * 100, '%', 1)}; "
             f"volleys by drill {res['marks'].get('by_drill')}")
         checks = [("velocity lag within 15 ms", abs(lag - true_lag) <= 0.015),
                   ("port check passes", res["port_ok"]),
                   ("vector replay matches the port", vec_diff < 1e-6),
                   ("turn model MAX within 10%", abs(turn.get("max_rate", 0) / truth["max_turn_deg"] - 1) <= 0.10),
-                  ("turn model time constant within 30%", abs(turn.get("tau", 0) / truth["turn_tau"] - 1) <= 0.30)]
+                  ("turn model time constant within 30%", abs(turn.get("tau", 0) / truth["turn_tau"] - 1) <= 0.30),
+                  ("port check replays DrivePredictor on the stick rows", port.get("from_sticks", 0) > 1000),
+                  ("port check compares the motion miss and the hold", "miss" in port and "held" in port),
+                  ("drive model forward speed within 10%", abs(drive.get("max_forward", 0) / truth["max_forward"] - 1) <= 0.10),
+                  ("drive model strafe speed within 10%", abs(drive.get("max_strafe", 0) / truth["max_strafe"] - 1) <= 0.10),
+                  ("drive model time constant within 30%", abs(drive.get("tau", 0) / truth["drive_tau"] - 1) <= 0.30)]
         checks.append((f"turret delay within 20 ms of {truth['turret_delay'] * 1000:.0f}",
                        abs(turret.get("best", 9) - truth["turret_delay"]) <= 0.02))
         recommended = {r["name"]: r["new"] for r in res["recommendations"]}
+        checks.append(("recommends DrivePredictor's three numbers",
+                       all(n in recommended for n in ("MAX_FORWARD_SPEED", "MAX_STRAFE_SPEED", "TIME_CONSTANT_SEC"))))
         if truth["turret_delay"] != s["TURRET_LATENCY_SEC"]:
             checks.append(("recommends a new TURRET_LATENCY_SEC", "TURRET_LATENCY_SEC" in recommended))
         else:
@@ -1663,6 +2181,33 @@ def selftest(args):
     JSON_ONLY = show
     all_ok &= ok
     say(f"no marks, cut-off last line: {'PASS' if ok else 'FAIL'} ({detail})")
+    # A log from before Dec 13 2026: 22 columns, no new settings, written by the old ShotSolver. It must load, be
+    # replayed with the old solver (port check passes, no false mismatch), and say A6 has nothing to fit.
+    old_s = {k: v for k, v in s.items() if k not in NEW_KEYS}
+    old_s["legacy"] = True
+    sim = DrillSim(old_s, dict(base, k=1.0, turret_delay=0.08), seed=11)
+    run_drills(sim, plan=[("across", 40, 1), ("across", 55, -1), ("radial", 40, 1), ("braking", 50, 1),
+                          ("spinning", 0.6, 0), ("standing", 0, 0)])
+    path = folder / "moveshot-selftest-old22.csv"
+    write_log(path, old_s, sim.rows, columns=OLD_COLUMNS)
+    JSON_ONLY = True
+    try:
+        res = analyze(path, args)
+        old_log = read_log(path)
+        port = res["prediction"]["port"]
+        ok = (port["legacy"] and res["port_ok"] and not old_log["new_columns"] and res["drive"] == {}
+              and bool(np.all(np.isnan(old_log["forward_power"]))) and int(old_log["fire_held"].sum()) == 0)
+        detail = f"legacy replay {port['legacy']}, port check {'PASS' if res['port_ok'] else 'FAIL'}, {len(old_log['t_s'])} rows"
+    except Exception as e:          # the point of this check is that nothing throws
+        ok, detail = False, repr(e)
+    JSON_ONLY = show
+    all_ok &= ok
+    say(f"old 22-column log, old settings: {'PASS' if ok else 'FAIL'} ({detail})")
+    # Streamed rows: both widths taken, an old one filled to 26, anything else refused.
+    ok = (row_ok([0.0] * 22) and row_ok([0.0] * 26) and not row_ok([0.0] * 23)
+          and len(full_row([0.0] * 22)) == 26 and math.isnan(full_row([0.0] * 22)[22]) and full_row([1.0] * 26)[25] == 1.0)
+    all_ok &= ok
+    say(f"stream rows of 22 and 26 columns: {'PASS' if ok else 'FAIL'}")
     say(f"logs kept in {folder}")
     say("SELFTEST " + ("PASSED" if all_ok else "FAILED"))
     return all_ok

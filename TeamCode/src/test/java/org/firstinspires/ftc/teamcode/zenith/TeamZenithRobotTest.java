@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.zenith;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.pedropathing.ivy.Command;
@@ -11,11 +12,15 @@ import org.firstinspires.ftc.teamcode.field.Field;
 import org.firstinspires.ftc.teamcode.robot.commands.RobotCommands;
 import org.firstinspires.ftc.teamcode.util.Angles;
 import org.horizon36596.zenith.AllianceFrame;
+import org.horizon36596.zenith.AutoFile;
+import org.horizon36596.zenith.AutoSource;
 import org.horizon36596.zenith.ivy.NamedCommands;
 import org.horizon36596.zenith.ivy.ZenithRobot;
 import org.junit.After;
 import org.junit.Test;
 
+import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -51,7 +56,8 @@ public class TeamZenithRobotTest {
         assertFalse("nothing registered", names.isEmpty());
         for (String name : names) {
             // TeamZenithRobot's own: settle waits on the end of the path the file just drove, and pushTo uses its stall check.
-            if (name.equals("settle") || name.equals("pushTo")) continue;
+            // The looks and waitForFarCellUp are TeamZenithRobot's own too: they pick the cell (written for red) for RobotCommands.lookForCell / waitForCellUp.
+            if (name.equals("settle") || name.equals("pushTo") || name.startsWith("lookFor") || name.equals("waitForFarCellUp")) continue;
             boolean found = false;
             for (Method method : RobotCommands.class.getMethods()) {
                 if (method.getName().equals(name) && Command.class.isAssignableFrom(method.getReturnType())
@@ -69,7 +75,7 @@ public class TeamZenithRobotTest {
         new TeamZenithRobot().registerCommands(null);
         // robot.json and the auto files name these; renaming one breaks every auto that uses it.
         assertEquals(Arrays.asList("backUp", "flowerDown", "flowerUp", "lookForAudienceCell", "lookForFarCell", "pushTo", "settle", "shoot", "shootAll", "shootAllWithRetry",
-                "shootContinuous", "shootPreload", "unjam", "waitForTip", "waitUntilFull"), NamedCommands.commandNames());
+                "shootContinuous", "shootPreload", "unjam", "waitForFarCellUp", "waitForTip", "waitUntilFull"), NamedCommands.commandNames());
         assertEquals(Arrays.asList("audienceCellUp", "canFire", "farCellUp", "fullOrStalled", "lastPathStalled", "stalled", "storageEmpty", "storageFull"),
                 NamedCommands.conditionNames());
     }
@@ -122,5 +128,39 @@ public class TeamZenithRobotTest {
         protected ZenithRobot createRobot() {
             return new TeamZenithRobot();
         }
+    }
+
+    @Test
+    public void crossesAtTheLastMomentThereIsTimeToDriveShootAndPark() {
+        // Drive 4 s, shot 2.5 s, park lead 5 s: needs 11.5 s.
+        assertFalse(TeamZenithRobot.timeToCross(12, 4, 2.5, 5));
+        assertTrue(TeamZenithRobot.timeToCross(11.5, 4, 2.5, 5));
+        assertTrue(TeamZenithRobot.timeToCross(5, 4, 2.5, 5));
+        // Anything unknown means keep waiting.
+        assertFalse(TeamZenithRobot.timeToCross(5, Double.NaN, 2.5, 5));
+        assertFalse(TeamZenithRobot.timeToCross(5, 4, 2.5, Double.NaN));
+        assertFalse(TeamZenithRobot.timeToCross(Double.NaN, 4, 2.5, 5));
+    }
+
+    /** The hive camera is read only by Smart Auto and Mercury Auto, whose last check is the branch before the last shot. */
+    @Test
+    public void lastCameraStepIsFoundInTheRealFiles() throws IOException {
+        AutoSource autos = AutoSource.directory(new File(repoRoot(), "autos"));
+        assertEquals("afterAllianceFlower", lastCameraStep(AutoFile.load(autos, "smart-auto")));
+        assertEquals("afterAllianceFlower", lastCameraStep(AutoFile.load(autos, "mercury-auto")));
+        assertNull(lastCameraStep(AutoFile.load(autos, "solo-auto")));
+        assertNull(lastCameraStep(AutoFile.load(autos, "ghost-auto")));
+        assertNull(lastCameraStep(AutoFile.load(autos, "solo-path")));
+    }
+
+    private static String lastCameraStep(AutoFile file) {
+        return TeamZenithRobot.lastCameraStep(file.steps, null);
+    }
+
+    private static File repoRoot() {
+        File dir = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        while (dir != null && !new File(dir, "zenith.json").isFile()) dir = dir.getParentFile();
+        if (dir == null) throw new IllegalStateException("zenith.json not found above " + System.getProperty("user.dir"));
+        return dir;
     }
 }

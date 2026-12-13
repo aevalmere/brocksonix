@@ -107,6 +107,9 @@ public class Turret {
     private double settleLeftSec = 0;
     private final ElapsedTime sinceRead = new ElapsedTime();
     private boolean canReach = true;
+    /** Main TeleOp's back-only arc as one window of angles inside the travel (see setArcLimit). NaN = no arc. */
+    private double arcLoDeg = Double.NaN;
+    private double arcHiDeg = Double.NaN;
     /** Test only: a raw servo position, or null to aim. */
     private Double testPosition = null;
     /** Test only: false lets that servo go limp (no signal), so it can't fight the other one. */
@@ -144,6 +147,61 @@ public class Turret {
     /** Remote Tune: the trim set to exactly this, degrees, not added. */
     public void setTrim(double degrees) {
         trimDeg = degrees;
+    }
+
+    /**
+     * Keeps the turret inside center +- half degrees, on ONE copy of that arc, so it never swings the
+     * long way round through the other side. The back is at two servo positions a turn apart (0.1 and
+     * about 0.84) and the servos only run from minDeg() to maxDeg(), so the arc is cut on one side at
+     * either copy; this picks the copy that keeps the most of it. An aim outside it goes to the nearer
+     * edge and canReach() is false, so the robot has to turn. NaN center or half 180 or more: no arc.
+     * Set it every loop, so Panels edits apply live.
+     */
+    public void setArcLimit(double centerDeg, double halfDeg) {
+        double[] window = arcWindow(centerDeg, halfDeg);
+        arcLoDeg = window == null ? Double.NaN : window[0];
+        arcHiDeg = window == null ? Double.NaN : window[1];
+    }
+
+    /**
+     * A locked turret (Robot.turretLockDeg, the turretcooked TeleOp): the window is this one angle, so
+     * the servos go to exactly its position and never to the same direction a whole turn away (the back
+     * is at servo positions 0.1 and about 0.84). Set it every loop, like setArcLimit, which it replaces.
+     */
+    public void setLockDeg(double degrees) {
+        double inside = Double.isNaN(degrees) ? Double.NaN : Range.clip(degrees, minDeg(), maxDeg());
+        arcLoDeg = inside;
+        arcHiDeg = inside;
+    }
+
+    /** True while an arc limit narrows the servo travel. */
+    public boolean arcLimited() {
+        return !Double.isNaN(arcLoDeg);
+    }
+
+    /** The arc's low and high angle now (NaN, NaN with no arc). */
+    public double arcLowDeg() {
+        return arcLoDeg;
+    }
+
+    public double arcHighDeg() {
+        return arcHiDeg;
+    }
+
+    /**
+     * The part of center +- half that sits inside minDeg()..maxDeg(), on the whole turn (copy of the
+     * arc) that has the most of it. null when there is no arc to make. Static, so the tests can check it.
+     */
+    static double[] arcWindow(double center, double half) {
+        if (Double.isNaN(center) || Double.isNaN(half) || half >= 180 || half <= 0) return null;
+        double[] best = null;
+        for (int turn = -3; turn <= 3; turn++) {
+            double low = Math.max(center - half + 360 * turn, minDeg());
+            double high = Math.min(center + half + 360 * turn, maxDeg());
+            if (high <= low) continue;
+            if (best == null || high - low > best[1] - best[0] + 1e-9) best = new double[] {low, high};
+        }
+        return best;
     }
 
     /** The aim trim, degrees (driver 2's left stick, or Remote Tune). */
@@ -261,12 +319,18 @@ public class Turret {
      * to fromDeg if more than one does. NaN if none does. Static, so the tests can check it without hardware.
      */
     static double reachableAngle(double aim, double fromDeg) {
-        double low = minDeg();
-        double high = maxDeg();
+        return reachableAngle(aim, fromDeg, Double.NaN, Double.NaN);
+    }
+
+    /** Same, and only angles from arcLow to arcHigh (the arc limit's window; NaN: no arc). */
+    static double reachableAngle(double aim, double fromDeg, double arcLow, double arcHigh) {
+        boolean arc = !Double.isNaN(arcLow) && !Double.isNaN(arcHigh);
+        double low = arc ? Math.max(minDeg(), arcLow) : minDeg();
+        double high = arc ? Math.min(maxDeg(), arcHigh) : maxDeg();
         double best = Double.NaN;
         // Every whole number of turns that lands aim inside low..high.
-        int firstTurn = (int) Math.ceil((low - aim) / 360);
-        int lastTurn = (int) Math.floor((high - aim) / 360);
+        int firstTurn = (int) Math.ceil((low - aim) / 360 - 1e-9);
+        int lastTurn = (int) Math.floor((high - aim) / 360 + 1e-9);
         for (int turns = firstTurn; turns <= lastTurn; turns++) {
             double candidate = aim + 360 * turns;
             if (Double.isNaN(best) || Math.abs(candidate - fromDeg) < Math.abs(best - fromDeg)) best = candidate;
@@ -276,9 +340,17 @@ public class Turret {
 
     /** The limit nearest to aim, the short way round. Static, so the tests can check it. */
     static double nearestLimit(double aim) {
-        double toMin = Math.abs(Angles.wrapDegrees(aim - minDeg()));
-        double toMax = Math.abs(Angles.wrapDegrees(aim - maxDeg()));
-        return toMin <= toMax ? minDeg() : maxDeg();
+        return nearestLimit(aim, Double.NaN, Double.NaN);
+    }
+
+    /** Same with an arc limit: the nearer end of its window (NaN window: the travel's ends). */
+    static double nearestLimit(double aim, double arcLow, double arcHigh) {
+        boolean arc = !Double.isNaN(arcLow) && !Double.isNaN(arcHigh);
+        double low = arc ? Math.max(minDeg(), arcLow) : minDeg();
+        double high = arc ? Math.min(maxDeg(), arcHigh) : maxDeg();
+        double toLow = Math.abs(Angles.wrapDegrees(aim - low));
+        double toHigh = Math.abs(Angles.wrapDegrees(aim - high));
+        return toLow <= toHigh ? low : high;
     }
 
     /** The angle a servo position points the turret at: the inverse of positionFor() (before clipping). */
@@ -329,9 +401,9 @@ public class Turret {
         double aim = aimDeg();
         // A NaN target (bad Panels value) holds the last command.
         if (!Double.isNaN(aim)) {
-            double reachable = reachableAngle(aim, commandDeg);
+            double reachable = reachableAngle(aim, commandDeg, arcLoDeg, arcHiDeg);
             canReach = !Double.isNaN(reachable);
-            commandDeg = canReach ? reachable : nearestLimit(aim);
+            commandDeg = canReach ? reachable : nearestLimit(aim, arcLoDeg, arcHiDeg);
         }
         double position = positionFor(commandDeg);
         writeServos(position);

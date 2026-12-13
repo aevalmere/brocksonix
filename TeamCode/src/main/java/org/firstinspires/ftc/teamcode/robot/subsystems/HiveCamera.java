@@ -105,6 +105,9 @@ public class HiveCamera {
     private final boolean[] seenNow = new boolean[2];
     private final double[] unseenSinceMs = new double[2];
 
+    /** False once stop() ran (and with no Limelight): update() reads nothing then. */
+    private boolean running;
+
     /** Starts the Limelight if it is in the configuration. It only reads, so INIT is fine. */
     public HiveCamera(HardwareMap hardwareMap) {
         this(hardwareMap.tryGet(Limelight3A.class, HardwareNames.LIMELIGHT));
@@ -116,6 +119,7 @@ public class HiveCamera {
         if (limelight == null) return;
         limelight.setPollRateHz(50);
         limelight.start();
+        running = true;
     }
 
     /** Call once per loop. Reads the newest frame the Limelight's own thread fetched, so it doesn't wait. */
@@ -125,7 +129,7 @@ public class HiveCamera {
         seenCount = 0;
         seenNow[0] = seenNow[1] = false;
         double now = clock.milliseconds();
-        if (limelight == null || !ON) {
+        if (limelight == null || !ON || !running) {
             restartLooking(now);
             return;
         }
@@ -163,9 +167,39 @@ public class HiveCamera {
         accept(disagree ? null : answer, now);
     }
 
+    /**
+     * Forgets the up cell, so the next answer is only what the camera sees from now on. A look
+     * starts with this: the camera also reads tags while the robot drives, and an old sighting
+     * (the HIVE swings, and our shots tip it) must not stand in for what the look sees.
+     */
+    public void forgetAnswer() {
+        upCell = null;
+        candidate = null;
+        inferred = false;
+    }
+
     /** No frame to trust: the camera can't vouch that a cell is missing, so both clocks start over. */
     private void restartLooking(double nowMs) {
         unseenSinceMs[0] = unseenSinceMs[1] = nowMs;
+    }
+
+    /**
+     * Which alliance's HIVE the last fresh frame shows: RED for tags 30-37 only, BLUE for 38-45
+     * only, null for none, a mix, or no fresh frame. The four tag clusters are unique to one
+     * alliance's cells, so AllianceSelector can pick the alliance from this in init.
+     */
+    public Alliance allianceSeen() {
+        return fresh ? allianceOfIds(seenIds, seenCount) : null;
+    }
+
+    static Alliance allianceOfIds(int[] ids, int count) {
+        boolean red = false, blue = false;
+        for (int i = 0; i < count; i++) {
+            if (ids[i] < FIRST_ID || ids[i] > LAST_ID) continue;
+            if ((ids[i] - FIRST_ID) / 4 < 2) red = true;
+            else blue = true;
+        }
+        return red == blue ? null : red ? Alliance.RED : Alliance.BLUE;
     }
 
     /** Which of our cells a tag is under, or null for the other alliance's tags and any other id. */
@@ -358,7 +392,7 @@ public class HiveCamera {
     /** One line: what the camera knows. */
     public String status() {
         if (limelight == null) return "no Limelight in the configuration";
-        if (!ON) return "off";
+        if (!ON || !running) return "off";
         String sees = (!fresh ? "no frame" : seenCount + " tags") + (provenWorking ? "" : ", no HIVE tag read yet");
         if (upCell == null) return "up cell not known yet | " + sees;
         return upCell + " up (" + (inferred ? "inferred" : "seen") + "), " + tips + " tips | " + sees;
@@ -368,8 +402,14 @@ public class HiveCamera {
         telemetry.addData("Hive camera", status());
     }
 
-    /** End of the OpMode: stops the Limelight's polling thread. */
+    /**
+     * Stops the Limelight's polling thread, and update() reads nothing after it: the last answer
+     * (upCell) is kept. For a match OpMode that needs no more checks (TeleOp, an auto after its
+     * last look) and at the end of the OpMode. Safe to call again. There is no start: the
+     * Limelight starts when this is built.
+     */
     public void stop() {
-        if (limelight != null) limelight.stop();
+        if (limelight != null && running) limelight.stop();
+        running = false;
     }
 }

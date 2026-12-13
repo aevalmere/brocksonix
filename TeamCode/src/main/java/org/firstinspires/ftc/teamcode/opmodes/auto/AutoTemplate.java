@@ -54,9 +54,13 @@ public class AutoTemplate extends LinearOpMode {
         Robot robot = new Robot(hardwareMap);
         robot.shooterLogTag = "auto";
         RobotCommands commands = new RobotCommands(robot);
-        AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2);
+        // AUTO: the alliance follows the HIVE tags the camera sees in init, until D-pad up.
+        AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2)
+                .fromTags(() -> robot.hiveCamera.allianceSeen());
 
         while (opModeInInit()) {
+            // Nothing else updates the camera in init (robot.update() runs from Start).
+            robot.hiveCamera.update(RobotState.alliance);
             allianceSelector.update(screen);
             if (RobotState.alliance == null) {
                 screen.addLine("!! PICK AN ALLIANCE (D-pad up). Auto does nothing without one.");
@@ -65,6 +69,9 @@ public class AutoTemplate extends LinearOpMode {
         }
 
         // ---- 3. Start ----
+        // The camera picked the alliance in init. This routine has no look, so turn it off. Keep it on
+        // while a look or waitForTip still has to run, and stop it after the last one.
+        robot.hiveCamera.stop();
         // Shooting at the wrong goal is worse than sitting still. The alliance starts blue
         // (RobotState.DEFAULT_ALLIANCE), so this only guards against something clearing it.
         if (RobotState.alliance == null) {

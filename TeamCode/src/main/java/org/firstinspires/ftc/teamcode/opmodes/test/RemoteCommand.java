@@ -31,6 +31,10 @@ import java.util.Map;
  *   wheel target rpm               closed loop (clipped to 0..MAX_WHEEL_RPM); 0 = off but still the laptop's
  *   wheel off | release            target 0 (coast) | back to Robot's own wheel logic
  *   wheel phase n                  0 to 4, the shooter log's phase column
+ *   rail intake p | transfer p | transfer2 p   the rail's powers by hand (Remote Tune clips them to -MAX_RAIL_POWER..MAX_RAIL_POWER;
+ *                                  toward the shooter positive); nothing fires while the laptop has the rail
+ *   rail rpm r                     transfer2 closed loop at r RPM (0..MAX_RAIL_RPM), the transfer at its power
+ *   rail off | release             all three 0 (still the laptop's) | back to Robot's own rail logic
  *   trim rpm v | turret deg | reset   sets a trim to exactly this value (not added); reset: both 0
  *   mark n                         1 to 6, MoveShotLog.MARK_SCORED to MARK_SCRAP
  *   zonefire on|off, unjam on|off, wheeloff on|off
@@ -48,7 +52,7 @@ import java.util.Map;
 public final class RemoteCommand {
     public enum Kind {
         DRIVE, TURN, SPIN, HOLD, STOP, INTAKE, FLOWER, FIRE, STATUS,
-        WHEEL, TRIM, MARK, ZONEFIRE, UPCELL, UNJAM, RELOCALIZE, AIMFROM, WHEELOFF, RUN, CANCEL
+        WHEEL, TRIM, MARK, ZONEFIRE, UPCELL, UNJAM, RELOCALIZE, AIMFROM, WHEELOFF, RUN, CANCEL, RAIL
     }
 
     /** run: how long a task may take when no timeout= is given, and the most it may ask for, seconds. */
@@ -175,6 +179,8 @@ public final class RemoteCommand {
                 return noArgs(Kind.CANCEL, verb, args);
             case "wheel":
                 return wheel(args);
+            case "rail":
+                return rail(args);
             case "trim":
                 return trim(args);
             case "mark": {
@@ -223,7 +229,7 @@ public final class RemoteCommand {
             default:
                 throw new IllegalArgumentException("unknown command " + name
                         + " (drive, turn, spin, hold, stop, intake, flower, fire, status, wheel, trim, mark,"
-                        + " zonefire, upcell, unjam, relocalize, aimfrom, wheeloff, run, cancel)");
+                        + " zonefire, upcell, unjam, relocalize, aimfrom, wheeloff, run, cancel, rail)");
         }
     }
 
@@ -265,6 +271,29 @@ public final class RemoteCommand {
                 if (phase < 0 || phase > 4) throw new IllegalArgumentException("phase must be 0 to 4");
                 return new RemoteCommand(Kind.WHEEL, word, phase);
             }
+            default:
+                throw new IllegalArgumentException(usage);
+        }
+    }
+
+    /** rail intake p | transfer p | transfer2 p | rpm r | off | release. Powers -1..1 (clipped by Remote Tune), rpm 0 or more. */
+    private static RemoteCommand rail(String[] args) {
+        String usage = "usage: rail intake p | transfer p | transfer2 p | rpm r | off | release";
+        if (args.length == 0) throw new IllegalArgumentException(usage);
+        String word = args[0].toLowerCase(Locale.US);
+        switch (word) {
+            case "intake":
+            case "transfer":
+            case "transfer2":
+            case "rpm":
+                if (args.length != 2) throw new IllegalArgumentException("usage: rail " + word + (word.equals("rpm") ? " r" : " p"));
+                double value = number(args[1], word);
+                if (word.equals("rpm") && value < 0) throw new IllegalArgumentException("rpm must be 0 or more");
+                return new RemoteCommand(Kind.RAIL, word, value);
+            case "off":
+            case "release":
+                if (args.length != 1) throw new IllegalArgumentException("rail " + word + " takes nothing after it");
+                return new RemoteCommand(Kind.RAIL, word, Double.NaN);
             default:
                 throw new IllegalArgumentException(usage);
         }

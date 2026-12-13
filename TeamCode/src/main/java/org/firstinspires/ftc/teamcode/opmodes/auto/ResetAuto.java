@@ -15,7 +15,7 @@ import org.firstinspires.ftc.teamcode.robot.RobotState;
 /**
  * Drives the robot back to where the last auto started, for running that auto again in
  * practice. It takes the pose the last OpMode saved (RobotState.lastPose) and drives with
- * AgateFlow to the start pose Solo Auto or Smart Auto noted at Start (RobotState.noteAuto).
+ * AgateFlow to the start pose limelightnon solo auto or soloplswork auto (Solo Auto or Smart Auto) noted at Start (RobotState.noteAuto).
  *
  * It only runs when it can trust where the robot is (problem()): one of those two autos
  * ran since the app started, and the saved pose is trusted and a place the robot can be.
@@ -35,6 +35,8 @@ public class ResetAuto extends LinearOpMode {
         Scheduler.reset();
         Robot robot = new Robot(hardwareMap);
         robot.driveOnly = true;
+        // Only the drivetrain runs: nothing reads the hive camera.
+        robot.hiveCamera.stop();
         robot.shooterLogTag = "reset";
         // The flower intake goes up now, in INIT, like in a Zenith auto (TeamZenithRobot.init): the last
         // auto may have stopped with it down, and AgateFlow plans the drive with it up.
@@ -101,7 +103,7 @@ public class ResetAuto extends LinearOpMode {
         boolean ours = false;
         for (String auto : AUTOS) ours |= auto.equals(lastAuto);
         if (!ours) {
-            return "run Solo Auto or Smart Auto first (last auto: " + (lastAuto == null ? "none" : lastAuto) + ").";
+            return "run limelightnon solo auto or soloplswork auto first (last auto: " + (lastAuto == null ? "none" : lastAuto) + ").";
         }
         if (pose == null) return "no pose saved from the last OpMode.";
         if (!trusted) return "the saved pose " + describe(pose) + " isn't trusted (a test OpMode ran since the auto?).";

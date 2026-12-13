@@ -83,10 +83,16 @@ public final class ParkGuard {
     /** Within this of the park spot (inches) counts as parked. */
     public static double PARKED_INCHES = 2;
 
+    /** With two park spots: the other must be this much closer than the one in use before the guard switches, inches. */
+    public static double SWITCH_MARGIN_IN = 10;
+
     public enum State { WATCHING, PARKING }
 
     private final AgateFlowCommands agateFlow;
     private final Route parkRoute;
+    /** A second park spot (alsoParkAt), and the one in use: the nearer of the two until parking starts. */
+    private Route alternate;
+    private Route chosen;
     private final DoubleSupplier secondsLeft;
     private final Object[] stopAlso;
     private Command alongside;
@@ -100,6 +106,8 @@ public final class ParkGuard {
     /** QUICK_PARK: walls and field zones, the latest quick estimate and when it was made, and the curve being driven. */
     private final FieldMap quickMap = new FieldMap();
     private QuickPath.Result quick, driving;
+    /** The park route the newest quick estimate was asked for. */
+    private Route quickFor;
     private long quickNanos;
     /** A quick estimate being made on AgateFlow's planning thread, so the loop never waits for one. */
     private java.util.concurrent.Future<QuickPath.Result> quickPending;
@@ -111,8 +119,19 @@ public final class ParkGuard {
     public ParkGuard(AgateFlowCommands agateFlow, Route parkRoute, DoubleSupplier secondsLeft, Object... stopAlso) {
         this.agateFlow = agateFlow;
         this.parkRoute = parkRoute;
+        this.chosen = parkRoute;
         this.secondsLeft = secondsLeft;
         this.stopAlso = stopAlso;
+    }
+
+    /**
+     * A second park spot. Until parking starts, the guard watches the nearer of the two spots
+     * (the side the robot is on), switching only when the other is more than SWITCH_MARGIN_IN
+     * closer, and once parking starts it keeps that one.
+     */
+    public ParkGuard alsoParkAt(Route other) {
+        this.alternate = other;
+        return this;
     }
 
     /** A command to run alongside the park drive. It is ended when the drive ends (so it may run forever, like holding a mechanism in place). */
@@ -154,6 +173,7 @@ public final class ParkGuard {
 
     /** Call every loop, before Scheduler.execute(). */
     public void update() {
+        chooseSpot();
         if (QUICK_PARK) {
             updateQuick();
             return;
@@ -207,7 +227,7 @@ public final class ParkGuard {
 
     /** The park route, starting with the flower intake as it is right now. */
     private Route parkRouteNow() {
-        return parkRoute.startingFlowerDown(flowerIntakeDown.getAsBoolean());
+        return chosen.startingFlowerDown(flowerIntakeDown.getAsBoolean());
     }
 
     private void startParking(Estimate estimate) {
@@ -226,6 +246,11 @@ public final class ParkGuard {
         state = State.PARKING;
     }
 
+    /** Parking has started (the park drive is running, or over): the auto should go quiet. */
+    public boolean isParking() {
+        return state == State.PARKING;
+    }
+
     /** Parking has started, the park drive is over, and the robot is at the park spot. */
     public boolean done() {
         if (state != State.PARKING || Scheduler.isScheduled(parking)) return false;
@@ -238,7 +263,35 @@ public final class ParkGuard {
 
     /** The park spot on the field (the park route's last waypoint, for this alliance), or null. */
     private Pose parkSpot() {
-        List<Waypoint> waypoints = parkRoute.waypoints();
+        return spotOf(chosen);
+    }
+
+    /** Switches to the nearer park spot while still watching (not once parking has started). */
+    private void chooseSpot() {
+        if (alternate == null || state == State.PARKING) return;
+        Pose here = agateFlow.follower.pose();
+        Route other = chosen == parkRoute ? alternate : parkRoute;
+        double toChosen = distanceTo(spotOf(chosen), here), toOther = distanceTo(spotOf(other), here);
+        if (Double.isNaN(toChosen) || Double.isNaN(toOther) || toOther > toChosen - SWITCH_MARGIN_IN) return;
+        chosen = other;
+        // An estimate for the other spot is of no use now.
+        quick = null;
+        quickNanos = 0;
+        asked = null;
+        latest = null;
+    }
+
+    private static double distanceTo(Pose spot, Pose here) {
+        return spot == null ? Double.NaN : Geometry.length(here.x() - spot.x(), here.y() - spot.y());
+    }
+
+    /** The park route in use (for the tests and telemetry). */
+    Route chosenRoute() {
+        return chosen;
+    }
+
+    private Pose spotOf(Route route) {
+        List<Waypoint> waypoints = route.waypoints();
         if (waypoints.isEmpty() || RobotState.alliance == null) return null;
         Waypoint.Resolved spot = waypoints.get(waypoints.size() - 1).resolve(RobotState.alliance);
         if (spot == null) return null;
@@ -253,6 +306,7 @@ public final class ParkGuard {
     private java.util.concurrent.Future<QuickPath.Result> quickLater(final Pose spot) {
         Follower follower = agateFlow.follower;
         final Pose here = follower.pose();
+        quickFor = chosen;
         if (Double.isNaN(here.x()) || Double.isNaN(here.y()) || Double.isNaN(here.heading())) return null;
         final double vx = follower.velocity().vx, vy = follower.velocity().vy;
         if (quickNanos == 0) quickMap.setZones("field", FieldZones.zones());
@@ -278,7 +332,7 @@ public final class ParkGuard {
         if (quickPending != null && quickPending.isDone()) {
             try {
                 QuickPath.Result got = quickPending.get();
-                if (got != null) quick = got;
+                if (got != null && quickFor == chosen) quick = got;
             } catch (Exception e) {
                 // A failed estimate: keep the last one and ask again.
             }

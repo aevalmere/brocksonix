@@ -93,9 +93,9 @@ public final class ShotTables {
      * head-on the shot is (sine of the angle): 0 head-on, all of it from straight beside the cell.
      * Turret, distance and RPM all use the shifted point.
      * The shift never goes past the HIVE wall (Field.CELL_OPENING_HALF_WIDTH), whatever this is set to.
-     * Placeholder: a guess until measured.
+     * Placeholder: a guess until measured. 3.5 since Dec 13 2026 (was 2.0), the user's call: aim 1.5 in. further out.
      */
-    public static double AIM_SHIFT_IN = 2.0;
+    public static double AIM_SHIFT_IN = 3.5;
 
     // TODO(11): Slow-motion video of shots at near, mid and far distances.
     /**

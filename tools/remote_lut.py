@@ -477,17 +477,19 @@ def fmt(v, digits=0):
     return f"{v:.{digits}f}" if isinstance(v, float) and math.isfinite(v) else "--"
 
 
+# Column positions in a streamed "m" row. Only the first 22 are read, so a row from a robot app before Dec 13 2026
+# (22 columns) and one since (26) both work (sot.row_ok).
 COL = {c: i for i, c in enumerate(sot.COLUMNS)}
 
 
 def volley_record(rows, st, goal, trim, ctx):
     """What a scored stop keeps: distance and RPM target (medians over the feeding rows), the wheel RPM at each
     counted shot, and the rest from status."""
-    feeding = [r for r in rows if len(r) == len(sot.COLUMNS) and r[COL["feeding"]] >= 0.5
+    feeding = [r for r in rows if sot.row_ok(r) and r[COL["feeding"]] >= 0.5
                and math.isfinite(r[COL["distance"]])]
     shot_rpms = []
     for a, b in zip(rows, rows[1:]):
-        if len(a) == len(sot.COLUMNS) and len(b) == len(sot.COLUMNS) and b[COL["shots"]] > a[COL["shots"]]:
+        if sot.row_ok(a) and sot.row_ok(b) and b[COL["shots"]] > a[COL["shots"]]:
             shot_rpms.append(round(a[COL["rpm"]], 0))
     if feeding:
         # Only rows at the latest RPM target: a volley still in the air when the trim changed is left out.
@@ -623,7 +625,7 @@ def run_stop(link, session, k, args, screen, keys, ask, scale):
         now = time.monotonic()
         ctx["echo"] = [e for e in ctx["echo"] if e[1] > now]
         for r in new_rows:
-            if len(r) == len(sot.COLUMNS) and r[COL["mark"]] >= 1:
+            if sot.row_ok(r) and r[COL["mark"]] >= 1:
                 mark = int(r[COL["mark"]])
                 if ctx["echo"] and ctx["echo"][0][0] == mark:
                     ctx["echo"].pop(0)      # a key's own mark, already counted

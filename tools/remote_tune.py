@@ -57,7 +57,9 @@ across: passes across the front of the cell on the robot's half; radial: toward 
         Move Shot Tune.
 After each drill the "m" rows streamed by the robot are saved as a move-shot log in
 .claude/moveshotlogs/ and sotm_tune.py analyzes them; its recommendations are kept for "apply",
-which shows each old -> new value and sets it on the robot (ShotSolver., TurnPredictor., ShotTables.).
+which shows each old -> new value and sets it on the robot (ShotSolver., TurnPredictor., DrivePredictor.,
+ShotTables.). The robot streams 26 columns per "m" row since Dec 13 2026 (22 before): both are taken, and
+captures are saved with all 26 (an old row's last four as nan, nan, nan, 0).
 Every drill pings first, sends stop at the end however it ends (Ctrl-C too), and prints why the
 robot refused a command. The robot checks everything again itself; this tool's checks only give the
 reason sooner.
@@ -413,6 +415,16 @@ def meta_lines(link, label, alliance):
     meta = {k: solver[k] for k in ("LEAD", "PREDICT", "TURRET_LATENCY_SEC", "RELEASE_LATENCY_SEC", "VELOCITY_LATENCY_SEC",
                                    "USE_ACCEL", "ACCEL_FILTER", "MAX_ACCEL", "MAX_ANGULAR_ACCEL", "LEAD_ITERATIONS")
             if k in solver}
+    # The Dec 13 2026 ShotSolver's settings (Robot.recordMoveShot's order). A robot app from before then has none of
+    # them, and sotm_tune then replays the capture with the old solver, as it should.
+    meta.update({k: solver[k] for k in sot.NEW_KEYS if not k.startswith("DP_") and k in solver})
+    try:
+        drive = link.list("DrivePredictor")
+    except Exception:           # an app from before Dec 13 2026: TuneLink doesn't list it
+        drive = {}
+    for k in ("ENABLED", "MAX_FORWARD_SPEED", "MAX_STRAFE_SPEED", "TIME_CONSTANT_SEC"):
+        if k in drive and "MOTION_GATE" in meta:
+            meta["DP_" + k] = drive[k]
     for k in ("ENABLED", "LEAD_SEC", "MAX_TURN_RATE_DEG_PER_SEC", "TURN_TIME_CONSTANT_SEC"):
         if k in tp:
             meta["TP_" + k] = tp[k]
@@ -443,10 +455,11 @@ def save_moveshot(meta, rows, label, folder=None):
         path = folder / f"moveshot-{datetime.now():%Y%m%d-%H%M%S}-remote-{label}-{n}.csv"
     lines = list(meta) + [",".join(sot.COLUMNS)]
     for r in rows:
-        if len(r) != len(sot.COLUMNS):
+        # 26 columns from a robot app since Dec 13 2026, 22 from an older one (the last four filled in).
+        if not sot.row_ok(r):
             continue
         lines.append(",".join(number(v, sot.LOG_DECIMALS[c]) if c in sot.LOG_DECIMALS else str(int(v) if math.isfinite(v) else 0)
-                              for c, v in zip(sot.COLUMNS, r)))
+                              for c, v in zip(sot.COLUMNS, sot.full_row(r))))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -473,6 +486,9 @@ def analyze(path, out=print, folder=None):
     out(f"RECOMMENDED ({len(recs)}), kept in {keep} for 'apply':")
     for r in recs:
         out(f"   {r['cls']}.{r['name']}: {r['old']} -> {r['new']}   ({r['why']}; {r['confidence']})")
+        alt = r.get("alternative")
+        if alt:
+            out(f"      or instead (not both, and not set by apply): {alt['cls']}.{alt['name']}: {alt['old']} -> {alt['new']}")
     if not recs:
         out("   nothing to change from this drill")
     return recs, result
@@ -494,6 +510,9 @@ def apply(link, yes, folder=None, out=print, ask=input):
                 out(f"   {name}: skipped, the robot's table has different distances now")
                 continue
             out(f"   {name}: " + ", ".join(f"{d}: {now[i][1]} -> {new}" for i, d, new in pairs) + f"   ({r['why']})")
+            alt = r.get("alternative")
+            if alt:
+                out(f"      (the one-number alternative, {alt['cls']}.{alt['name']} = {alt['new']}, is not set: one or the other)")
             if yes or ask("   set it? [y/N] ").strip().lower() == "y":
                 for i, _, new in pairs:
                     link.set(f"{name}[{i}][1]", float(new))
@@ -742,7 +761,10 @@ class FakeRemoteRobot:
         self.fields = {
             "ShotSolver": {k: s[k] for k in ("LEAD", "PREDICT", "TURRET_LATENCY_SEC", "RELEASE_LATENCY_SEC",
                                               "VELOCITY_LATENCY_SEC", "USE_ACCEL", "ACCEL_FILTER", "MAX_ACCEL",
-                                              "MAX_ANGULAR_ACCEL", "LEAD_ITERATIONS")},
+                                              "MAX_ANGULAR_ACCEL", "LEAD_ITERATIONS")
+                           + tuple(k for k in sot.NEW_KEYS if not k.startswith("DP_"))},
+            "DrivePredictor": {"ENABLED": s["DP_ENABLED"], "MAX_FORWARD_SPEED": s["DP_MAX_FORWARD_SPEED"],
+                               "MAX_STRAFE_SPEED": s["DP_MAX_STRAFE_SPEED"], "TIME_CONSTANT_SEC": s["DP_TIME_CONSTANT_SEC"]},
             "TurnPredictor": {"ENABLED": s["TP_ENABLED"], "LEAD_SEC": s["TP_LEAD_SEC"],
                               "MAX_TURN_RATE_DEG_PER_SEC": s["TP_MAX_TURN_RATE_DEG_PER_SEC"],
                               "TURN_TIME_CONSTANT_SEC": s["TP_TURN_TIME_CONSTANT_SEC"]},
@@ -1229,7 +1251,8 @@ class FakeRemoteRobot:
                     sim.mark = self.pending_marks.pop(0)
                 cmd, turn = self._controls()
                 before = sim.t
-                sim.step(cmd, turn, 150.0)
+                # Through the sticks' path (a spin) the robot logs the stick powers and predicts from them.
+                sim.step(cmd, turn, 150.0, powers=(0.0, 0.0) if self.stick else None)
                 row = sim.rows[-1]
                 row["rpm_target"] += self.trim_rpm
                 row["rpm"] += self.trim_rpm
@@ -1374,6 +1397,38 @@ def selftest(args):
         table = json.loads(robot.fields["ShotTables"]["SHOT_FLIGHT_TIME"])
         check("apply sets a value and a table column", done == 2 and robot.fields["ShotSolver"]["VELOCITY_LATENCY_SEC"] == 0.072
               and abs(table[0][1] - round(sot.DEFAULTS["SHOT_FLIGHT_TIME"][0][1] * 1.1, 3)) < 1e-9)
+        keep.write_text(json.dumps({"log": "x", "recommendations": [
+            {"cls": "DrivePredictor", "name": "TIME_CONSTANT_SEC", "old": 0.25, "new": 0.18, "why": "test", "confidence": "test"},
+            {"cls": "DrivePredictor", "name": "MAX_STRAFE_SPEED", "old": 70.0, "new": 62.5, "why": "test", "confidence": "test"}]}),
+            encoding="utf-8")
+        done = apply(link, True, folder, quiet)
+        check("apply sets DrivePredictor's numbers", done == 2 and robot.fields["DrivePredictor"]["TIME_CONSTANT_SEC"] == 0.18
+              and robot.fields["DrivePredictor"]["MAX_STRAFE_SPEED"] == 62.5)
+
+        print("old and new stream rows")
+        new_row = [float(i) for i in range(len(sot.COLUMNS))]
+        new_row[sot.COLUMNS.index("t_s")], old_row = 1.0, [float(i) for i in range(len(sot.OLD_COLUMNS))]
+        old_row[0] = 2.0
+        path = save_moveshot(meta_lines(link, "rows", "RED"), [new_row, old_row, [0.0] * 23], "rows", folder)
+        log = sot.read_log(path)
+        check("a capture keeps 22- and 26-column rows (not a 23), saved with 26 columns",
+              len(log["t_s"]) == 2 and log["new_columns"] and math.isnan(log["forward_power"][1])
+              and log["forward_power"][0] == new_row[sot.COLUMNS.index("forward_power")],
+              f"{len(log['t_s'])} rows")
+        check("a capture's settings have the new ShotSolver and DrivePredictor keys",
+              all(k in log["meta"] for k in ("MOTION_GATE", "WHEEL_BEHIND_RPM", "DP_TIME_CONSTANT_SEC")))
+        import remote_lut
+        col = remote_lut.COL
+        old_rows = []
+        for j in range(4):
+            r = [0.0] * len(sot.OLD_COLUMNS)
+            r[col["feeding"]], r[col["distance"]], r[col["rpm_target"]] = 1.0, 50.0, 3400.0
+            r[col["shots"]], r[col["rpm"]] = float(j // 2), 3390.0
+            old_rows.append(r)
+        record = remote_lut.volley_record(old_rows, {"x": 40.0, "y": 110.0, "h": 0.0}, (58.0, 87.25), 0.0,
+                                          {"lo": None, "hi": None, "step": 40, "marks": []})
+        check("lut reads 22-column rows from an older robot app", record["feeding_rows"] == 4 and record["shots"] == 1,
+              str(record)[:80])
 
         print("safety: a silent laptop")
         send(link, "drive 40 110 0 0.3", quiet)
@@ -1526,6 +1581,10 @@ def selftest_v2(check, folder):
 # ---------------------------------------------------------------- main
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "t2":
+        # transfer2 and the rail: tools/transfer2_tune.py's verbs (status, sweep, hold, balls, watch), same link flags.
+        import transfer2_tune
+        return transfer2_tune.main(sys.argv[2:])
     ap = argparse.ArgumentParser(
         description="Remote Tune from the laptop: drills, shooter autotune, the shot table, any command.",
         formatter_class=argparse.RawDescriptionHelpFormatter,

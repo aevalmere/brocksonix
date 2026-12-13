@@ -1,0 +1,582 @@
+{
+  "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
+  "formatVersion": 4,
+  "name": "mercury-auto",
+  "title": "* plsgivemetip auto",
+  "description": "Ghost Auto's start, then straight to the alliance-wall FLOWER, with Smart Auto's hive camera look on the preload and on the last shot, and no far FLOWER and no sweep. From the far red corner, drive to the FAR look spot and wait for the FAR cell to be seen up (until the last moment it could still cross, shoot and park): seen up, shoot the preload from the far stop; not seen, drive over to the audience-wall stop and shoot it there. Then drive to the alliance-wall FLOWER and take it, look at the AUDIENCE cell from its look spot, and shoot the last shot at whichever cell is up. The ParkGuard parks it on the alliance side, the near corner of the red LOADING ZONE, when time runs short.",
+  "alliance": "RED",
+  "start": {
+    "pose": {
+      "xIn": -64.88,
+      "yIn": 62.76,
+      "headingRad": 1.5708,
+      "provenance": "APPROX: waypoint cornerLeftIntakeToSideWall, field (5.87, 133.51, 90 deg): side on the red wall (Field.CENTER_TO_SIDE_WALL 5.87), intake front on the far wall (CENTER_TO_INTAKE_WALL 7.99). TODO(9) check the start on the field"
+    },
+    "holds": {
+      "pollen": 4
+    }
+  },
+  "steps": [
+    {
+      "id": "toFarLookFromStart",
+      "kind": "path",
+      "timeoutS": 4,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -12.75,
+            "yIn": 47.17,
+            "headingRad": 1.5708,
+            "provenance": "SET BY HAND: field (58, 117.92), the FAR look spot Smart Auto looks from: straight in front of the cell, centre on the first tile line from the far wall, 30.7 in from the cell; the camera reads the cell only from behind that line. TODO(8) check it reads from here"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 1.5708
+      },
+      "notes": "From the far start corner along the field to the FAR look spot, held at 90, intake first side-on like the other far drives."
+    },
+    {
+      "id": "settleAtStartLook",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 300
+      },
+      "notes": "Stopped on the look spot before the camera looks."
+    },
+    {
+      "id": "waitForFarCell",
+      "kind": "command",
+      "name": "waitForFarCellUp",
+      "args": {
+        "timeoutMs": 20000,
+        "crossSeconds": 6,
+        "shootSeconds": 2.5,
+        "parkSeconds": 5
+      },
+      "notes": "Before the preload: at the FAR look spot, waits for the FAR cell to be seen up (the partner's shot tips it); seen up ends it at once. It gives up (so afterStart crosses) when the time left is crossSeconds + shootSeconds + parkSeconds: the drive from this spot to the audience stop (5.6 s in the sim: the curve to the lane 4.1 s and the run along the wall 1.5 s, 6 with a cushion), the shot, and the park from there (4.1 s in the sim, 5 with the ParkGuard's margin). The look spot and both drives are fixed, so the numbers are written here, not estimated. timeoutMs 20000 is only a cap. Unlike a look it does NOT give up when the cell isn't seen (lookForFarCell ends after 0.5 s unseen). TODO(8) check the camera reads the cell from this spot; TODO(9) re-time the cross and park on the robot."
+    },
+    {
+      "id": "afterStart",
+      "kind": "branch",
+      "condition": "farCellUp",
+      "notes": "The preload is shot at the FAR cell only when the camera saw it up; otherwise it drives over to the audience-wall stop and shoots there. Both sides then drive to the alliance-wall FLOWER's line (28.34, 47.3, 180). No far FLOWER (the user's call, Dec 13 2026).",
+      "then": [
+        {
+          "id": "lookToShootStop",
+          "kind": "path",
+          "timeoutS": 2.5,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -12.75,
+                "yIn": 62.76,
+                "headingRad": 1.5707963267948966,
+                "provenance": "SET BY HAND: field (58, 133.51, 90 deg), Dec 13 2026 (the user's call: head-on with the FAR cell, the intake front flush on the far wall, 46.3 in from the cell; the shots were going left from the angled stop at x 30)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 1.5708
+          },
+          "notes": "FAR cell seen up: from the FAR look spot to the far shot stop by the far wall, held at 90."
+        },
+        {
+          "id": "settleForPreload",
+          "kind": "command",
+          "name": "settle",
+          "args": {
+            "timeoutMs": 1000
+          },
+          "notes": "On the shoot stop before the preload shot."
+        },
+        {
+          "id": "shootPreload",
+          "kind": "command",
+          "name": "shootPreload",
+          "timeoutS": 20,
+          "notes": "Fires the preload from the shoot stop, after the drive there. RobotCommands.shootPreload fires even if the beams read empty and waits up to PRELOAD_READY_TIMEOUT_MS 15 s for the wheel and turret; the 20 s timeout is a backstop."
+        },
+        {
+          "id": "toAllianceFlowerLine",
+          "kind": "path",
+          "timeoutS": 4,
+          "segments": [
+            {
+              "kind": "bezier",
+              "from": "current",
+              "control": [
+                {
+                  "xIn": -12.75,
+                  "yIn": 37.25,
+                  "provenance": "SET BY HAND: straight down x 58 off the far stop, clear of the far FLOWER"
+                },
+                {
+                  "xIn": -60.75,
+                  "yIn": 37.25,
+                  "provenance": "SET BY HAND: wide west, north of the HIVE frame, then down the west lane"
+                }
+              ],
+              "to": {
+                "xIn": -42.41,
+                "yIn": -23.45,
+                "headingRad": 3.141592653589793,
+                "provenance": "SET BY HAND: field (28.34, 47.3, 180 deg), IntakePoses.FLOWER_APPROACH 12 in out from flowerAllianceWall, on its line, 3 in further off the wall than IntakePoses (Dec 9 2026: 2 in after it started too close to the FLOWER, then 1 more)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "piecewise",
+            "ranges": [
+              {
+                "startT": 0,
+                "endT": 0.5,
+                "heading": {
+                  "mode": "constant",
+                  "headingRad": 1.5708
+                }
+              },
+              {
+                "startT": 0.5,
+                "endT": 0.9,
+                "heading": {
+                  "mode": "linear",
+                  "fromRad": 1.5708,
+                  "toRad": 3.1416
+                }
+              },
+              {
+                "startT": 0.9,
+                "endT": 1,
+                "heading": {
+                  "mode": "constant",
+                  "headingRad": 3.1416
+                }
+              }
+            ]
+          },
+          "notes": "Curve from the far shot stop down the left side to the alliance-wall FLOWER's line, ending level on y 47.3, 12 in out from the FLOWER, at heading 180 (held at 90 for the first half, then one steady turn). The far FLOWER is skipped (the user's call, Dec 13 2026)."
+        }
+      ],
+      "else": [
+        {
+          "id": "lookToAudienceStopForPreload",
+          "kind": "path",
+          "timeoutS": 5,
+          "segments": [
+            {
+              "kind": "bezier",
+              "from": "current",
+              "control": [
+                {
+                  "xIn": -40.75,
+                  "yIn": 47.17,
+                  "provenance": "SET BY HAND: field (30, 117.92): level out of the FAR look spot toward the red side first, clear of the HIVE frame"
+                },
+                {
+                  "xIn": -54.75,
+                  "yIn": 5.25,
+                  "provenance": "SET BY HAND: field (16, 76): audienceToFarStop's curve backward, west of the HIVE frame's base bar"
+                }
+              ],
+              "to": {
+                "xIn": -40.75,
+                "yIn": -64.38,
+                "headingRad": 3.141592653589793,
+                "provenance": "SET BY HAND: field (30, 6.37, 180 deg), the GARDEN lane by the audience wall (side 0.5 in off it); laneToAudienceStopPreload runs along the wall from here to the head-on stop"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "piecewise",
+            "ranges": [
+              {
+                "startT": 0,
+                "endT": 0.4,
+                "heading": {
+                  "mode": "tangentReversed"
+                }
+              },
+              {
+                "startT": 0.4,
+                "endT": 0.8,
+                "heading": {
+                  "mode": "linear",
+                  "fromRad": 1.153,
+                  "toRad": 3.1416
+                }
+              },
+              {
+                "startT": 0.8,
+                "endT": 1,
+                "heading": {
+                  "mode": "constant",
+                  "headingRad": 3.1416
+                }
+              }
+            ]
+          },
+          "notes": "FAR cell not seen up at the start: from the FAR look spot west, then down the red side to the audience wall shoot stop, turning to 180, for the preload."
+        },
+        {
+          "id": "laneToAudienceStopPreload",
+          "kind": "path",
+          "timeoutS": 2.5,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -12.75,
+                "yIn": -64.88,
+                "headingRad": 3.141592653589793,
+                "provenance": "SET BY HAND: field (58, 5.87, 180 deg), Dec 13 2026 (the user's call: head-on with the AUDIENCE cell, the side flush on the audience wall, 48.4 in from the cell, in the shot table's measured range)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 3.141592653589793
+          },
+          "notes": "From the lane's end along the audience wall to the head-on audience stop (58, 5.87), the side flush on the wall, held at 180."
+        },
+        {
+          "id": "settleForPreloadAudience",
+          "kind": "command",
+          "name": "settle",
+          "args": {
+            "timeoutMs": 1000
+          },
+          "notes": "On the audience stop before the preload shot."
+        },
+        {
+          "id": "shootPreloadAudience",
+          "kind": "command",
+          "name": "shootPreload",
+          "timeoutS": 20,
+          "notes": "Fires the preload at the AUDIENCE cell from the audience stop."
+        },
+        {
+          "id": "audienceToAllianceFlowerLine",
+          "kind": "path",
+          "timeoutS": 4,
+          "segments": [
+            {
+              "kind": "bezier",
+              "from": "current",
+              "control": [
+                {
+                  "xIn": -34.75,
+                  "yIn": -64.88,
+                  "provenance": "SET BY HAND: back out along the audience wall"
+                },
+                {
+                  "xIn": -37.75,
+                  "yIn": -23.45,
+                  "provenance": "SET BY HAND: on the FLOWER line, so the curve ends level"
+                }
+              ],
+              "to": {
+                "xIn": -42.41,
+                "yIn": -23.45,
+                "headingRad": 3.141592653589793,
+                "provenance": "SET BY HAND: field (28.34, 47.3, 180 deg), toAllianceFlowerLine's end: 12 in out from flowerAllianceWall, on its line"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 3.1416
+          },
+          "notes": "From the audience-side shot up to the alliance-wall FLOWER's line, 12 in out from it, no turning (180): toLastShot driven the other way."
+        }
+      ]
+    },
+    {
+      "id": "flowerDownAlliance",
+      "kind": "command",
+      "name": "flowerDown",
+      "notes": "Flower intake down at the end of the curve, 12 in out from the FLOWER, before the drive in."
+    },
+    {
+      "id": "waitFlowerDownAlliance",
+      "kind": "wait",
+      "seconds": 0.8,
+      "notes": "Time for the flower intake to drop all the way before the robot moves."
+    },
+    {
+      "id": "settleForAllianceFlower",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 500
+      },
+      "notes": "On the FLOWER's line at 180 before the drive in."
+    },
+    {
+      "id": "intoAllianceFlower",
+      "kind": "command",
+      "name": "pushTo",
+      "args": {
+        "x": 9.2,
+        "y": 47.3,
+        "headingDeg": 180,
+        "speed": 0.6,
+        "timeoutMs": 2500
+      },
+      "timeoutS": 3,
+      "notes": "Straight along y 47.3 into the alliance-wall FLOWER, intake first, flower intake already down. A pushTo command aimed at field (9.2, 47.3), 4.1 in past IntakePoses.flowerPose (further than it should need: halfway between 3 in and the wall itself, the user's call, Dec 12 2026), so the FLOWER stops it. Ends when the robot stops moving (stalled), on full storage, or after 2.5 s, and then holds where it is."
+    },
+    {
+      "id": "fillAtAllianceFlower",
+      "kind": "command",
+      "name": "waitUntilFull",
+      "args": {
+        "timeoutMs": 1000
+      },
+      "notes": "Waits for storage to fill, at most 1 s."
+    },
+    {
+      "id": "backOutAllianceFlower",
+      "kind": "path",
+      "timeoutS": 2,
+      "segments": [
+        {
+          "kind": "line",
+          "from": "current",
+          "to": {
+            "xIn": -41.41,
+            "yIn": -23.45,
+            "headingRad": 3.1416,
+            "provenance": "SET BY HAND: field (29.34, 47.3, 180 deg): straight back out of the FLOWER, 1 in past toAllianceFlowerLine's end (Zenith doesn't see pushTo move, and refuses a zero-length line)"
+          }
+        }
+      ],
+      "heading": {
+        "mode": "constant",
+        "headingRad": 3.1416
+      },
+      "notes": "Straight back out 12 in at 180 with the flower intake still down. It comes up only after this."
+    },
+    {
+      "id": "toAudienceLookWithFlowerUp",
+      "kind": "parallel",
+      "mode": "deadline",
+      "deadline": "toAudienceLookFromAllianceFlower",
+      "steps": [
+        {
+          "id": "toAudienceLookFromAllianceFlower",
+          "kind": "path",
+          "timeoutS": 3,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -12.75,
+                "yIn": -47.17,
+                "headingRad": 3.1416,
+                "provenance": "SET BY HAND: field (58, 23.58), the AUDIENCE look spot: straight in front of the cell (Field.RED_HIVE_X), centre on the first tile line from the audience wall, 30.7 in from the cell; the camera reads the cell only from behind that line (Dec 12 2026). TODO(8) check it reads from here"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 3.1416
+          },
+          "notes": "From the alliance FLOWER's back-out to the AUDIENCE look spot, held at 180."
+        },
+        {
+          "id": "flowerUpAlliance",
+          "kind": "command",
+          "name": "flowerUp",
+          "notes": "Raises the flower intake as the robot leaves the FLOWER."
+        }
+      ]
+    },
+    {
+      "id": "settleAtAudienceLookAgain",
+      "kind": "command",
+      "name": "settle",
+      "args": {
+        "timeoutMs": 300
+      },
+      "notes": "Stopped on the look spot before the camera looks."
+    },
+    {
+      "id": "lookAfterAllianceFlower",
+      "kind": "command",
+      "name": "lookForAudienceCell",
+      "args": {
+        "timeoutMs": 700,
+        "watchMs": 0
+      },
+      "notes": "Before afterAllianceFlower: is the AUDIENCE cell up (then FAR is down)? One look spot per cell, straight in front of it with the robot's centre on the tile-1 line; the turret is pre-aimed at the cell on the drive in (ShotStops counts a look as an aim stop). Seen: that cell is up. LOOK_MS (0.5 s) unseen: it is down and the other is up. At 1 s with neither, the up cell stays as it was."
+    },
+    {
+      "id": "afterAllianceFlower",
+      "kind": "branch",
+      "condition": "audienceCellUp",
+      "then": [
+        {
+          "id": "toLastShot",
+          "kind": "path",
+          "timeoutS": 2.5,
+          "segments": [
+            {
+              "kind": "line",
+              "from": "current",
+              "to": {
+                "xIn": -12.75,
+                "yIn": -64.88,
+                "headingRad": 3.141592653589793,
+                "provenance": "SET BY HAND: field (58, 5.87, 180 deg), Dec 13 2026 (the user's call: head-on with the AUDIENCE cell, the side flush on the audience wall, 48.4 in from the cell, in the shot table's measured range)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 3.1416
+          },
+          "notes": "From the AUDIENCE look spot down to Solo Auto's last shot spot on the GARDEN lane, held at 180, so the sweep starts straight along the wall."
+        },
+        {
+          "id": "settleForLastShot",
+          "kind": "command",
+          "name": "settle",
+          "args": {
+            "timeoutMs": 1000
+          },
+          "notes": "On the last shot's spot before shooting."
+        },
+        {
+          "id": "shootAllianceFlower",
+          "kind": "command",
+          "name": "shootAll",
+          "timeoutS": 9,
+          "notes": "Fires every stored ball. RobotCommands.shootAll ends itself: SHOOT_READY_TIMEOUT_MS 5 s to start feeding (the wheel spins up from rest at Start), then SHOOT_ALL_TIMEOUT_MS 3 s. The 9 s timeout is a backstop."
+        }
+      ],
+      "else": [
+        {
+          "id": "allianceFlowerToFarStop",
+          "kind": "path",
+          "timeoutS": 3.5,
+          "segments": [
+            {
+              "kind": "bezier",
+              "from": "current",
+              "control": [
+                {
+                  "xIn": -42.75,
+                  "yIn": -47.17,
+                  "provenance": "SET BY HAND: level west out of the AUDIENCE look spot onto the x 28 lane, west of the HIVE frame (its base bar starts at x 38.5)"
+                },
+                {
+                  "xIn": -42.75,
+                  "yIn": -0.75,
+                  "provenance": "SET BY HAND: straight up the lane"
+                }
+              ],
+              "to": {
+                "xIn": -42.75,
+                "yIn": 33.25,
+                "headingRad": 1.5707963267948966,
+                "provenance": "SET BY HAND: field (28, 104, 90 deg): north of the HIVE frame (it ends at y 95.5), the lane's end; the next step comes back east to the far stop"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "piecewise",
+            "ranges": [
+              {
+                "startT": 0,
+                "endT": 0.1,
+                "heading": {
+                  "mode": "constant",
+                  "headingRad": 3.141592653589793
+                }
+              },
+              {
+                "startT": 0.1,
+                "endT": 0.6,
+                "heading": {
+                  "mode": "linear",
+                  "fromRad": 3.141592653589793,
+                  "toRad": 1.5707963267948966
+                }
+              },
+              {
+                "startT": 0.6,
+                "endT": 1,
+                "heading": {
+                  "mode": "constant",
+                  "headingRad": 1.5707963267948966
+                }
+              }
+            ]
+          },
+          "notes": "AUDIENCE look spot to the far shot stop, first half: level out west, up the x 28 lane west of the HIVE frame, to north of it, turning 180 to 90. allianceFlowerToFarStopEnd then comes back east to the stop."
+        },
+        {
+          "id": "allianceFlowerToFarStopEnd",
+          "kind": "path",
+          "timeoutS": 3,
+          "segments": [
+            {
+              "kind": "bezier",
+              "from": "current",
+              "control": [
+                {
+                  "xIn": -30.75,
+                  "yIn": 35.25,
+                  "provenance": "SET BY HAND: back east north of the frame, below y 128 so the far FLOWER (x 44 to 50.7, y 136.6 up) stays clear"
+                },
+                {
+                  "xIn": -12.75,
+                  "yIn": 33.25,
+                  "provenance": "SET BY HAND: lined up on x 58 for the straight run into the stop"
+                }
+              ],
+              "to": {
+                "xIn": -12.75,
+                "yIn": 62.76,
+                "headingRad": 1.5707963267948966,
+                "provenance": "SET BY HAND: field (58, 133.51, 90 deg), Dec 13 2026 (the user's call: head-on with the FAR cell, the intake front flush on the far wall, 46.3 in from the cell; the shots were going left from the angled stop at x 30)"
+              }
+            }
+          ],
+          "heading": {
+            "mode": "constant",
+            "headingRad": 1.5707963267948966
+          },
+          "notes": "Second half of the AUDIENCE-to-far-stop drive: from the lane's end back east and up x 58 into the far stop, head-on with the FAR cell, held at 90."
+        },
+        {
+          "id": "settleForLastShotFar",
+          "kind": "command",
+          "name": "settle",
+          "args": {
+            "timeoutMs": 1000
+          },
+          "notes": "On the last shot's spot before shooting."
+        },
+        {
+          "id": "shootAllianceFlowerFar",
+          "kind": "command",
+          "name": "shootAll",
+          "timeoutS": 9,
+          "notes": "The alliance FLOWER's balls at the FAR cell."
+        }
+      ],
+      "notes": "The final check, after the alliance-wall FLOWER: the AUDIENCE cell seen up (or the FAR cell seen up first): last shot at the AUDIENCE cell from the audience-wall stop. Anything else, including nothing seen at all, drives over to the far stop (the user's call, Dec 13 2026: not seeing it means go score on the far side; the old branch tested farCellUp, which stays false while the camera hasn't read any HIVE tag, so it shot at the audience cell). No sweep; the ParkGuard parks from the side it is on."
+    }
+  ]
+}

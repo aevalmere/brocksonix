@@ -2,15 +2,15 @@
   "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
   "formatVersion": 4,
   "name": "smart-auto",
-  "title": "Smart Auto",
+  "title": "* soloplswork auto",
   "description": "Solo Auto's paths and order (start, preload, GARDEN with pushTo flush on the wall, far-wall FLOWER, alliance-wall FLOWER, sweep), with the hive camera choosing the side of every shot after the preload. After each pickup (the GARDEN and both FLOWERS) it drives to a look spot straight in front of a cell with its centre on the tile-1 line (AUDIENCE (58, 23.58), FAR (58, 117.92)), the turret pre-aimed, looks, and shoots at whichever cell is up: the audience wall stop (30, 6.37, 180) or Solo Auto's far stop (30, 132.5, 90). The sweep is optional: the ParkGuard cuts it when time runs short. Nothing seen: Solo Auto's side every time (far, far, audience). Both sides of every branch end where Solo Auto's next step starts.",
   "alliance": "RED",
   "start": {
     "pose": {
-      "xIn": -15.59,
+      "xIn": -29.3,
       "yIn": -64.88,
       "headingRad": 3.1416,
-      "provenance": "APPROX: front (intake) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 plus AgateFlow ROBOT_FRONT 7.99 = 55.16; side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (55.16, 5.87, 180 deg). TODO(9) measure on the field"
+      "provenance": "APPROX: back (chassis) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 minus AgateFlow ROBOT_BACK 5.72 = 41.45, facing 180 (the intake toward the red wall; before Dec 13 2026 the front edge was on the line, x 55.16); side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (41.45, 5.87, 180 deg). 51.1 in from the AUDIENCE cell, 19 deg off its front. TODO(9) measure on the field"
     },
     "holds": {
       "pollen": 4
@@ -148,7 +148,7 @@
           "notes": "The same line to the red wall again, after the second back-up."
         }
       ],
-      "otherwise": [],
+      "else": [],
       "notes": "Only if gardenAgain ended stuck (not at the wall, not full): one more bounce back and in."
     },
     {
@@ -321,7 +321,7 @@
           "notes": "From the audience-side shot up the left side to the far-wall FLOWER's shoot stop, where the flower intake goes down: gardenToShootStop's curve started from the audience stop. Holds 180 until it is clear of the audience wall, turns clockwise onto the curve, ends at 90 on the FLOWER's centre line. Coasts to its stop (TeamZenithRobot.COAST_STOP_STEPS)."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "gardenToShootStop",
           "kind": "path",
@@ -659,7 +659,7 @@
           "notes": "From the audience-side shot up to the alliance-wall FLOWER's line, 12 in out from it, no turning (180): toLastShot driven the other way."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "farFlowerToShootStop",
           "kind": "path",
@@ -1105,7 +1105,7 @@
           "notes": "Along the far wall to the red corner, intake first. Ends next to the red LOADING ZONE, where the auto parks. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "toLastShot",
           "kind": "path",

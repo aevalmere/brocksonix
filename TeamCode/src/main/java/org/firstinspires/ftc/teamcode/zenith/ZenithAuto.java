@@ -19,7 +19,8 @@ import java.util.Map;
  * writes one small subclass per auto file that names the file and TeamZenithRobot.
  * Zenith's AutoFromFile reads the file and runs it; this class adds what our autos need:
  *
- * - The alliance is picked in init with AllianceSelector, like in every match OpMode.
+ * - The alliance is picked in init with AllianceSelector, like in every match OpMode: AUTO from the
+ *   HIVE tags the camera sees (D-pad up sets it by hand instead).
  *   Zenith flips the routine for blue when it builds it, at init, so picking the
  *   other alliance builds it again. The Robot is built once and kept.
  * - alliance() moves every pose in the file onto our Pedro field (ZenithFrame) and
@@ -63,6 +64,14 @@ public abstract class ZenithAuto extends AutoFromFile {
     }
 
     /**
+     * A locked-turret auto (opmodes/auto/locked): the same auto file, but the turret stays at the back
+     * (TurretCooked.lockDeg()) and the robot turns onto each shot and look instead (LockedTurret).
+     */
+    protected boolean turretLocked() {
+        return false;
+    }
+
+    /**
      * Whether this auto parks with a ParkGuard. The headless sim turns it off: AgateFlow
      * plans on a thread of its own, which the sim doesn't allow.
      */
@@ -78,6 +87,20 @@ public abstract class ZenithAuto extends AutoFromFile {
     /** The waypoint in autos/waypoints.json that names this auto's park pose. */
     String parkWaypointName() {
         return "park-" + autoName();
+    }
+
+    /**
+     * An optional second park pose, the waypoint "park-<auto>-audience": the near corner of the red
+     * LOADING ZONE, for an auto that can end on either side. The ParkGuard parks at the nearer of
+     * the two. Null when the file has none (or can't be read: loadParkPose says so).
+     */
+    Pose loadAudienceParkPose() {
+        try {
+            Pose filePose = AutoFile.loadWaypoints(autoSource()).get(parkWaypointName() + "-audience");
+            return filePose == null ? null : ZenithFrame.toPedro(filePose);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** Why loadParkPose() gave null, for telemetry. */
@@ -120,11 +143,15 @@ public abstract class ZenithAuto extends AutoFromFile {
     @Override
     public void runOpMode() throws InterruptedException {
         try {
-            AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2);
+            // AUTO: the alliance follows the HIVE tags the camera sees in init, until D-pad up.
+            AllianceSelector allianceSelector = new AllianceSelector(gamepad1, gamepad2)
+                    .fromTags(() -> sharedRobot().hiveCamera.allianceSeen());
             initialize();
             Alliance builtFor = RobotState.alliance;
 
             while (opModeInInit()) {
+                // Nothing else updates the camera in init (Robot.update() runs from Start).
+                sharedRobot().hiveCamera.update(RobotState.alliance);
                 allianceSelector.update(telemetry);
                 if (RobotState.alliance != builtFor) {
                     // A fast rebuild: the file is read again, the hardware isn't.
@@ -134,6 +161,7 @@ public abstract class ZenithAuto extends AutoFromFile {
                 if (RobotState.alliance == null) {
                     telemetry.addLine("!! PICK AN ALLIANCE (D-pad up). Auto does nothing without one.");
                 }
+                if (turretLocked()) telemetry.addLine("LOCKED TURRET: the turret stays at the back, the robot turns to aim.");
                 if (!parkPoseProblem.isEmpty()) telemetry.addLine("!! " + parkPoseProblem + ": it won't park.");
                 // Adds the file's name and any Zenith warnings, then sends the telemetry.
                 initialize_loop();

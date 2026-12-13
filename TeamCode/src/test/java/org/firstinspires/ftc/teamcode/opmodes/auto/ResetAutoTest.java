@@ -10,7 +10,7 @@ import org.junit.Test;
 
 /** When the Reset auto agrees to drive (ResetAuto.problem). */
 public class ResetAutoTest {
-    private static final Pose START = new Pose(55.16, 5.87, Math.PI);
+    private static final Pose START = new Pose(41.45, 5.87, Math.PI);
     private static final Pose PARKED = new Pose(12.9, 90.7, Math.PI / 2);
 
     @Test

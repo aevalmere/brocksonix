@@ -2,15 +2,15 @@
   "$schema": "https://libraries.horizon36596.org/zenith/schema/v1/auto.json",
   "formatVersion": 4,
   "name": "smart-path-only-far-flower-shot-from-audience-wall",
-  "title": "Smart Path Only 2 - far-wall FLOWER load shot from AUDIENCE wall",
+  "title": "Path Only - soloplswork 2 - far-wall FLOWER load shot from AUDIENCE wall",
   "description": "Drive-only test of Smart Auto's second branch taken the missed-tip way: after the far-wall FLOWER it drives farStopToAudienceStop down to the audience-side shoot stop, waits a shot's length, then audienceToAllianceFlowerLine up to the alliance-wall FLOWER. Everything else is Solo Auto's plan. No commands: each is a wait of about its real length, no path ends early, and the robot powers only the drivetrain (Robot.driveOnly).",
   "alliance": "RED",
   "start": {
     "pose": {
-      "xIn": -15.59,
+      "xIn": -29.3,
       "yIn": -64.88,
       "headingRad": 3.1416,
-      "provenance": "APPROX: front (intake) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 plus AgateFlow ROBOT_FRONT 7.99 = 55.16; side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (55.16, 5.87, 180 deg). TODO(9) measure on the field"
+      "provenance": "APPROX: back (chassis) edge on the 2nd tile line, x = 141.5 / 6 = 47.17 minus AgateFlow ROBOT_BACK 5.72 = 41.45, facing 180 (the intake toward the red wall; before Dec 13 2026 the front edge was on the line, x 55.16); side on the audience wall, Field.CENTER_TO_SIDE_WALL 5.87; field (41.45, 5.87, 180 deg). 51.1 in from the AUDIENCE cell, 19 deg off its front. TODO(9) measure on the field"
     },
     "holds": {
       "pollen": 4

@@ -56,6 +56,11 @@ import java.util.Locale;
  * and a time limit; it ends holding its end pose (RobotCommands.follow holds if it is cut short).
  *
  * The wheel, the shot and auto's commands (see RemoteCommand for the exact words):
+ * - rail intake|transfer|transfer2 p, rail rpm r, rail off|release: the laptop sets the rail's powers through
+ *   Robot's seam (Robot.railOverride), for tuning transfer2 and the feed powers with the whole robot built.
+ *   Clipped to MAX_RAIL_POWER / MAX_RAIL_RPM; nothing fires while the laptop has the rail. transfer2 jammed
+ *   (over 0.5 power, under RAIL_STALL_RPM for RAIL_STALL_SEC) zeroes the rail and refuses more until
+ *   "rail release". Released by stop, the kill, silence and a lost link like the wheel. Streams "t" rows.
  * - wheel power|target|off|release|phase: the laptop runs the flywheel through Robot's seam
  *   (Robot.wheelOverride), so tools/remote_tune.py tunes the shooter with the whole robot built,
  *   the way Shooter Tune's "cmd power/target/off/phase" do. Values clip to MAX_WHEEL_POWER and
@@ -151,6 +156,10 @@ public class RemoteTune extends LinearOpMode {
     public static double MAX_WHEEL_POWER = 1.0;
     /** "wheel target": the highest RPM the laptop may ask for (Shooter Tune's MAX_REMOTE_RPM). */
     public static double MAX_WHEEL_RPM = 4500;
+    /** "rail": the most power, either way, the laptop may ask for on the intake, transfer or transfer2. */
+    public static double MAX_RAIL_POWER = 1.0;
+    /** "rail rpm": the highest transfer2 closed-loop RPM the laptop may ask for (a loaded one tops out near 3000). */
+    public static double MAX_RAIL_RPM = 3000;
 
     /** FENCE_MARGIN_IN is never used below this, inches. */
     private static final double FENCE_FLOOR_IN = 2;
@@ -197,6 +206,8 @@ public class RemoteTune extends LinearOpMode {
      * wheel with a dead encoder; "wheel release", stop, the kill and silence clear it.
      */
     private String wheelProblem = null;
+    /** Why the stall guard cut the laptop's rail (Robot.railOverrideProblem), or null. While set, rail commands are refused until "rail release". */
+    private String railProblem = null;
     /** Where the laptop's last drive, turn or backUp ends: what "run settle" waits to reach. */
     private Pose lastDriveEnd = null;
     private double lastLoopMs = 0;
@@ -222,6 +233,19 @@ public class RemoteTune extends LinearOpMode {
             @Override
             public void appendRow(StringBuilder line) {
                 robot.appendMoveShotRow(line);
+            }
+        });
+        // "t" rows for tools/transfer2_tune.py: t_s,wheel_target_rpm,wheel_rpm,t2_target_rpm,t2_rpm,t2_power,volts,rail,wheel_on
+        // (rail: 1 while a burst feeds or the laptop has the rail; transfer2's power is signed, toward the shooter positive).
+        final ElapsedTime streamClock = new ElapsedTime();
+        link.addRowSource("t", new TuneLink.RowSource() {
+            @Override
+            public void appendRow(StringBuilder line) {
+                line.append(String.format(Locale.US, "%.4f,%.1f,%.1f,%.1f,%.1f,%.4f,%.3f,%d,%d",
+                        streamClock.seconds(), robot.shooter.effectiveTargetRpm(), robot.shooter.rpm(), robot.transfer.target2(),
+                        robot.transfer.rpm2(), robot.transfer.power2(), robot.voltage.get(),
+                        robot.isFeeding() || robot.railOverride == Robot.RailOverride.ON ? 1 : 0,
+                        robot.shooter.effectiveTargetRpm() > 0 ? 1 : 0));
             }
         });
         link.setCommandListener(new TuneLink.CommandListener() {
@@ -261,6 +285,7 @@ public class RemoteTune extends LinearOpMode {
                 lastLoopMs = loopMs;
 
                 safetyChecks();
+                MainTeleOp.applyTurretArc(robot);
                 if (driverDriving) MainTeleOp.driverOne(robot, gamepad1);
                 else MainTeleOp.driverOneButtons(robot, gamepad1);
                 spinStep();
@@ -280,6 +305,11 @@ public class RemoteTune extends LinearOpMode {
                     wheelProblem = robot.wheelOverrideProblem;
                     note = "err " + wheelProblem;
                     robot.wheelOverrideProblem = null;
+                }
+                if (robot.railOverrideProblem != null) {
+                    railProblem = robot.railOverrideProblem;
+                    note = "err " + railProblem;
+                    robot.railOverrideProblem = null;
                 }
 
                 if (sinceTelemetry.milliseconds() >= MainTeleOp.TELEMETRY_INTERVAL_MS) {
@@ -338,15 +368,16 @@ public class RemoteTune extends LinearOpMode {
         }
         boolean silent = !link.isConnected() || link.secondsSinceLastLine() > REMOTE_TIMEOUT_SEC;
         if (silent && (isMoving() || remoteFire || !robot.intakePaused || task != null
-                || robot.wheelOverride != Robot.WheelOverride.NONE || remoteUnjam || remoteZoneFire)) {
+                || robot.wheelOverride != Robot.WheelOverride.NONE || robot.railOverride != Robot.RailOverride.NONE
+                || remoteUnjam || remoteZoneFire)) {
             cancelTask();
             cancelAndHold("");
             remoteFire = false;
             robot.intakePaused = true;
             releaseLaptopSwitches(false);
             note = link.isConnected()
-                    ? String.format(Locale.US, "nothing from the laptop for %.1f s: holding, fire, intake, unjam and task off, wheel back to the robot", REMOTE_TIMEOUT_SEC)
-                    : "laptop disconnected: holding, fire, intake, unjam and task off, wheel back to the robot";
+                    ? String.format(Locale.US, "nothing from the laptop for %.1f s: holding, fire, intake, unjam and task off, wheel and rail back to the robot", REMOTE_TIMEOUT_SEC)
+                    : "laptop disconnected: holding, fire, intake, unjam and task off, wheel and rail back to the robot";
         }
 
         // Has the laptop's task ended (finished, or its time limit)?
@@ -429,6 +460,19 @@ public class RemoteTune extends LinearOpMode {
             note = "laptop: wheel off (coasting)";
             return "ok off";
         }
+        if (c.kind == RemoteCommand.Kind.RAIL && c.word.equals("off")) {
+            robot.railIntakePower = 0;
+            robot.railTransferPower = 0;
+            robot.railTransfer2Power = 0;
+            robot.railTransfer2Rpm = Double.NaN;
+            note = "laptop: rail off (still the laptop's)";
+            return "ok rail off";
+        }
+        if (c.kind == RemoteCommand.Kind.RAIL && c.word.equals("release")) {
+            releaseRail();
+            note = "laptop: rail back to the robot's own logic";
+            return "ok rail release";
+        }
         if (c.kind == RemoteCommand.Kind.WHEEL && c.word.equals("release")) {
             releaseWheel();
             note = "laptop: wheel back to the robot's own logic";
@@ -505,6 +549,31 @@ public class RemoteTune extends LinearOpMode {
                     robot.wheelOverrideRpm = clipped;
                     note = String.format(Locale.US, "laptop: wheel closed loop at %.0f RPM (nothing fires)", clipped);
                 }
+                return RemoteCommand.clipReply(c.word, c.value, clipped);
+            }
+            case RAIL: {
+                if (railProblem != null) return "err " + railProblem;
+                boolean rpm = c.word.equals("rpm");
+                double limit = rpm ? MAX_RAIL_RPM : MAX_RAIL_POWER;
+                double clipped = rpm ? RemoteCommand.clip(c.value, limit) : Math.max(-limit, Math.min(limit, c.value));
+                robot.railOverrideProblem = null;
+                robot.railOverride = Robot.RailOverride.ON;
+                switch (c.word) {
+                    case "intake":
+                        robot.railIntakePower = clipped;
+                        break;
+                    case "transfer":
+                        robot.railTransferPower = clipped;
+                        break;
+                    case "transfer2":
+                        robot.railTransfer2Power = clipped;
+                        robot.railTransfer2Rpm = Double.NaN;
+                        break;
+                    default:
+                        robot.railTransfer2Rpm = clipped;
+                        break;
+                }
+                note = "laptop: rail " + railText() + " (nothing fires)";
                 return RemoteCommand.clipReply(c.word, c.value, clipped);
             }
             case ZONEFIRE:
@@ -648,6 +717,24 @@ public class RemoteTune extends LinearOpMode {
         taskDrives = false;
     }
 
+    /** The rail goes back to Robot's own logic. */
+    private void releaseRail() {
+        robot.railOverride = Robot.RailOverride.NONE;
+        robot.railIntakePower = 0;
+        robot.railTransferPower = 0;
+        robot.railTransfer2Power = 0;
+        robot.railTransfer2Rpm = Double.NaN;
+        railProblem = null;
+    }
+
+    /** status's rail: ROBOT (Robot's own logic) or the laptop's powers. */
+    private String railText() {
+        if (robot.railOverride == Robot.RailOverride.NONE) return "ROBOT";
+        return String.format(Locale.US, "intake %.2f, transfer %.2f, transfer2 %s", robot.railIntakePower, robot.railTransferPower,
+                Double.isNaN(robot.railTransfer2Rpm) ? String.format(Locale.US, "%.2f", robot.railTransfer2Power)
+                        : String.format(Locale.US, "%.0f RPM", robot.railTransfer2Rpm));
+    }
+
     /** The wheel goes back to Robot's own logic, and the log's phase column to 0. */
     private void releaseWheel() {
         robot.wheelOverride = Robot.WheelOverride.NONE;
@@ -661,6 +748,7 @@ public class RemoteTune extends LinearOpMode {
      */
     private void releaseLaptopSwitches(boolean zoneFireToo) {
         releaseWheel();
+        releaseRail();
         remoteUnjam = false;
         if (zoneFireToo || remoteZoneFire) robot.zoneFire = false;
         remoteZoneFire = false;
@@ -850,7 +938,7 @@ public class RemoteTune extends LinearOpMode {
                         + "started=%d armed=%d fire_armed=%d fire=%d intake=%d flower=%d killed=%d driver=%d "
                         + "alliance=%s cell=%s goal_x=%.2f goal_y=%.2f margin=%.1f max_speed=%.2f "
                         + "dist=%.2f rpm_target=%.1f rpm=%.1f rpm_trim=%.1f turret_trim=%.2f table_rpm=%.1f aimed=%d "
-                        + "wheel_ready=%d feeding=%d shots=%d balls=%d volts=%.2f wheel=%s zonefire=%d upcell=%s "
+                        + "wheel_ready=%d feeding=%d shots=%d balls=%d volts=%.2f wheel=%s zonefire=%d upcell=%s rail=%s "
                         + "task=%s last_task=%s loop_ms=%.1f note=%s",
                 p.x(), p.y(), Math.toDegrees(p.heading()), v.vx, v.vy, Math.toDegrees(v.omega), motion, busy ? 1 : 0,
                 f.following() ? f.remainingDistance() : 0.0, robot.canFire() ? 1 : 0, isBad(p) ? 1 : 0,
@@ -860,7 +948,7 @@ public class RemoteTune extends LinearOpMode {
                 dist, robot.shooter.effectiveTargetRpm(), robot.shooter.rpm(), robot.shooter.trimRpm(), robot.turret.trimDeg(),
                 tableRpm, robot.isAimed() ? 1 : 0, robot.wheelReady() ? 1 : 0, robot.isFeeding() ? 1 : 0, robot.shotsFired(),
                 balls(), robot.voltage.get(), wheelText(), robot.zoneFire ? 1 : 0,
-                robot.upCell != null ? robot.upCell.name() : "none", taskName != null ? taskName : "none", lastTask,
+                robot.upCell != null ? robot.upCell.name() : "none", robot.railOverride == Robot.RailOverride.NONE ? "ROBOT" : "LAPTOP", taskName != null ? taskName : "none", lastTask,
                 lastLoopMs, note);
     }
 
@@ -898,6 +986,7 @@ public class RemoteTune extends LinearOpMode {
         screen.addData("Intake", robot.intakePaused ? "off" : "on");
         screen.addData("Wheel", "%s, %.0f / %.0f RPM, trim %+.0f RPM, turret trim %+.1f deg", wheelText(),
                 robot.shooter.rpm(), robot.shooter.effectiveTargetRpm(), robot.shooter.trimRpm(), robot.turret.trimDeg());
+        screen.addData("Rail", "%s, transfer2 %.0f RPM (power %.2f)", railText(), robot.transfer.rpm2(), robot.transfer.power2());
         screen.addData("Task", "%s (last: %s)", taskName != null ? taskName : "none", lastTask);
         screen.addData("Shot", robot.shotStatus());
         screen.addLine(MARK_MAP);

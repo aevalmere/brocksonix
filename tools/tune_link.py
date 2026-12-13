@@ -70,7 +70,7 @@ class LinkError(Exception):
 class Link:
     """One connection to a robot's TuneLink. Replies ("ok ..." or "err ...") are matched to requests in
     order. Stream rows are kept apart: "d ..." shooter rows in latest/capture, "m ..." move shot rows
-    (Remote Tune) in latest_m/capture_m; any other line is skipped, so a newer robot's new row types
+    (Remote Tune) in latest_m/capture_m, "t ..." transfer2 rows (Shooter Test) in latest_t/capture_t; any other line is skipped, so a newer robot's new row types
     can't be mistaken for replies. A thread pings so the robot's REMOTE_TIMEOUT_SEC never runs out."""
 
     def __init__(self, host, port, connect_timeout=5.0):
@@ -94,6 +94,8 @@ class Link:
         self.rows_seen = 0
         self.capture_m = None           # list of move shot rows while capturing
         self.latest_m = None            # the newest move shot row, as floats
+        self.capture_t = None           # list of transfer2 rows (Shooter Test) while capturing
+        self.latest_t = None            # the newest transfer2 row, as floats
         self.last_sent = time.monotonic()
         self.ping_error = None
         threading.Thread(target=self._read, daemon=True).start()
@@ -120,6 +122,14 @@ class Link:
                     self.latest_m = row
                     if self.capture_m is not None:
                         self.capture_m.append(row)
+                elif line.startswith("t "):
+                    try:
+                        row = [float(x) for x in line[2:].split(",")]
+                    except ValueError:
+                        continue
+                    self.latest_t = row
+                    if self.capture_t is not None:
+                        self.capture_t.append(row)
                 elif line.startswith("ok") or line.startswith("err"):
                     self.replies.put(line)
         except OSError:

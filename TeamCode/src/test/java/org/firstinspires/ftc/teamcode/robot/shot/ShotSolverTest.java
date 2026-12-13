@@ -1,8 +1,11 @@
 package org.firstinspires.ftc.teamcode.robot.shot;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
 
@@ -18,7 +21,10 @@ import org.junit.Test;
  * ShotSolver: with PREDICT off the shot is the plain static one (and LEAD's aim point)
  * from where the robot is now, with PREDICT on a robot braking to a stop gets no lead
  * the wrong way, and the turret aims from the turret's horizon while the distance and
- * LEAD use the ball's release.
+ * LEAD use the ball's release, each with the virtual goal of its own moment. A standing robot
+ * gets the plain shot whatever its readings say, the motion gate holds a shot the robot moves
+ * too hard for (and never a standing one), and in TeleOp the sticks tell PREDICT about a brake
+ * before the velocity shows it.
  */
 public class ShotSolverTest {
     private static final double EPS = 1e-9;
@@ -31,6 +37,9 @@ public class ShotSolverTest {
     private int leadIterations;
     private double[][] shotFlightTime, shotFeedPower, shotRpm;
     private double minDistance, maxDistance, aimShift;
+    private boolean motionGate, driveEnabled;
+    private double flightTimeScale, stillSpeed, stillTurn, turnRateFilter, flightTimeError, timingError, maxMiss, wheelLag, wheelBehind;
+    private double driveForward, driveStrafe, driveTau;
 
     @Before
     public void remember() {
@@ -50,6 +59,20 @@ public class ShotSolverTest {
         minDistance = ShotTables.SHOT_MIN_DISTANCE;
         maxDistance = ShotTables.SHOT_MAX_DISTANCE;
         aimShift = ShotTables.AIM_SHIFT_IN;
+        motionGate = ShotSolver.MOTION_GATE;
+        flightTimeScale = ShotSolver.FLIGHT_TIME_SCALE;
+        stillSpeed = ShotSolver.STILL_SPEED;
+        stillTurn = ShotSolver.STILL_TURN_DEG_PER_SEC;
+        turnRateFilter = ShotSolver.TURN_RATE_FILTER;
+        flightTimeError = ShotSolver.FLIGHT_TIME_ERROR;
+        timingError = ShotSolver.TIMING_ERROR_SEC;
+        maxMiss = ShotSolver.MAX_MOTION_MISS_IN;
+        wheelLag = ShotSolver.WHEEL_LAG_SEC;
+        wheelBehind = ShotSolver.WHEEL_BEHIND_RPM;
+        driveEnabled = DrivePredictor.ENABLED;
+        driveForward = DrivePredictor.MAX_FORWARD_SPEED;
+        driveStrafe = DrivePredictor.MAX_STRAFE_SPEED;
+        driveTau = DrivePredictor.TIME_CONSTANT_SEC;
 
         // Our own numbers, so these tests don't change when ShotTables is tuned.
         ShotTables.SHOT_RPM = new double[][]{{20, 2000}, {60, 2800}, {120, 4000}};
@@ -70,6 +93,20 @@ public class ShotSolverTest {
         ShotSolver.MAX_ACCEL = 200;
         ShotSolver.MAX_ANGULAR_ACCEL = 20;
         ShotSolver.LEAD_ITERATIONS = 3;
+        ShotSolver.MOTION_GATE = true;
+        ShotSolver.FLIGHT_TIME_SCALE = 1;
+        ShotSolver.STILL_SPEED = 2.5;
+        ShotSolver.STILL_TURN_DEG_PER_SEC = 15;
+        ShotSolver.TURN_RATE_FILTER = 0.5;
+        ShotSolver.FLIGHT_TIME_ERROR = 0.15;
+        ShotSolver.TIMING_ERROR_SEC = 0.03;
+        ShotSolver.MAX_MOTION_MISS_IN = 4;
+        ShotSolver.WHEEL_LAG_SEC = 0.15;
+        ShotSolver.WHEEL_BEHIND_RPM = 150;
+        DrivePredictor.ENABLED = true;
+        DrivePredictor.MAX_FORWARD_SPEED = 85;
+        DrivePredictor.MAX_STRAFE_SPEED = 70;
+        DrivePredictor.TIME_CONSTANT_SEC = 0.25;
     }
 
     @After
@@ -90,6 +127,20 @@ public class ShotSolverTest {
         ShotTables.SHOT_MIN_DISTANCE = minDistance;
         ShotTables.SHOT_MAX_DISTANCE = maxDistance;
         ShotTables.AIM_SHIFT_IN = aimShift;
+        ShotSolver.MOTION_GATE = motionGate;
+        ShotSolver.FLIGHT_TIME_SCALE = flightTimeScale;
+        ShotSolver.STILL_SPEED = stillSpeed;
+        ShotSolver.STILL_TURN_DEG_PER_SEC = stillTurn;
+        ShotSolver.TURN_RATE_FILTER = turnRateFilter;
+        ShotSolver.FLIGHT_TIME_ERROR = flightTimeError;
+        ShotSolver.TIMING_ERROR_SEC = timingError;
+        ShotSolver.MAX_MOTION_MISS_IN = maxMiss;
+        ShotSolver.WHEEL_LAG_SEC = wheelLag;
+        ShotSolver.WHEEL_BEHIND_RPM = wheelBehind;
+        DrivePredictor.ENABLED = driveEnabled;
+        DrivePredictor.MAX_FORWARD_SPEED = driveForward;
+        DrivePredictor.MAX_STRAFE_SPEED = driveStrafe;
+        DrivePredictor.TIME_CONSTANT_SEC = driveTau;
     }
 
     @Test
@@ -270,12 +321,210 @@ public class ShotSolverTest {
         double releaseY = 30 + 118 * 0.03 + 50 * 0.03 * 0.03;
         // LEAD with the velocity at release.
         double aimY = 90 - 121 * FLIGHT_TIME;
-        // The turret: y = 30 + 118 * 0.08 + 50 * 0.08².
+        // The turret: y = 30 + 118 * 0.08 + 50 * 0.08², and its own virtual goal, for the
+        // velocity at its own moment: 118 + 100 * 0.08 = 126 in/s.
         double turretY = 30 + 118 * 0.08 + 50 * 0.08 * 0.08;
+        double turretAimY = 90 - 126 * FLIGHT_TIME;
         // The smoothed estimate is a hair under 100 after 51 loops.
         double tolerance = 1e-5;
         assertEquals(Math.hypot(80, aimY - releaseY), s.distance, tolerance);
         assertEquals(Math.hypot(80, 90 - releaseY), s.targetDistance, tolerance);
-        assertEquals(turretDeg(20, turretY, 0, 100, aimY), s.turretDeg, tolerance);
+        assertEquals(turretDeg(20, turretY, 0, 100, turretAimY), s.turretDeg, tolerance);
+    }
+
+    @Test
+    public void aStandingRobotGetsThePlainShotWhateverItsReadingsSay() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        ShotSolver solver = new ShotSolver();
+        Pose robot = new Pose(30, 40, 0.3);
+        Pose target = new Pose(110, 100, 0);
+        ShotSolution plain = solver.solveStill(robot, target);
+        assertEquals(100, plain.distance, EPS);
+
+        // What a standing robot read in the Dec 10 2026 logs: up to 1.5 in/s, and a turn rate
+        // that jumps by 0.2 rad/s and more from loop to loop.
+        double[][] readings = {{1.2, -0.8, 0.2}, {-1.0, 0.5, -0.24}, {0.3, 1.4, 0.1}, {-1.4, -0.3, -0.2}};
+        for (int i = 0; i < 40; i++) {
+            double[] r = readings[i % readings.length];
+            ShotSolution s = solver.solve(robot, new Velocity(r[0], r[1], r[2]), target, i * DT);
+            assertEquals("loop " + i, plain.turretDeg, s.turretDeg, EPS);
+            assertEquals("loop " + i, plain.distance, s.distance, EPS);
+            assertEquals("loop " + i, plain.rpm, s.rpm, EPS);
+            assertEquals("loop " + i, 0, s.motionMissIn, EPS);
+            assertTrue("loop " + i, s.steady);
+        }
+    }
+
+    @Test
+    public void aRobotThatJustBrakedIsNotLedBackwardWhileItStillTurns() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        ShotSolver.VELOCITY_LATENCY_SEC = 0;
+        ShotSolver solver = new ShotSolver();
+        // Along x toward the target, so a lead shows as the virtual goal being nearer than the target.
+        Pose robot = new Pose(20, 0, 0);
+        Pose target = new Pose(100, 0, 0);
+        // A hard brake from 60 in/s (3 in/s less every loop, 150 in/s^2) down to 2 in/s, still turning 0.5 rad/s.
+        ShotSolution s = null;
+        int loop = 0;
+        for (double v = 60; v > 2; v -= 3) s = solver.solve(robot, new Velocity(v, 0, 0.5), target, loop++ * DT);
+        // Under STILL_SPEED the speed counts as 0, but the braking acceleration is still in the
+        // estimate. It must not carry the stopped robot backward: no lead either way.
+        for (int i = 0; i < 10; i++) {
+            s = solver.solve(robot, new Velocity(2, 0, 0.5), target, loop++ * DT);
+            assertEquals("loop " + i, 0, s.targetDistance - s.distance, EPS);
+            assertEquals("loop " + i, 80, s.distance, EPS);
+        }
+    }
+
+    @Test
+    public void solveStillLeavesTheMotionEstimatesAlone() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        Pose robot = new Pose(20, 30, 0);
+        Pose target = new Pose(100, 90, 0);
+        ShotSolver solver = new ShotSolver();
+        ShotSolver same = new ShotSolver();
+        for (int i = 0; i <= 50; i++) {
+            Velocity velocity = new Velocity(0, 10 + 2 * i, 0);
+            ShotSolution a = solver.solve(robot, velocity, target, i * DT);
+            // Auto's preset asks for a shot from somewhere else in between.
+            solver.solveStill(new Pose(60, 20, 1), target);
+            ShotSolution b = same.solve(robot, velocity, target, i * DT);
+            assertEquals("loop " + i, b.turretDeg, a.turretDeg, EPS);
+            assertEquals("loop " + i, b.distance, a.distance, EPS);
+        }
+    }
+
+    @Test
+    public void flightTimeScaleStretchesTheLead() {
+        ShotSolver.LEAD = true;
+        Pose robot = new Pose(20, 30, 0);
+        // Driving across the shot line at 40 in/s: the virtual goal is 40 x the flight time back along y.
+        Velocity velocity = new Velocity(0, 40, 0);
+        Pose target = new Pose(100, 30, 0);
+        assertEquals(turretDeg(20, 30, 0, 100, 30 - 40 * FLIGHT_TIME), new ShotSolver().solveShot(robot, velocity, target).turretDeg, EPS);
+        ShotSolver.FLIGHT_TIME_SCALE = 1.2;
+        assertEquals(turretDeg(20, 30, 0, 100, 30 - 40 * FLIGHT_TIME * 1.2), new ShotSolver().solveShot(robot, velocity, target).turretDeg, EPS);
+    }
+
+    /** The miss the gate works out for a robot 60 in. in front of the target going this fast across the shot line. */
+    private static ShotSolution across(ShotSolver solver, double speed) {
+        return solver.solve(new Pose(60, 40, 0), new Velocity(speed, 0, 0), new Pose(60, 100, 0), 0);
+    }
+
+    @Test
+    public void theMotionGateHoldsAFastPassAndLetsASlowOneGo() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        // Constant velocity, to keep the numbers simple.
+        ShotSolver.USE_ACCEL = false;
+
+        // 20 in/s across: the lead may be 20 x 0.5 s x 15 % = 1.5 in. wrong, plus the timing part.
+        ShotSolver slowSolver = new ShotSolver();
+        ShotSolution slow = across(slowSolver, 20);
+        assertTrue("miss " + slow.motionMissIn, slow.motionMissIn > 1.5 && slow.motionMissIn < 3);
+        assertTrue(slow.steady);
+        assertEquals(ShotSolver.Hold.NONE, slowSolver.hold());
+
+        // 60 in/s across: 4.5 in. from the lead alone, over the 4 in. limit.
+        ShotSolver fastSolver = new ShotSolver();
+        ShotSolution fast = across(fastSolver, 60);
+        assertTrue("miss " + fast.motionMissIn, fast.motionMissIn > 4.5);
+        assertFalse(fast.steady);
+        assertEquals(ShotSolver.Hold.MOVING, fastSolver.hold());
+        assertNotNull(fastSolver.holdReason());
+        // The aim itself is the same either way: the gate only says whether to fire.
+        ShotSolver.MOTION_GATE = false;
+        ShotSolution ungated = across(new ShotSolver(), 60);
+        assertTrue(ungated.steady);
+        assertEquals(fast.turretDeg, ungated.turretDeg, EPS);
+        assertEquals(fast.motionMissIn, ungated.motionMissIn, EPS);
+        ShotSolver.MOTION_GATE = true;
+
+        // Without LEAD nothing makes up for the motion, so the whole lead is the miss: 20 x 0.5 = 10 in.
+        ShotSolver.LEAD = false;
+        ShotSolution noLead = across(new ShotSolver(), 20);
+        assertTrue("miss " + noLead.motionMissIn, noLead.motionMissIn > 10);
+        assertFalse(noLead.steady);
+    }
+
+    @Test
+    public void onceHeldTheGateLetsGoALittleUnderTheLimit() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        ShotSolver.USE_ACCEL = false;
+        // A speed whose miss is between 80 % of the limit and the limit.
+        double speed = 0;
+        for (double v = 20; v < 60; v += 0.5) {
+            double miss = across(new ShotSolver(), v).motionMissIn;
+            if (miss > 3.5 && miss < 3.9) speed = v;
+        }
+        assertTrue("found a speed just under the limit", speed > 0);
+
+        // Coming up to it from slower, it fires. Coming down to it from a held pass, it still holds.
+        assertTrue(across(new ShotSolver(), speed).steady);
+        ShotSolver solver = new ShotSolver();
+        assertFalse(across(solver, 60).steady);
+        assertFalse(across(solver, speed).steady);
+        // Well under, it lets go.
+        assertTrue(across(solver, 20).steady);
+        assertTrue(across(solver, speed).steady);
+    }
+
+    @Test
+    public void theGateHoldsWhileTheRpmChangesFasterThanTheWheelFollows() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        ShotSolver.USE_ACCEL = false;
+        Pose robot = new Pose(60, 20, 0);
+        Pose target = new Pose(60, 100, 0);
+        // Straight at the target at 60 in/s: nothing across the shot line, so no sideways miss.
+        // But SHOT_RPM here is 20 RPM per inch, and 0.15 s x 60 in/s is 9 in.: 180 RPM, over WHEEL_BEHIND_RPM (150).
+        ShotSolver solver = new ShotSolver();
+        ShotSolution closing = solver.solve(robot, new Velocity(0, 60, 0), target, 0);
+        assertEquals(0, closing.motionMissIn, 1e-6);
+        assertFalse(closing.steady);
+        assertEquals(ShotSolver.Hold.WHEEL, solver.hold());
+
+        // Where the table is flat (as ours is from 42 to 68 in.) the same drive is fine.
+        ShotTables.SHOT_RPM = new double[][]{{20, 3200}, {120, 3200}};
+        assertTrue(new ShotSolver().solve(robot, new Velocity(0, 60, 0), target, 0).steady);
+    }
+
+    @Test
+    public void theSticksSeeABrakeBeforeTheVelocityDoes() {
+        ShotSolver.LEAD = true;
+        ShotSolver.PREDICT = true;
+        ShotSolver solver = new ShotSolver();
+        DrivePredictor sticks = new DrivePredictor();
+        // Driving straight at the target (heading 0, along x), so the lead is how much nearer the
+        // virtual goal is than the target: the velocity at release x the flight time.
+        Pose robot = new Pose(20, 0, 0);
+        Pose target = new Pose(100, 0, 0);
+        // The robot really does 60 in/s at full stick; the model thinks 85. At a steady stick that doesn't matter.
+        Velocity measured = new Velocity(60, 0, 0);
+        ShotSolution s = null;
+        for (int i = 0; i < 400; i++) {
+            sticks.update(new DrivePowers(1, 0, 0), 0, DT);
+            s = solver.solve(robot, measured, target, sticks, i * DT);
+        }
+        assertEquals(60 * FLIGHT_TIME, s.targetDistance - s.distance, 1e-6);
+
+        // The driver lets go. The velocity still reads 60 this loop, but the sticks say it is about
+        // to drop: by release (0.03 s) the model's 85 in/s has lost 1 - e^(-0.03 / 0.25) of itself.
+        sticks.update(DrivePowers.zero(), 0, DT);
+        ShotSolution braking = solver.solve(robot, measured, target, sticks, 400 * DT);
+        double model = 85 * Math.exp(-DT / 0.25);
+        double atRelease = 60 - model * (1 - Math.exp(-0.03 / 0.25));
+        assertEquals(atRelease * FLIGHT_TIME, braking.targetDistance - braking.distance, 1e-6);
+        assertTrue(atRelease < 52);
+
+        // Without the sticks (auto), the same readings give no change yet: the velocity hasn't moved.
+        ShotSolver auto = new ShotSolver();
+        ShotSolution blind = null;
+        for (int i = 0; i <= 101; i++) blind = auto.solve(robot, measured, target, i * DT);
+        assertEquals(60 * FLIGHT_TIME, blind.targetDistance - blind.distance, EPS);
     }
 }

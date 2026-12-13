@@ -69,6 +69,12 @@ public class TracedZenithAuto extends ZenithAuto {
         return new TracedRobot();
     }
 
+    /** -Dzenith.locked=true runs the auto as its locked-turret clone does (opmodes/auto/locked). */
+    @Override
+    protected boolean turretLocked() {
+        return Boolean.getBoolean("zenith.locked");
+    }
+
     @Override
     protected Robot buildRobot() {
         simRobot = new Robot(hardwareMap, SimFollower.create(hardwareMap));
