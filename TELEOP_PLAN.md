@@ -94,7 +94,8 @@ Driver 1's Triangle turns zone fire on and off. It is off at the start of every 
 | `POSE_UNKNOWN` | The pose isn't trusted. Relocalize in a corner. Until then, driving assumes the intake faced you at Start | yes |
 | `POSE_NAN` | Odometry glitch. Nothing is aimed or saved until it clears | yes |
 | `OUT_OF_RANGE` | The target is outside the shot table's distances | no |
-| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -19.4° to +435.5°, so only with a narrower servo range): turn the robot toward it. The turret waits at the nearest limit | no |
+| `TURRET_LIMIT` | The target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -19.4° to +435.5°, so only with a narrower servo range or a `Turret.FREE_MIN_POSITION` / `FREE_MAX_POSITION` limit): turn the robot toward it. The turret waits at the nearest limit | no |
+| `TURRET_SERVO_OFF` | `Turret.TURRET1_ON` or `TURRET2_ON` is false: the turret runs on one servo, or with both false on none (then nothing is aimed). Left over from Turret Test until the robot restarts, or set in the code to play on one servo | no |
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
 | `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances out of order | yes |
 

@@ -29,8 +29,8 @@ public class TurretLimitsTest {
     private static final double FIT_POSITION = 0.0085;
     private static final double FIT_DEG = 4.2;
 
-    private double center, degPerPosition, turret2Offset, minServo, maxServo;
-    private boolean reversed, turret2Reversed;
+    private double center, degPerPosition, turret2Offset, minServo, maxServo, freeMin, freeMax;
+    private boolean reversed, turret2Reversed, turret1On, turret2On;
 
     @Before
     public void setUp() {
@@ -41,6 +41,10 @@ public class TurretLimitsTest {
         turret2Reversed = Turret.TURRET2_REVERSED;
         minServo = Turret.MIN_SERVO_POSITION;
         maxServo = Turret.MAX_SERVO_POSITION;
+        freeMin = Turret.FREE_MIN_POSITION;
+        freeMax = Turret.FREE_MAX_POSITION;
+        turret1On = Turret.TURRET1_ON;
+        turret2On = Turret.TURRET2_ON;
     }
 
     @After
@@ -52,6 +56,10 @@ public class TurretLimitsTest {
         Turret.TURRET2_REVERSED = turret2Reversed;
         Turret.MIN_SERVO_POSITION = minServo;
         Turret.MAX_SERVO_POSITION = maxServo;
+        Turret.FREE_MIN_POSITION = freeMin;
+        Turret.FREE_MAX_POSITION = freeMax;
+        Turret.TURRET1_ON = turret1On;
+        Turret.TURRET2_ON = turret2On;
     }
 
     /** The Dec 11 2026 calibration the tests below were written around. The robot's numbers have moved since. */
@@ -63,6 +71,8 @@ public class TurretLimitsTest {
         Turret.TURRET2_REVERSED = true;
         Turret.MIN_SERVO_POSITION = 0;
         Turret.MAX_SERVO_POSITION = 0.98;
+        Turret.FREE_MIN_POSITION = 0;
+        Turret.FREE_MAX_POSITION = 1;
     }
 
     /** Simple numbers for the tests that check the math, not the robot. */
@@ -74,6 +84,8 @@ public class TurretLimitsTest {
         Turret.TURRET2_REVERSED = false;
         Turret.MIN_SERVO_POSITION = 0;
         Turret.MAX_SERVO_POSITION = 1;
+        Turret.FREE_MIN_POSITION = 0;
+        Turret.FREE_MAX_POSITION = 1;
     }
 
     @Test
@@ -101,8 +113,12 @@ public class TurretLimitsTest {
     public void theRobotsNumbersReachEveryAimWithBothServosSafe() {
         double low = Turret.MIN_SERVO_POSITION;
         double high = Turret.MAX_SERVO_POSITION;
+        // With a full turn of travel every aim has to be reachable. With less (FREE_MIN_POSITION or
+        // FREE_MAX_POSITION set for a tight turret) some aims are in the gap: the rest must still be safe.
+        boolean fullTurn = Turret.maxDeg() - Turret.minDeg() >= 360;
         for (int aim = -180; aim <= 180; aim++) {
             double angle = Turret.reachableAngle(aim, 0);
+            if (!fullTurn && Double.isNaN(angle)) continue;
             assertFalse("aim " + aim, Double.isNaN(angle));
             assertTrue("aim " + aim, angle >= Turret.minDeg() - EPS && angle <= Turret.maxDeg() + EPS);
             double turret = Turret.positionFor(angle);
@@ -159,6 +175,81 @@ public class TurretLimitsTest {
         // Both agree in the middle and drift apart toward the ends: 80 us at position 0.9.
         assertEquals(0, Turret.pulseUs(one, 0.5) - Turret.pulseUs(two, 0.5), EPS);
         assertEquals(80, Turret.pulseUs(one, 0.9) - Turret.pulseUs(two, 0.9), 1e-6);
+    }
+
+    @Test
+    public void aFreeLimitCutsOneEndOnly() {
+        useDec11Numbers();
+        // The turret gets tight past raw 0.70: the high end stops there, the low end stays where it was.
+        Turret.FREE_MAX_POSITION = 0.70;
+        assertEquals(0.035, Turret.minPosition(), EPS);
+        assertEquals(0.70, Turret.maxPosition(), EPS);
+        assertEquals(-206.61, Turret.minDeg(), 0.01);
+        assertEquals(115.16, Turret.maxDeg(), 0.01);
+        // Right is still there. 150 (back left) is in the gap now, either way round.
+        assertEquals(-100, Turret.reachableAngle(-100, 0), EPS);
+        assertTrue(Double.isNaN(Turret.reachableAngle(150, 0)));
+        // MAX_SERVO_POSITION at the same number cuts the low end too, since turret2 is mirrored.
+        Turret.FREE_MAX_POSITION = 1;
+        Turret.MAX_SERVO_POSITION = 0.70;
+        assertEquals(0.315, Turret.minPosition(), EPS);
+    }
+
+    @Test
+    public void freeLimitsNeverWidenTheSafeRange() {
+        useDec11Numbers();
+        Turret.FREE_MIN_POSITION = -1;
+        Turret.FREE_MAX_POSITION = 2;
+        assertEquals(0.035, Turret.minPosition(), EPS);
+        assertEquals(0.98, Turret.maxPosition(), EPS);
+        // A NaN (bad Panels value) is no limit either.
+        Turret.FREE_MIN_POSITION = Double.NaN;
+        Turret.FREE_MAX_POSITION = Double.NaN;
+        assertEquals(0.035, Turret.minPosition(), EPS);
+        assertEquals(0.98, Turret.maxPosition(), EPS);
+    }
+
+    @Test
+    public void freeLimitsTheWrongWayRoundHoldOnePosition() {
+        useDec11Numbers();
+        Turret.FREE_MIN_POSITION = 0.8;
+        Turret.FREE_MAX_POSITION = 0.2;
+        assertEquals(0.8, Turret.minPosition(), EPS);
+        assertEquals(0.8, Turret.maxPosition(), EPS);
+        assertEquals(0.8, Turret.positionFor(0), EPS);
+    }
+
+    @Test
+    public void twoServosOnOnePortPairShareItsSupply() {
+        // The pairs are ports 0-1, 2-3 and 4-5.
+        assertNotNull(Turret.portProblem(true, 0, 1));
+        assertNotNull(Turret.portProblem(true, 5, 4));
+        String problem = Turret.portProblem(true, 2, 3);
+        assertTrue(problem, problem.contains("port 2") && problem.contains("port 3"));
+    }
+
+    @Test
+    public void differentPortPairsOrHubsAreFine() {
+        assertNull(Turret.portProblem(true, 1, 2));
+        assertNull(Turret.portProblem(true, 0, 5));
+        // Each hub has its own supply.
+        assertNull(Turret.portProblem(false, 0, 1));
+        // Servos that can't say their port (the sim's fake ones) are not a problem.
+        assertNull(Turret.portProblem(true, 0, 0));
+        assertNull(Turret.portProblem(true, -1, 0));
+    }
+
+    @Test
+    public void aServoThatIsOffIsNamed() {
+        Turret.TURRET1_ON = true;
+        Turret.TURRET2_ON = true;
+        assertNull(Turret.servosOffProblem());
+        Turret.TURRET2_ON = false;
+        assertTrue(Turret.servosOffProblem().contains("turret2 is off"));
+        Turret.TURRET1_ON = false;
+        assertTrue(Turret.servosOffProblem().contains("both servos are off"));
+        Turret.TURRET2_ON = true;
+        assertTrue(Turret.servosOffProblem().contains("turret is off"));
     }
 
     @Test

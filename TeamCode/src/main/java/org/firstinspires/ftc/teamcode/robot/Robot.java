@@ -691,6 +691,7 @@ public class Robot {
         if (poseIsNaN) active.add(Warning.POSE_NAN);
         if (aim != null && !aim.valid) active.add(Warning.OUT_OF_RANGE);
         if (aim != null && !turret.canReach()) active.add(Warning.TURRET_LIMIT);
+        if (Turret.servosOffProblem() != null) active.add(Warning.TURRET_SERVO_OFF);
         if (shooter.watchdogTripped()) active.add(Warning.SHOOTER_OFF);
         if (ShotTables.orderProblem() != null) active.add(Warning.SHOT_TABLE_ORDER);
         return active;

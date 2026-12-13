@@ -17,7 +17,8 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * direction, so both always get the same position (plus TURRET2_OFFSET, to line them up).
  * A turret2 mounted the other way round gets the mirrored position (TURRET2_REVERSED).
  * It does not spin forever: it turns between minDeg() and maxDeg(), the angles where both
- * servos stay inside MIN_SERVO_POSITION..MAX_SERVO_POSITION (an Axon past 0.98 misbehaves).
+ * servos stay inside MIN_SERVO_POSITION..MAX_SERVO_POSITION (an Axon past 0.98 misbehaves)
+ * and turret stays inside FREE_MIN_POSITION..FREE_MAX_POSITION (where the turret turns freely).
  * They are worked out from the numbers below every time, so a Panels edit moves them at once.
  * With the numbers below that is about -19.4 to +435.5 degrees, more than a full turn (since
  * Dec 12 2026 the front is near the low end of it, see CENTER_POSITION).
@@ -79,6 +80,24 @@ public class Turret {
      */
     public static double MIN_SERVO_POSITION = 0;
     public static double MAX_SERVO_POSITION = 0.98;
+    // TODO(5): Turret Test, raw mode, moving with the stick: if the turret gets tight or stops before an end of the safe range (a wire pulling, a hard stop), set these just inside the raw positions where it still turns freely. 0 and 1 mean no limit.
+    /**
+     * turret's own position (the raw position Turret Test shows) is never sent below
+     * FREE_MIN_POSITION or above FREE_MAX_POSITION. They limit turret alone, one end of the travel
+     * each. (MIN_SERVO_POSITION and MAX_SERVO_POSITION limit both servos, and with turret2 mirrored
+     * that cuts both ends at once.) The turret then stays out of a tight spot, and an aim it can no
+     * longer reach shows TURRET_LIMIT: the robot has to turn. They never widen the safe range.
+     */
+    public static double FREE_MIN_POSITION = 0;
+    public static double FREE_MAX_POSITION = 1;
+    /**
+     * False cuts that servo's signal: it goes limp and the turret turns on the other one alone,
+     * weaker and slower. Turret Test uses them to line the two servos up (TURRET2_OFFSET). They
+     * work in TeleOp and auto too, so the robot can still play on one servo while the pair is
+     * being fixed: every turret screen says so while one is off. Both true is normal.
+     */
+    public static boolean TURRET1_ON = true;
+    public static boolean TURRET2_ON = true;
     // TODO(5): Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
     /** How fast the servos turn the turret, degrees per second. The angle estimate moves at this speed. */
     public static double TURRET_DEG_PER_SEC = 300;
@@ -94,6 +113,10 @@ public class Turret {
     // Each port's pulse range, {lowest, highest} in microseconds, read once. Null if the servo can't say.
     private final double[] pulseRange1;
     private final double[] pulseRange2;
+    // Each servo's port on its hub (0 to 5, -1 if it can't say), and whether both are on one hub. Read once.
+    private final int port1;
+    private final int port2;
+    private final boolean sameHub;
 
     private double targetDeg = 0;
     private double trimDeg = 0;
@@ -109,10 +132,7 @@ public class Turret {
     private boolean canReach = true;
     /** Test only: a raw servo position, or null to aim. */
     private Double testPosition = null;
-    /** Test only: false lets that servo go limp (no signal), so it can't fight the other one. */
-    private boolean servo1On = true;
-    private boolean servo2On = true;
-    // Whether each servo's signal is cut right now.
+    // Whether each servo's signal is cut right now (TURRET1_ON, TURRET2_ON).
     private boolean servo1Limp = false;
     private boolean servo2Limp = false;
 
@@ -125,6 +145,9 @@ public class Turret {
         pwm2 = raw2 instanceof PwmControl ? (PwmControl) raw2 : null;
         pulseRange1 = pulseRange(pwm1);
         pulseRange2 = pulseRange(pwm2);
+        port1 = portOf(raw1);
+        port2 = portOf(raw2);
+        sameHub = onTheSameHub(raw1, raw2);
         // Where the turret sits is unknown: the first move picks the way round from the middle.
         commandDeg = (minDeg() + maxDeg()) / 2;
     }
@@ -161,15 +184,6 @@ public class Turret {
         return Angles.wrapDegrees(targetDeg + trimDeg);
     }
 
-    /**
-     * For setup only: false cuts that servo's signal, so it goes limp and the turret turns on the
-     * other one alone (Turret Test, TURRET1_ON / TURRET2_ON). Match code never calls it.
-     */
-    public void setTestServosOn(boolean one, boolean two) {
-        servo1On = one;
-        servo2On = two;
-    }
-
     /** The angle sent to the servos, inside the limits. */
     public double commandDeg() {
         return commandDeg;
@@ -185,9 +199,10 @@ public class Turret {
         return Angles.wrapDegrees(aimDeg() - angleDeg);
     }
 
-    /** False while the aim is past the limits (canReach()), or the turret is still on its way. */
+    /** False while the aim is past the limits (canReach()), the turret is still on its way, or both servos are off. */
     public boolean onTarget() {
-        return testPosition == null && canReach && settleLeftSec <= 0 && Math.abs(errorDeg()) < ON_TARGET_DEG;
+        return testPosition == null && canReach && (TURRET1_ON || TURRET2_ON)
+                && settleLeftSec <= 0 && Math.abs(errorDeg()) < ON_TARGET_DEG;
     }
 
     /** False when no angle inside minDeg()..maxDeg() points at the aim: the robot has to turn. */
@@ -217,15 +232,29 @@ public class Turret {
         return Range.clip(MAX_SERVO_POSITION, 0, 1);
     }
 
-    /** The lowest position turret may get with both servos inside the safe range. */
+    /** The lowest position turret may get: both servos inside the safe range, and not below FREE_MIN_POSITION. */
     public static double minPosition() {
+        // A NaN (bad Panels value) means no extra limit.
+        if (Double.isNaN(FREE_MIN_POSITION)) return safeMinPosition();
+        return Range.clip(FREE_MIN_POSITION, safeMinPosition(), safeMaxPosition());
+    }
+
+    /** The highest position turret may get: both servos inside the safe range, and not above FREE_MAX_POSITION. */
+    public static double maxPosition() {
+        if (Double.isNaN(FREE_MAX_POSITION)) return safeMaxPosition();
+        // Never below minPosition(): two limits the wrong way round hold the turret at one position.
+        return Range.clip(FREE_MAX_POSITION, minPosition(), safeMaxPosition());
+    }
+
+    /** The lowest position turret may get with both servos inside the safe range. */
+    static double safeMinPosition() {
         // turret2 gets (1 - p) + offset when reversed, p + offset when not.
         double fromTurret2 = TURRET2_REVERSED ? 1 + TURRET2_OFFSET - servoHigh() : servoLow() - TURRET2_OFFSET;
         return Math.max(servoLow(), fromTurret2);
     }
 
     /** The highest position turret may get with both servos inside the safe range. */
-    public static double maxPosition() {
+    static double safeMaxPosition() {
         double fromTurret2 = TURRET2_REVERSED ? 1 + TURRET2_OFFSET - servoLow() : servoHigh() - TURRET2_OFFSET;
         return Math.min(servoHigh(), fromTurret2);
     }
@@ -341,8 +370,8 @@ public class Turret {
     /** Writes both servos (turret2 through turret2Position), skipping one that is set limp. */
     private void writeServos(double position) {
         // Clipped again here, so no Panels value can send turret past the safe range.
-        servo1Limp = write(servo1, pwm1, servo1On, servo1Limp, Range.clip(position, servoLow(), servoHigh()));
-        servo2Limp = write(servo2, pwm2, servo2On, servo2Limp, turret2Position(position));
+        servo1Limp = write(servo1, pwm1, TURRET1_ON, servo1Limp, Range.clip(position, servoLow(), servoHigh()));
+        servo2Limp = write(servo2, pwm2, TURRET2_ON, servo2Limp, turret2Position(position));
     }
 
     /**
@@ -396,6 +425,53 @@ public class Turret {
         }
     }
 
+    /**
+     * Null when the two servos are on different pairs of servo ports, otherwise what is wrong, for
+     * telemetry. A hub feeds its servo ports in pairs (0-1, 2-3, 4-5), each pair through its own
+     * 2 A limit. Two turret servos on one pair share that, and one Axon alone takes more when it
+     * pushes hard: the turret can turn on one servo and stop when both push.
+     */
+    public String portProblem() {
+        return portProblem(sameHub, port1, port2);
+    }
+
+    /** The same, from the two ports (0 to 5, -1 unknown) and whether they are on one hub. Static, so the tests can check it. */
+    static String portProblem(boolean sameHub, int turretPort, int turret2Port) {
+        // Two servos can't share a port: the same number twice is the sim's fake servos.
+        if (!sameHub || turretPort < 0 || turret2Port < 0 || turretPort == turret2Port) return null;
+        if (turretPort / 2 != turret2Port / 2) return null;
+        return String.format("turret (port %d) and turret2 (port %d) are on the same pair of servo ports. "
+                        + "A pair shares one 2 A supply, less than one Axon takes when it pushes hard. "
+                        + "Move one to a port in another pair (0-1, 2-3, 4-5) and change the configuration to match, or use a servo power module.",
+                turretPort, turret2Port);
+    }
+
+    /** Null with both servos on, otherwise which one is off (TURRET1_ON, TURRET2_ON), for telemetry. */
+    public static String servosOffProblem() {
+        if (TURRET1_ON && TURRET2_ON) return null;
+        if (!TURRET1_ON && !TURRET2_ON) return "both servos are off (TURRET1_ON and TURRET2_ON are false): nothing turns the turret.";
+        return String.format("%s is off (%s is false): the turret runs on one servo, weaker and slower.",
+                TURRET1_ON ? "turret2" : "turret", TURRET1_ON ? "TURRET2_ON" : "TURRET1_ON");
+    }
+
+    /** The servo's port on its hub, or -1 if it can't say. */
+    private static int portOf(Servo servo) {
+        try {
+            return servo.getPortNumber();
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** Both servos are plugged into the same hub. False if they can't say. */
+    private static boolean onTheSameHub(Servo one, Servo two) {
+        try {
+            return one.getController() != null && one.getController() == two.getController();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** The pulse a position becomes on a port with this range, in microseconds. */
     static double pulseUs(double[] range, double position) {
         return range[0] + position * (range[1] - range[0]);
@@ -404,14 +480,21 @@ public class Turret {
     public void addTelemetry(Telemetry telemetry) {
         String problem = pulseRangeProblem();
         if (problem != null) telemetry.addLine("!! Turret: " + problem);
+        problem = portProblem();
+        if (problem != null) telemetry.addLine("!! Turret: " + problem);
+        problem = servosOffProblem();
+        if (problem != null) telemetry.addLine("!! Turret: " + problem);
         if (testPosition != null) {
             double position = Range.clip(testPosition, minPosition(), maxPosition());
             telemetry.addData("Turret", "raw position %.3f%s, turret2 %.3f%s, angle %.1f",
                     position, position != testPosition ? String.format(" (clipped from %.3f)", testPosition) : "",
                     turret2Position(position), TURRET2_REVERSED ? " (reversed)" : "", angleDeg);
-            telemetry.addData("Turret safe range", "turret %.3f to %.3f", minPosition(), maxPosition());
-            telemetry.addData("Turret servos", "turret %s, turret2 %s",
-                    servo1On ? "on" : "LIMP", servo2On ? "on" : "LIMP");
+            telemetry.addData("Turret safe range", "turret %.3f to %.3f%s", minPosition(), maxPosition(),
+                    minPosition() > safeMinPosition() || maxPosition() < safeMaxPosition()
+                            ? " (cut by FREE_MIN_POSITION / FREE_MAX_POSITION)" : "");
+            telemetry.addData("Turret servos", "turret %s (port %d), turret2 %s (port %d)%s",
+                    TURRET1_ON ? "on" : "LIMP", port1, TURRET2_ON ? "on" : "LIMP", port2,
+                    sameHub ? ", on the same hub" : "");
             if (pulseRange1 != null && pulseRange2 != null) {
                 telemetry.addData("Turret pulses", "turret %.0f us (port %.0f to %.0f), turret2 %.0f us (port %.0f to %.0f)",
                         pulseUs(pulseRange1, position), pulseRange1[0], pulseRange1[1],

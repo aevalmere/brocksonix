@@ -4,9 +4,9 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**148 left.**
+**149 left.**
 
-## Phase 1: TeleOp, bare minimum (54 left)
+## Phase 1: TeleOp, bare minimum (55 left)
 
 ### 1. Wiring and configuration
 
@@ -35,10 +35,11 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 5. Turret
 
-- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `CENTER_POSITION`: Turret Test, raw mode: measure the five positions again. The front moved from 0.462 to 0.08 on Dec 12 2026 (half a turn) and the five were not measured again. The front belongs near raw 0.5, the middle of the travel, so the limits are behind the robot: if it is not there, mesh the servo gears again with the shooter facing forward at raw 0.5.
-- [ ] [Turret.java:73](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L73) `TURRET2_OFFSET`: Turret Test, raw mode, fight check: holding still at raw 0.3, 0.5 and 0.7, "Hub power" must read about the same with both servos on as with one alone. More with both on means they push against each other: find TURRET2_OFFSET again there. If no single value works at all three, check TURRET2_REVERSED and that both ports have the same servo type ("Turret pulses").
-- [ ] [Turret.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L82) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
-- [ ] [Turret.java:86](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L86) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
+- [ ] [Turret.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L61) `CENTER_POSITION`: Turret Test, raw mode: measure the five positions again. The front moved from 0.462 to 0.08 on Dec 12 2026 (half a turn) and the five were not measured again. The front belongs near raw 0.5, the middle of the travel, so the limits are behind the robot: if it is not there, mesh the servo gears again with the shooter facing forward at raw 0.5.
+- [ ] [Turret.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L74) `TURRET2_OFFSET`: Turret Test, raw mode, fight check: holding still at raw 0.3, 0.5 and 0.7, "Hub power" must read about the same with both servos on as with one alone. More with both on means they push against each other: find TURRET2_OFFSET again there. If no single value works at all three, check TURRET2_REVERSED and that both ports have the same servo type ("Turret pulses").
+- [ ] [Turret.java:83](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L83) `FREE_MIN_POSITION`: Turret Test, raw mode, moving with the stick: if the turret gets tight or stops before an end of the safe range (a wire pulling, a hard stop), set these just inside the raw positions where it still turns freely. 0 and 1 mean no limit.
+- [ ] [Turret.java:101](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L101) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
+- [ ] [Turret.java:105](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L105) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
 
 ### 6. Shooter
 
