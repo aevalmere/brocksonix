@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.zenith;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -44,6 +45,23 @@ public class DeployGuardTest {
             if (!copy.isFile()) fail(copy + " is missing: copy " + source + " there");
             assertEquals(source.getName() + " in the assets is not the same as in autos/ (copy it by hand; deploy skips an auto with an error)",
                     read(source), read(copy));
+        }
+    }
+
+    /**
+     * A branch's second side is the key "else" (Zenith's schema). The robot's Zenith runtime reads
+     * only that name and skips any other key without a word, so a side written as "otherwise"
+     * never runs: until Dec 12 2026 Smart Auto lost every second side that way.
+     */
+    @Test
+    public void everyBranchNamesItsSecondSideElse() throws IOException {
+        File[] files = new File(repoRoot(), "autos").listFiles();
+        assertTrue("no autos/ folder", files != null);
+        Pattern otherwise = Pattern.compile("\"otherwise\"\\s*:");
+        for (File f : files) {
+            if (!f.getName().endsWith(".auto.json")) continue;
+            assertFalse(f.getName() + " names a branch side \"otherwise\": the robot only reads \"else\", so those steps would never run",
+                    otherwise.matcher(read(f)).find());
         }
     }
 

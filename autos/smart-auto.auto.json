@@ -148,7 +148,7 @@
           "notes": "The same line to the red wall again, after the second back-up."
         }
       ],
-      "otherwise": [],
+      "else": [],
       "notes": "Only if gardenAgain ended stuck (not at the wall, not full): one more bounce back and in."
     },
     {
@@ -321,7 +321,7 @@
           "notes": "From the audience-side shot up the left side to the far-wall FLOWER's shoot stop, where the flower intake goes down: gardenToShootStop's curve started from the audience stop. Holds 180 until it is clear of the audience wall, turns clockwise onto the curve, ends at 90 on the FLOWER's centre line. Coasts to its stop (TeamZenithRobot.COAST_STOP_STEPS)."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "gardenToShootStop",
           "kind": "path",
@@ -659,7 +659,7 @@
           "notes": "From the audience-side shot up to the alliance-wall FLOWER's line, 12 in out from it, no turning (180): toLastShot driven the other way."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "farFlowerToShootStop",
           "kind": "path",
@@ -1105,7 +1105,7 @@
           "notes": "Along the far wall to the red corner, intake first. Ends next to the red LOADING ZONE, where the auto parks. Intake speed: 0.3 of max (about 26 in/s), and it ends as soon as storage is full (4)."
         }
       ],
-      "otherwise": [
+      "else": [
         {
           "id": "toLastShot",
           "kind": "path",

@@ -52,14 +52,16 @@ public class TeamZenithRobotTest {
         for (String name : names) {
             // TeamZenithRobot's own: settle waits on the end of the path the file just drove, and pushTo uses its stall check.
             if (name.equals("settle") || name.equals("pushTo")) continue;
+            // The two looks are one method, lookForCell, with the cell filled in.
+            String methodName = name.equals("lookForFarCell") || name.equals("lookForAudienceCell") ? "lookForCell" : name;
             boolean found = false;
             for (Method method : RobotCommands.class.getMethods()) {
-                if (method.getName().equals(name) && Command.class.isAssignableFrom(method.getReturnType())
+                if (method.getName().equals(methodName) && Command.class.isAssignableFrom(method.getReturnType())
                         && !Modifier.isStatic(method.getModifiers())) {
                     found = true;
                 }
             }
-            assertTrue(name + " is not a RobotCommands method that returns a Command", found);
+            assertTrue(name + " (" + methodName + ") is not a RobotCommands method that returns a Command", found);
         }
     }
 

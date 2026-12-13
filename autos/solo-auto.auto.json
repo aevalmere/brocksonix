@@ -148,7 +148,7 @@
           "notes": "The same line to the red wall again, after the second back-up."
         }
       ],
-      "otherwise": [],
+      "else": [],
       "notes": "Only if gardenAgain ended stuck (not at the wall, not full): one more bounce back and in."
     },
     {

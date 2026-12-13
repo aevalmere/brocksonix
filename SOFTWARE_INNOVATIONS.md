@@ -268,7 +268,7 @@ Foresight's gains are read straight from the follower instead of copied by hand.
 
 ## 7. How the code is tested
 
-214 JUnit tests in 31 classes run on a laptop with `./gradlew :TeamCode:testDebugUnitTest`. All passed in a Gradle run on 2026-11-02. They test the planner, fire control and the math. `Robot`'s per-loop decisions (apart from the shoot-or-pass choice) and the subsystems' hardware side have no desktop tests yet; they get checked on the robot.
+338 JUnit tests in 55 classes run on a laptop with `./gradlew :TeamCode:testDebugUnitTest` (one of them, the Zenith auto sim, only runs when an auto is named). The last Gradle run on record is older (see Status); on 2026-12-12 the other 337 passed outside Gradle, compiled with javac and run with the JUnit console launcher. They test the planner, fire control and the math. `Robot`'s per-loop decisions (apart from the shoot-or-pass choice) and the subsystems' hardware side have no desktop tests yet; they get checked on the robot.
 
 ### AgateFlow (74 tests)
 
