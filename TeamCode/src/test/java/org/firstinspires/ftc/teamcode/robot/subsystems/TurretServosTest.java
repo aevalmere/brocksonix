@@ -139,6 +139,23 @@ public class TurretServosTest {
     }
 
     @Test
+    public void theRoomFromTheFrontIsGivenForEachSide() {
+        // The test's numbers: positions 0.04 to 0.98 are -138 to 144 degrees, less than a turn.
+        assertEquals(138, Turret.roomFromFrontDeg()[0], 1e-6);
+        assertEquals(144, Turret.roomFromFrontDeg()[1], 1e-6);
+        // Front at position 0.08 and 90 degrees in 0.186 of position: -19.35 to 435.48 degrees, more
+        // than a turn. 19 degrees to the right of the front, or 75 to the left, comes a full-turn swing.
+        Turret.CENTER_POSITION = 0.08;
+        Turret.DEG_PER_POSITION = 90 / 0.186;
+        assertEquals(19.35, Turret.roomFromFrontDeg()[0], 0.01);
+        assertEquals(75.48, Turret.roomFromFrontDeg()[1], 0.01);
+        // The front outside the travel: positions 0.04 to 0.98 are -146 to -52 degrees.
+        Turret.CENTER_POSITION = 1.5;
+        Turret.DEG_PER_POSITION = 100;
+        assertEquals(null, Turret.roomFromFrontDeg());
+    }
+
+    @Test
     public void limitsThatLeaveNoPositionWriteNothing() {
         assertEquals(null, Turret.limitsProblem());
         turret.setTestPosition(0.3);

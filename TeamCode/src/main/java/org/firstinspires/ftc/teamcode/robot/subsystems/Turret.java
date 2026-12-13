@@ -306,6 +306,22 @@ public class Turret {
     }
 
     /**
+     * How far the turret can turn from the front before it reaches a travel limit: {to the right
+     * (clockwise), to the left}, in degrees. With more than a full turn of travel the front is
+     * inside the travel twice, and each number is the room on the side where that limit is: past
+     * it the turret has to swing a full turn the other way. Null if the front is outside the travel.
+     */
+    static double[] roomFromFrontDeg() {
+        double low = minDeg();
+        double high = maxDeg();
+        // The front is 0 degrees and every whole turn from it.
+        double lowestFront = 360 * Math.ceil(low / 360);
+        double highestFront = 360 * Math.floor(high / 360);
+        if (lowestFront > high || highestFront < low) return null;
+        return new double[]{lowestFront - low, high - highestFront};
+    }
+
+    /**
      * The angle inside the limits that points at aim (wrapped to -180..180), the one nearest
      * to fromDeg if more than one does. NaN if none does. Static, so the tests can check it without hardware.
      */
@@ -523,14 +539,16 @@ public class Turret {
                     TURRET1_ON ? "on" : "no signal", port1, TURRET2_ON ? "on" : "no signal", port2,
                     sameHub ? ", on the same hub" : "");
             if (pulseRange1 != null && pulseRange2 != null) {
-                telemetry.addData("Turret pulses", "turret %.0f us (port %.0f to %.0f), turret2 %.0f us (port %.0f to %.0f)",
-                        pulseUs(pulseRange1, position), pulseRange1[0], pulseRange1[1],
-                        pulseUs(pulseRange2, turret2Position(position)), pulseRange2[0], pulseRange2[1]);
+                // A servo that is off gets no pulse at all.
+                telemetry.addData("Turret pulses", "turret %s (port %.0f to %.0f), turret2 %s (port %.0f to %.0f)",
+                        TURRET1_ON ? String.format("%.0f us", pulseUs(pulseRange1, position)) : "none", pulseRange1[0], pulseRange1[1],
+                        TURRET2_ON ? String.format("%.0f us", pulseUs(pulseRange2, turret2Position(position))) : "none", pulseRange2[0], pulseRange2[1]);
             }
-            double room = roomAroundFrontDeg();
+            double[] room = roomFromFrontDeg();
             telemetry.addData("Turret travel", "%.0f to %.0f deg, %s", minDeg(), maxDeg(),
-                    Double.isNaN(room) ? "the front is outside it"
-                            : String.format("%.0f deg of room each way from the front", room));
+                    room == null ? "the front is outside it"
+                            : String.format("from the front %.0f deg right and %.0f deg left, then it %s", room[0], room[1],
+                            maxDeg() - minDeg() >= 360 ? "swings a full turn the other way" : "waits at the limit"));
             return;
         }
         telemetry.addData("Turret angle (estimate)", "%.1f -> %.1f (trim %+.1f)%s", angleDeg(), commandDeg, trimDeg,

@@ -47,7 +47,8 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *     STEP_MS. Film it to time a step for Turret.TURRET_DEG_PER_SEC: "On target" must not
  *     show before the turret really stops (the angle is an estimate at that speed).
  *   Triangle: sweep. The target turns at SWEEP_DEG_PER_SEC, like the robot turning under
- *     the turret. Past the limits the turret waits at the nearest one ("past the limits").
+ *     the turret. Past the limits the turret waits at the nearest one ("past the limits"), but only with
+ *     less than a full turn of travel: with more it swings a full turn the other way instead.
  */
 @Configurable
 @TeleOp(name = "Turret Test", group = "Test")

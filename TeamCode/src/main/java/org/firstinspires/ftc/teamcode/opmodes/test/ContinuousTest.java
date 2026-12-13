@@ -70,7 +70,8 @@ import org.firstinspires.ftc.teamcode.util.PIDF;
  * driver 2 relocalizes with Main TeleOp's buttons. Tracking is on from Start (Square turns it off and on): the
  * turret keeps pointing at the cell (FAR_CELL; D-pad left/right picks the cell on the
  * driver's left or right) as the robot drives and turns. Off, the turret holds its last angle.
- * Past Turret.minDeg() / maxDeg() it waits at the nearest limit until the robot turns.
+ * Past Turret.minDeg() / maxDeg() it waits at the nearest limit until the robot turns (with less than
+ * a full turn of travel; with more, every aim can be reached and it swings a full turn the other way).
  * Tracking is predictive through the same TurnPredictor.aim() Main TeleOp uses (Triangle
  * turns the prediction off and on): the turret leads the turn the stick asks for. Compare "Yaw rate predicted /
  * measured" to tune TurnPredictor (Panels page "TurnPredictor"). Tune the turret in Turret

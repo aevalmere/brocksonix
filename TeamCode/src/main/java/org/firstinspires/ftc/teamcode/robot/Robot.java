@@ -515,7 +515,8 @@ public class Robot {
      * The aim is good: an alliance and a trusted pose, a target in range, and the turret on it.
      * Never with aimFrom set: that aim is for the next shot stop, not for where the robot is.
      * The wheel's speed is left out on purpose: mid-burst it sags with every ball, and
-     * FireControl checks it against BURST_RPM_FLOOR instead.
+     * FireControl checks it against BURST_RPM_FLOOR, and a target that has moved against
+     * BURST_TARGET_MOVE_RPM, instead.
      */
     private boolean aimed() {
         return aim != null && aimFrom == null && wheelOverride == WheelOverride.NONE
