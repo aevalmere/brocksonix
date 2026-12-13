@@ -22,7 +22,7 @@ Button map, driver warnings, match rules and field coordinates. How each mechani
 | **LT (hold)** | **Unjam**: run the rail backwards |
 
 - **Shooting is continuous.** Hold RB with a ball at slot 1 (the light is yellow or green). Once the turret is on target and the wheel is at speed, the rail feeds the balls into the shooter one after another for as long as RB is held. `transfer2`, the gate at slot 1, runs forward only while it feeds.
-- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses (the transfer stops and `transfer2` goes back to holding the balls) while the turret is off target (or past its limits). It doesn't wait for the wheel mid-burst (`FireControl.BURST_RPM_FLOOR` is 0). It goes on by itself when the aim is back.
+- How fast the balls go is set by the rail's feed power (`ShotTables.SHOT_FEED_POWER`), not by waiting between balls, so the wheel slowing a little with each ball is normal. The rail only pauses (the transfer stops and `transfer2` goes back to holding the balls) while the turret is off target (or past its limits). A ball slowing the wheel never stops it (`FireControl.BURST_RPM_FLOOR` is 0). Driving closer mid-burst does: once the target RPM has moved more than `FireControl.BURST_TARGET_MOVE_RPM` (90), the rail waits for the wheel to catch up. It goes on by itself.
 - Let go of RB and the rail stops at once, and `transfer2` goes back to holding the balls. With zone fire on, leaving the zone does the same when RB is not held.
 - The rail intakes on its own. The flower intake goes up at Start, then moves only when you press LB: it stays down when storage fills (the soft rumble says full), so raise it yourself.
 - Whether RB shoots or passes, and at which cell, depends on the half of the field the robot is on (see Up goal, shoot or pass, below).
@@ -129,6 +129,7 @@ Added Dec 13 2026. Not run on the robot yet, so treat the first moving shots as 
 | `POSE_NAN` | Odometry glitch (a NaN or infinite pose or velocity). Nothing is aimed or saved until it clears | yes |
 | `OUT_OF_RANGE` | The target is outside the shot table's distances | no |
 | `TURRET_LIMIT` | In Main TeleOp the turret stays within `MainTeleOp.TURRET_BACK_HALF_DEG` (90) of the back, the servo position `TURRET_BACK_POSITION` (0.1) (`TURRET_BACK_ONLY`, Panels), so a target outside that arc shows this until the robot turns its back toward it. Otherwise (and in autos): the target is past the turret's travel (`Turret.minDeg()` to `maxDeg()`, about -19.4° to +435.5°, so only with a narrower servo range): turn the robot toward it. The turret waits at the nearest limit | no |
+| `TURRET_SERVO_OFF` | `Turret.TURRET1_ON` or `TURRET2_ON` is false: the turret runs on one servo, or with both false on none (then nothing is aimed). Left over from Turret Test until the robot restarts, or set in the code to play on one servo | no |
 | `SHOOTER_OFF` | The shooter watchdog tripped. Restart the OpMode | yes |
 | `SHOT_TABLE_ORDER` | A Panels edit put a shot table's distances out of order | yes |
 

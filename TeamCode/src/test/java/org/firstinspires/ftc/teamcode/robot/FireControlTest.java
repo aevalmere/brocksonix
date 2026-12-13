@@ -19,7 +19,7 @@ public class FireControlTest {
     private static final double LOOP_MS = 10;
     private static final double TARGET = 3000;
 
-    private double readyHold, floor, dip, window, noShot;
+    private double readyHold, floor, targetMove, dip, window, noShot;
 
     private FireControl fire;
     private double now;
@@ -31,6 +31,7 @@ public class FireControlTest {
     public void remember() {
         readyHold = FireControl.READY_HOLD_MS;
         floor = FireControl.BURST_RPM_FLOOR;
+        targetMove = FireControl.BURST_TARGET_MOVE_RPM;
         dip = FireControl.SHOT_DIP_RPM;
         window = FireControl.DIP_WINDOW_MS;
         noShot = FireControl.NO_SHOT_WARN_MS;
@@ -38,6 +39,7 @@ public class FireControlTest {
         // The defaults, in case they were tuned.
         FireControl.READY_HOLD_MS = 40;
         FireControl.BURST_RPM_FLOOR = 600;
+        FireControl.BURST_TARGET_MOVE_RPM = 90;
         FireControl.SHOT_DIP_RPM = 150;
         FireControl.DIP_WINDOW_MS = 100;
         FireControl.NO_SHOT_WARN_MS = 400;
@@ -59,6 +61,7 @@ public class FireControlTest {
     public void putBack() {
         FireControl.READY_HOLD_MS = readyHold;
         FireControl.BURST_RPM_FLOOR = floor;
+        FireControl.BURST_TARGET_MOVE_RPM = targetMove;
         FireControl.SHOT_DIP_RPM = dip;
         FireControl.DIP_WINDOW_MS = window;
         FireControl.NO_SHOT_WARN_MS = noShot;
@@ -68,6 +71,43 @@ public class FireControlTest {
     private void loop(double rpm) {
         now += LOOP_MS;
         fire.update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, TARGET, now);
+    }
+
+    /** One loop with the wheel at rpm and its target at target (the robot moved, so the table gave a new RPM). */
+    private void loopAt(double rpm, double target) {
+        now += LOOP_MS;
+        fire.update(wanted, enoughBalls, stopAfterOneShot, ready, aimed, rpm, target, now);
+    }
+
+    @Test
+    public void theRailPausesWhenTheTargetMovesUntilTheWheelIsReadyThere() {
+        startFeeding(TARGET);
+        // The robot drives closer. 50 RPM more is within BURST_TARGET_MOVE_RPM: the rail goes on.
+        ready = false;
+        loopAt(TARGET, TARGET + 50);
+        assertTrue(fire.feeding());
+        // 200 more, and the wheel has not followed yet: the next ball would fall short.
+        loopAt(TARGET + 20, TARGET + 200);
+        assertFalse(fire.feeding());
+        assertTrue("the burst stays live", fire.isFiring());
+        assertTrue(fire.status(), fire.status().contains("target RPM moved"));
+        // The wheel gets there: ready again, and the rail goes on.
+        ready = true;
+        loopAt(TARGET + 190, TARGET + 200);
+        assertTrue(fire.feeding());
+        // A ball's dip at the new target does not pause it.
+        ready = false;
+        loopAt(TARGET + 40, TARGET + 200);
+        assertTrue(fire.feeding());
+    }
+
+    @Test
+    public void aMovedTargetNeverPausesTheRailWithTheCheckOff() {
+        FireControl.BURST_TARGET_MOVE_RPM = 0;
+        startFeeding(TARGET);
+        ready = false;
+        loopAt(TARGET, TARGET + 400);
+        assertTrue(fire.feeding());
     }
 
     private void loops(int count, double rpm) {

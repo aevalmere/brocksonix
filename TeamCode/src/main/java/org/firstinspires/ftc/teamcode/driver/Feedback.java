@@ -82,7 +82,8 @@ public class Feedback {
         for (int i = 0; i < ALL_WARNINGS.length; i++) {
             Warning warning = ALL_WARNINGS[i];
             // Out of range and the turret limit are normal while driving around, so they stay on the screen only.
-            boolean screenOnly = warning == Warning.OUT_OF_RANGE || warning == Warning.TURRET_LIMIT;
+            boolean screenOnly = warning == Warning.OUT_OF_RANGE || warning == Warning.TURRET_LIMIT
+                    || warning == Warning.TURRET_SERVO_OFF;
             boolean active = !screenOnly && warnings.contains(warning);
             if (active && !wasActive[i] && now - lastBuzzMs[i] >= WARNING_COOLDOWN_MS) {
                 lastBuzzMs[i] = now;

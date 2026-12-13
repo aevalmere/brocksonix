@@ -68,6 +68,15 @@ public class FireControl {
     // Measured Dec 10 2026 (Remote Tune, 4-ball bursts at 50.9 in): a burst sags about 200 RPM and balls more than about 100 under target fell short. At 600 the last ball missed; at 80 the rail paused through the sag (a burst took 1.6 s, not 0.75) and 4 of 4 scored.
     // 0 (off) since Dec 11 2026: the new shooter should hold speed through a burst, so the rail never waits for the wheel.
     public static double BURST_RPM_FLOOR = 0;
+    // TODO(6): Main TeleOp, zone fire or RB held while rolling toward the HIVE from about 47 in. to 37 in.: balls must not fall short. If they do, lower it; if bursts stutter while driving far out, raise it. 0 turns the check off.
+    /**
+     * Mid-burst, the rail pauses once the target RPM has moved more than this many RPM away from
+     * the last target the wheel was ready at, until the wheel is ready at the new one. A ball's
+     * dip never trips it (the target stays where it is), so a burst standing still fires as
+     * before. A robot driving closer does: inside 42.5 in. the table changes 77 to 205 RPM per inch.
+     */
+    // New Dec 12 2026, from a simulation (rolling 47.4 -> 37 in. the first balls left 150 to 270 RPM under target). Not yet tried on the robot. 90 is Shooter.RPM_TOLERANCE.
+    public static double BURST_TARGET_MOVE_RPM = 90;
     // TODO(6): Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
     /**
      * A shot counts when the RPM falls this far below the highest reading of the last
@@ -95,6 +104,8 @@ public class FireControl {
     private String pauseReason = "";
     private boolean wasReady = false;
     private double readySinceMs = 0;
+    /** The target RPM the wheel was last ready at in this burst, for BURST_TARGET_MOVE_RPM. */
+    private double readyTargetRpm = 0;
     private double lastUpdateMs = 0;
     /** Time the rail has run since the last shot (or since the burst started), for the "no shot seen" note. */
     private double feedingWithoutShotMs = 0;
@@ -116,11 +127,12 @@ public class FireControl {
      *                         the up cell and the robot's half (pass only while PASS_ENABLED), NONE when not firing.
      * @param enoughBalls      enough balls are stored to start a burst (only checked when a burst starts)
      * @param stopAfterOneShot the burst ends by itself after the first shot is counted (auto's shoot())
-     * @param ready            the shot is ready right now: the aim is good and the wheel is at speed. Only starts a burst.
+     * @param ready            the shot is ready right now: the aim is good and the wheel is at speed. Starts a burst,
+     *                         and mid-burst lets the rail go on after the target RPM has moved (BURST_TARGET_MOVE_RPM).
      * @param aimed            the aim is good right now (the turret on target), without the wheel.
      *                         Mid-burst, the rail pauses while it is false.
      * @param rpm              flywheel speed now
-     * @param targetRpm        what the flywheel is aiming for, for BURST_RPM_FLOOR
+     * @param targetRpm        what the flywheel is aiming for, for BURST_RPM_FLOOR and BURST_TARGET_MOVE_RPM
      */
     public void update(Mode wanted, boolean enoughBalls, boolean stopAfterOneShot,
                        boolean ready, boolean aimed, double rpm, double targetRpm) {
@@ -151,7 +163,7 @@ public class FireControl {
                 burst = wanted;
                 if (ready && !wasReady) readySinceMs = nowMs;
                 wasReady = ready;
-                if (ready && nowMs - readySinceMs >= READY_HOLD_MS) startFiring(rpm, nowMs);
+                if (ready && nowMs - readySinceMs >= READY_HOLD_MS) startFiring(rpm, targetRpm, nowMs);
                 break;
             case FIRE:
                 boolean shot = watchForShot(rpm, nowMs);
@@ -160,15 +172,22 @@ public class FireControl {
                     break;
                 }
                 boolean wheelTooSlow = BURST_RPM_FLOOR > 0 && rpm < targetRpm - BURST_RPM_FLOOR;
-                feeding = aimed && !wheelTooSlow;
-                pauseReason = !aimed ? "aim off" : wheelTooSlow ? "wheel under BURST_RPM_FLOOR" : "";
+                // Ready at this target: from here a ball's dip is expected and never pauses the rail.
+                if (ready) readyTargetRpm = targetRpm;
+                // The target has moved away from the one the wheel was ready at (the robot drove
+                // closer, say), so the wheel has to be ready again before the next ball.
+                boolean targetMoved = BURST_TARGET_MOVE_RPM > 0 && Math.abs(targetRpm - readyTargetRpm) > BURST_TARGET_MOVE_RPM;
+                feeding = aimed && !wheelTooSlow && !targetMoved;
+                pauseReason = !aimed ? "aim off" : wheelTooSlow ? "wheel under BURST_RPM_FLOOR"
+                        : targetMoved ? "target RPM moved, wheel catching up" : "";
                 if (feeding) feedingWithoutShotMs += loopMs;
                 break;
         }
     }
 
-    private void startFiring(double rpm, double nowMs) {
+    private void startFiring(double rpm, double targetRpm, double nowMs) {
         step = Step.FIRE;
+        readyTargetRpm = targetRpm;
         // ready includes the aim and the wheel, so the rail runs from this loop on.
         feeding = true;
         pauseReason = "";

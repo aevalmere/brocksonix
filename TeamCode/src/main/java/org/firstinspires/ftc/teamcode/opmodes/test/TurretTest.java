@@ -27,11 +27,12 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *   match what you measure. Neither servo goes past Turret.MIN_SERVO_POSITION /
  *   MAX_SERVO_POSITION: the stick stops at the safe range, and a Panels value past it is
  *   clipped (the Turret line says so).
- * TURRET1_ON / TURRET2_ON (Panels, any mode): false makes that servo limp (no signal), so the
+ * Turret.TURRET1_ON / TURRET2_ON (Panels page "Turret", any mode, and they work in every other
+ *   OpMode too): false cuts that servo's signal (it lets go if it is set to release on signal loss), so the
  *   turret turns on the other one alone. For TURRET2_OFFSET: turret only at a position, note the
  *   angle; then turret2 only, and move Turret.TURRET2_OFFSET until the angle matches.
  *   With both false the turret turns by hand: a tight spot then is mechanical.
- * "Hub power" (any mode): each hub's battery current and 5 V reading, a few times a second. Raw
+ * "Hub power" (any mode): each hub's battery current, the current of its servo ports and 5 V reading, a few times a second. Raw
  *   mode only ever sends each servo one fixed position, so a turret that stops short of it is held
  *   back by something physical, and the current says what. Holding still, it must be about the same
  *   with both servos on as with one alone: clearly more with both on means the two servos push
@@ -46,7 +47,8 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  *     STEP_MS. Film it to time a step for Turret.TURRET_DEG_PER_SEC: "On target" must not
  *     show before the turret really stops (the angle is an estimate at that speed).
  *   Triangle: sweep. The target turns at SWEEP_DEG_PER_SEC, like the robot turning under
- *     the turret. Past the limits the turret waits at the nearest one ("past the limits").
+ *     the turret. Past the limits the turret waits at the nearest one ("past the limits"), but only with
+ *     less than a full turn of travel: with more it swings a full turn the other way instead.
  */
 @Configurable
 @TeleOp(name = "Turret Test", group = "Test")
@@ -55,9 +57,6 @@ public class TurretTest extends LinearOpMode {
     public static double TARGET_DEG = 0;
     /** Raw mode: the servo position sent to both servos. */
     public static double RAW_POSITION = 0.5;
-    /** False makes that servo go limp (no signal), so only the other one turns the turret. */
-    public static boolean TURRET1_ON = true;
-    public static boolean TURRET2_ON = true;
     /** Step test: how far the target jumps, and how long it stays at each end. */
     public static double STEP_DEG = 90;
     public static double STEP_MS = 1500;
@@ -127,7 +126,6 @@ public class TurretTest extends LinearOpMode {
                 target += STEP_DEG;
             }
 
-            turret.setTestServosOn(TURRET1_ON, TURRET2_ON);
             turret.setTestPosition(raw ? (Double) RAW_POSITION : null);
             turret.setTargetDeg(target);
             turret.update();
@@ -139,6 +137,7 @@ public class TurretTest extends LinearOpMode {
             screen.addData("Hub power", hubPower.status());
             // A plain number, for the Panels graph.
             screen.addData("hub amps", hubPower.amps());
+            screen.addData("servo amps", hubPower.servoAmps());
             if (raw) {
                 screen.addData("Raw position means", "%.1f deg (Turret.angleFor)", Turret.angleFor(RAW_POSITION));
             } else {

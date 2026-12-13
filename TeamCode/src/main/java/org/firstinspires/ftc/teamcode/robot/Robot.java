@@ -578,7 +578,7 @@ public class Robot {
         // trim is taken back out here, since with a lock it moves the heading instead (aimHeadingErrorDeg()).
         if (turretLocked()) {
             turret.setLockDeg(turretLockDeg);
-            turret.setTestServosOn(turretLockPowered, turretLockPowered);
+            turret.setPowered(turretLockPowered);
             turret.setTargetDeg(turretLockDeg - turret.trimDeg());
         } else if (aim != null && driverPowers != null) turnPredictor.aim(turret, lastTurretDeg, !ShotSolver.PREDICT || shotGoal == null);
         else turret.setTargetDeg(lastTurretDeg);
@@ -653,7 +653,8 @@ public class Robot {
      * the robot not moving too hard for the shot (ShotSolution.steady, the motion gate).
      * Never with aimFrom set: that aim is for the next shot stop, not for where the robot is.
      * The wheel's speed is left out on purpose: mid-burst it sags with every ball, and
-     * FireControl checks it against BURST_RPM_FLOOR instead.
+     * FireControl checks it against BURST_RPM_FLOOR, and a target that has moved against
+     * BURST_TARGET_MOVE_RPM, instead.
      */
     private boolean aimed() {
         return aim != null && aimFrom == null && wheelOverride == WheelOverride.NONE
@@ -911,6 +912,7 @@ public class Robot {
         if (poseIsNaN) active.add(Warning.POSE_NAN);
         if (aim != null && !aim.valid) active.add(Warning.OUT_OF_RANGE);
         if (aim != null && !turret.canReach()) active.add(Warning.TURRET_LIMIT);
+        if (Turret.servosOffProblem() != null) active.add(Warning.TURRET_SERVO_OFF);
         if (shooter.watchdogTripped()) active.add(Warning.SHOOTER_OFF);
         if (ShotTables.orderProblem() != null) active.add(Warning.SHOT_TABLE_ORDER);
         return active;

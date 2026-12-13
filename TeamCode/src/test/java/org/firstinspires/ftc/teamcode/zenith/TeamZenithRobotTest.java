@@ -58,14 +58,15 @@ public class TeamZenithRobotTest {
             // TeamZenithRobot's own: settle waits on the end of the path the file just drove, and pushTo uses its stall check.
             // The looks and waitForFarCellUp are TeamZenithRobot's own too: they pick the cell (written for red) for RobotCommands.lookForCell / waitForCellUp.
             if (name.equals("settle") || name.equals("pushTo") || name.startsWith("lookFor") || name.equals("waitForFarCellUp")) continue;
+            String methodName = name;
             boolean found = false;
             for (Method method : RobotCommands.class.getMethods()) {
-                if (method.getName().equals(name) && Command.class.isAssignableFrom(method.getReturnType())
+                if (method.getName().equals(methodName) && Command.class.isAssignableFrom(method.getReturnType())
                         && !Modifier.isStatic(method.getModifiers())) {
                     found = true;
                 }
             }
-            assertTrue(name + " is not a RobotCommands method that returns a Command", found);
+            assertTrue(name + " (" + methodName + ") is not a RobotCommands method that returns a Command", found);
         }
     }
 

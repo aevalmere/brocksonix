@@ -4,9 +4,9 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**174 left.**
+**176 left.**
 
-## Phase 1: TeleOp, bare minimum (60 left)
+## Phase 1: TeleOp, bare minimum (62 left)
 
 ### 1. Wiring and configuration
 
@@ -36,10 +36,11 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 
 ### 5. Turret
 
-- [ ] [Turret.java:60](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L60) `CENTER_POSITION`: Turret Test, raw mode: measure the five positions again. The front moved from 0.462 to 0.08 on Dec 12 2026 (half a turn) and the five were not measured again. The front belongs near raw 0.5, the middle of the travel, so the limits are behind the robot: if it is not there, mesh the servo gears again with the shooter facing forward at raw 0.5.
-- [ ] [Turret.java:73](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L73) `TURRET2_OFFSET`: Turret Test, raw mode, fight check: holding still at raw 0.3, 0.5 and 0.7, "Hub power" must read about the same with both servos on as with one alone. More with both on means they push against each other: find TURRET2_OFFSET again there. If no single value works at all three, check TURRET2_REVERSED and that both ports have the same servo type ("Turret pulses").
-- [ ] [Turret.java:82](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L82) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
-- [ ] [Turret.java:86](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L86) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
+- [ ] [Turret.java:61](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L61) `CENTER_POSITION`: Turret Test, raw mode: measure the five positions again. The front moved from 0.462 to 0.08 on Dec 12 2026 (half a turn) and the five were not measured again. The front belongs near raw 0.5, the middle of the travel, so the limits are behind the robot: if it is not there, mesh the servo gears again with the shooter facing forward at raw 0.5.
+- [ ] [Turret.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L74) `TURRET2_OFFSET`: Turret Test, raw mode, fight check: holding still at raw 0.3, 0.5 and 0.7, "Hub power" must read about the same with both servos on as with one alone. More with both on means they push against each other: find TURRET2_OFFSET again there. If no single value works at all three, check TURRET2_REVERSED and that both ports have the same servo type ("Turret pulses").
+- [ ] [Turret.java:83](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L83) `FREE_MIN_POSITION`: Turret Test, raw mode, moving with the stick: if the turret gets tight or stops before an end of the safe range (a wire pulling, a hard stop), set these just inside the raw positions where it still turns freely. 0 and 1 mean no limit.
+- [ ] [Turret.java:103](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L103) `TURRET_DEG_PER_SEC`: Turret Test, Square (step test, STEP_DEG 90): film it and time a 90° step. 90 / seconds = this. Lower it if "On target" shows before the turret really stops.
+- [ ] [Turret.java:107](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Turret.java#L107) `ON_TARGET_DEG`: Largest aim error that still scores. Find it once the shooter works.
 
 ### 6. Shooter
 
@@ -47,9 +48,10 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [ShooterTune.java:84](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/opmodes/test/ShooterTune.java#L84) `REMOTE_TIMEOUT_SEC`: On the robot's Wi-Fi, check the wheel never cuts out with tune_link.py still running (it pings every 0.5 s). Raise this only if it does.
 - [ ] [FireControl.java:62](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L62) `READY_HOLD_MS`: Main TeleOp: raise if bursts start while the turret is still settling.
 - [ ] [FireControl.java:66](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L66) `BURST_RPM_FLOOR`: Main TeleOp, hold RB with 4 balls: watch the lowest RPM during the burst. Set this well past that sag, so a normal burst never pauses; lower it if the last balls of a burst fall short. 0 turns the check off.
-- [ ] [FireControl.java:71](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L71) `SHOT_DIP_RPM`: Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
-- [ ] [FireControl.java:78](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L78) `DIP_WINDOW_MS`: Shooter Test: longer than a ball's dip takes to reach SHOT_DIP_RPM (watch the RPM as a ball goes through), and far shorter than the wheel takes to coast down SHOT_DIP_RPM with the power off (Cross turns the wheel off: do it at full speed and time it).
-- [ ] [FireControl.java:81](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L81) `NO_SHOT_WARN_MS`: Main TeleOp, hold RB with balls loaded: a bit longer than the slowest time from the rail starting to the first shot counted.
+- [ ] [FireControl.java:71](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L71) `BURST_TARGET_MOVE_RPM`: Main TeleOp, zone fire or RB held while rolling toward the HIVE from about 47 in. to 37 in.: balls must not fall short. If they do, lower it; if bursts stutter while driving far out, raise it. 0 turns the check off.
+- [ ] [FireControl.java:80](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L80) `SHOT_DIP_RPM`: Shooter Test: watch RPM as a ball goes through. Set a bit under the smallest dip you see.
+- [ ] [FireControl.java:87](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L87) `DIP_WINDOW_MS`: Shooter Test: longer than a ball's dip takes to reach SHOT_DIP_RPM (watch the RPM as a ball goes through), and far shorter than the wheel takes to coast down SHOT_DIP_RPM with the power off (Cross turns the wheel off: do it at full speed and time it).
+- [ ] [FireControl.java:90](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/FireControl.java#L90) `NO_SHOT_WARN_MS`: Main TeleOp, hold RB with balls loaded: a bit longer than the slowest time from the rail starting to the first shot counted.
 - [ ] [Shooter.java:55](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L55) `REVERSED`: Shooter Test, hold Square at low power: the wheel must turn the shooting direction. false since Dec 11 2026 (the new shooter turned the wrong way with true).
 - [ ] [Shooter.java:57](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L57) `ENCODER_REVERSED`: RPM must read positive while shooting. The code doesn't tie it to REVERSED, but with the encoder on this motor's port the two must be equal.
 - [ ] [Shooter.java:65](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/Shooter.java#L65) `KV`: Shooter Test, KP at 0: set KV so the wheel settles just under target at 2000, 3500 and 5000 RPM ("Shooter parts" F is this part). Then put KP back.
