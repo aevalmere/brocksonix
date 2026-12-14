@@ -111,7 +111,7 @@ public class ShotStopsTest {
         // Right after the start wait the next stop is unknown (the two sides shoot in different places) ...
         assertNull(stops.poseAfter("waitForFarCell"));
         // ... but each side's first drive knows where it is going, so the turret turns once the side is decided.
-        assertPose(58, 133.51, stops.poseAfterPath("lookToShootStop"));
+        assertPose(30, 132.5, stops.poseAfterPath("lookToShootStop"));
         assertPose(58, 5.87, stops.poseAfterPath("laneToAudienceStopPreload"));
     }
 

@@ -126,6 +126,16 @@ final class ShotStops {
         return first;
     }
 
+    /** Does this path step drive toward a look (never a shot), whichever way the auto runs? */
+    boolean drivesToLook(String pathId) {
+        List<Integer> candidates = pathNext.get(pathId);
+        if (candidates == null || candidates.isEmpty()) return false;
+        for (int i : candidates) {
+            if (shots.get(i)) return false;
+        }
+        return true;
+    }
+
     private List<Integer> nextOf(String stepId) {
         if (stepId == null) return startNext;
         int i = ids.indexOf(stepId);

@@ -17,8 +17,10 @@ import org.horizon36596.zenith.ivy.ZenithRobot;
  * If mercury-auto ever validates with no errors, deploy writes MercuryAutoAuto with the same
  * name; delete this file then.
  */
-@Autonomous(name = "* plsgivemetip auto", group = "Generated", preselectTeleOp = "Main TeleOp")
+@Autonomous(name = "* ghostfuckyea auto", group = "Generated", preselectTeleOp = "Main TeleOp")
 public final class MercuryAuto extends ZenithAuto {
     @Override protected String autoName() { return "mercury-auto"; }
     @Override protected ZenithRobot createRobot() { return new TeamZenithRobot(); }
+    /** No ParkGuard (the user's call, Dec 13 2026): after the last shot it sweeps its side until AUTO ends, and does not park. */
+    @Override protected boolean parkGuardOn() { return false; }
 }

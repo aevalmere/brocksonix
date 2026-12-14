@@ -4,7 +4,7 @@ Generated from the `// TODO(step): ...` comments in TeamCode. Don't edit this fi
 
 Most important first: work from the top down. Phase 1 gets the robot playing TeleOp, phase 2 adds a scoring auto, phase 3 makes both better, and phase 4 adds AgateFlow and auto pickups.
 
-**176 left.**
+**178 left.**
 
 ## Phase 1: TeleOp, bare minimum (62 left)
 
@@ -91,7 +91,7 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [HiveCamera.java:64](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/HiveCamera.java#L64) `LOOK_LINE_IN`: In Hive Camera Test, find where an up cell's tags start to show; move this to match.
 - [ ] [HiveCamera.java:71](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/subsystems/HiveCamera.java#L71) `MAX_LOOK_DISTANCE_IN`: In Hive Camera Test, back away from an up cell until its tags stop showing; set this a few inches closer.
 
-## Phase 2: Autonomous and competition (26 left)
+## Phase 2: Autonomous and competition (28 left)
 
 ### 9. First autonomous
 
@@ -109,15 +109,17 @@ Most important first: work from the top down. Phase 1 gets the robot playing Tel
 - [ ] [RobotCommands.java:71](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L71) `PRELOAD_READY_TIMEOUT_MS`: Time the preload at Start a few times (the Driver Station's Shot line says what it waits on). Lower this once it always fires well inside it.
 - [ ] [RobotCommands.java:74](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L74) `SHOOT_ALL_BLIND_FEED_MS`: Run shootAll with one ball sitting where no beam sees it. Lower this until that ball still always gets out.
 - [ ] [RobotCommands.java:77](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/robot/commands/RobotCommands.java#L77) `PRELOAD_BLIND_FEED_MS`: Time a 4-ball preload burst from the first feed. Set this a little longer.
-- [ ] [LockedTurret.java:37](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L37) `MARGIN_IN`: Run a locked auto and watch the turn at a stop beside a wall. Raise it if a corner brushes the wall; lower it if the robot moves off its stop more than it has to.
-- [ ] [LockedTurret.java:40](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L40) `MAX_SHIFT_IN`: Raise it if the Aim line says "no room to turn" at a stop; lower it if shots end up too far from their stop.
-- [ ] [LockedTurret.java:43](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L43) `MOVE_TIMEOUT_MS`: Time a 180 degree turn at a stop (the Driver Station's Aim line shows how each one ended). Set this a little over the slowest.
-- [ ] [LockedTurret.java:47](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L47) `REFINE_DEG`: Fire a burst from a stop. Lower it if shots drift off; raise it if the robot buzzes on the aim.
-- [ ] [LockedTurret.java:52](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L52) `DONE_IN`: Watch the Aim line: if turns often run to their time limit, loosen these; if shots start while the robot still swings, tighten them.
-- [ ] [TeamZenithRobot.java:90](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L90) `PATH_TIMEOUT_SECONDS`: Time the longest path in your autos at full speed, then add margin. Too short cuts real paths; too long lets a stuck robot push.
-- [ ] [TeamZenithRobot.java:107](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L107) `COAST_STOP_STEPS`: Run Solo Auto and watch the stop before the far-wall FLOWER. Still tips: lower COAST_DOWN_TO_SPEED. Too slow: raise it, or raise COAST_DECEL_SCALE.
-- [ ] [TeamZenithRobot.java:139](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L139) `STALLED_SPEED`: Drive into a FLOWER with the flower intake down. Lower these until the drive-in ends within about half a second of touching, but never while it is still speeding up.
-- [ ] [TeamZenithRobot.java:152](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L152) `SETTLE_IN`: Watch the Settle line on the Driver Station after a run. Tighten these until shots and FLOWER drive-ins are repeatable; loosen them if settle always runs out of time.
+- [ ] [LockedTurret.java:38](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L38) `MARGIN_IN`: Run a locked auto and watch the turn at a stop beside a wall. Raise it if a corner brushes the wall; lower it if the robot moves off its stop more than it has to.
+- [ ] [LockedTurret.java:41](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L41) `MAX_SHIFT_IN`: Raise it if the Aim line says "no room to turn" at a stop; lower it if shots end up too far from their stop.
+- [ ] [LockedTurret.java:44](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L44) `MOVE_TIMEOUT_MS`: Time a 180 degree turn at a stop (the Driver Station's Aim line shows how each one ended). Set this a little over the slowest.
+- [ ] [LockedTurret.java:48](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L48) `REFINE_DEG`: Fire a burst from a stop. Lower it if shots drift off; raise it if the robot buzzes on the aim.
+- [ ] [LockedTurret.java:53](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/LockedTurret.java#L53) `DONE_IN`: Watch the Aim line: if turns often run to their time limit, loosen these; if shots start while the robot still swings, tighten them.
+- [ ] [TeamZenithRobot.java:91](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L91) `PATH_TIMEOUT_SECONDS`: Time the longest path in your autos at full speed, then add margin. Too short cuts real paths; too long lets a stuck robot push.
+- [ ] [TeamZenithRobot.java:108](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L108) `COAST_STOP_STEPS`: Run Solo Auto and watch the stop before the far-wall FLOWER. Still tips: lower COAST_DOWN_TO_SPEED. Too slow: raise it, or raise COAST_DECEL_SCALE.
+- [ ] [TeamZenithRobot.java:142](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L142) `LOOK_TURN_FINISH`: Run a locked Smart Auto and watch the drive from the GARDEN to the look spot. Lower it if the robot is still turning when the look starts.
+- [ ] [TeamZenithRobot.java:145](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L145) `LOOK_DRIVE_MARGIN_IN`: Raise it if a corner comes close to a wall or a FLOWER on a drive to a look; lower it if the "Look drive" line often says "no room to turn".
+- [ ] [TeamZenithRobot.java:148](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L148) `STALLED_SPEED`: Drive into a FLOWER with the flower intake down. Lower these until the drive-in ends within about half a second of touching, but never while it is still speeding up.
+- [ ] [TeamZenithRobot.java:163](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/zenith/TeamZenithRobot.java#L163) `SETTLE_IN`: Watch the Settle line on the Driver Station after a run. Tighten these until shots and FLOWER drive-ins are repeatable; loosen them if settle always runs out of time.
 
 ### 10. Before competition
 

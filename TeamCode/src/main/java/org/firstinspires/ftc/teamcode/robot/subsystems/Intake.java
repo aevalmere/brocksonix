@@ -24,7 +24,7 @@ public class Intake {
 
     // TODO(3): Lower it if balls jam or bounce.
     /** Collecting with slot 1 still empty. */
-    public static double COLLECT_POWER = 0.8;
+    public static double COLLECT_POWER = 1.0;
     // TODO(3): Lower it if balls jam or bounce once the first ball is in.
     /** Collecting once a ball sits at slot 1, until storage is full. */
     public static double LOADED_POWER = 1.0;

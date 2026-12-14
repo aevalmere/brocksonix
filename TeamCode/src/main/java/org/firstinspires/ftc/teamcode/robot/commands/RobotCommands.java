@@ -493,7 +493,7 @@ public class RobotCommands {
      * camera rides on the turret (tilted up 32 degrees), so it only looks at a cell while the
      * turret aims there: this clears aimFrom and wheelOff so the turret aims live at the cell on
      * the robot's half, and the "not seen" clock only runs while that cell is this one and the
-     * turret is on target. Auto presets the turret at the cell on the drive there (ShotStops
+     * turret points at it (Robot.pointsAtAim: with a locked turret, the robot has turned onto it). Auto presets the turret at the cell on the drive there (ShotStops
      * counts a look as an aim stop), so it is normally on target at once. Ends when the camera
      * sees the cell up (not before watchMs: right after our own shots, the HIVE may still tip),
      * or after HiveCamera.LOOK_MS of aimed, fresh frames without it, when it calls the cell down
@@ -518,7 +518,7 @@ public class RobotCommands {
                 }),
                 Commands.waitUntil(() -> {
                     if (!lookSpot(cell)) return true;
-                    boolean aimedThere = robot.shootingZoneCell() == cell && robot.turret.onTarget();
+                    boolean aimedThere = robot.shootingZoneCell() == cell && robot.pointsAtAim();
                     if (!aimedThere) robot.hiveCamera.lookingAt(cell);
                     boolean seenUp = robot.hiveCamera.upCell() == cell && robot.hiveCamera.sees(cell);
                     return seenUp && watching.milliseconds() >= watchMs

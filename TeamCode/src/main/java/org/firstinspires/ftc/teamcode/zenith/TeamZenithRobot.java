@@ -17,6 +17,7 @@ import com.pedropathing.paths.curves.Line;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.agateflow.AgateFlowCommands;
+import org.firstinspires.ftc.teamcode.agateflow.Geofence;
 import org.firstinspires.ftc.teamcode.agateflow.ParkGuard;
 import org.firstinspires.ftc.teamcode.agateflow.Route;
 import org.firstinspires.ftc.teamcode.field.Alliance;
@@ -135,6 +136,14 @@ public class TeamZenithRobot implements ZenithRobot {
      * The camera stays on in INIT (it picks the alliance from the HIVE tags). Off: it runs to the end.
      */
     public static boolean CAMERA_OFF_WHEN_DONE = true;
+    /** Locked turret: the drive to a look spot ends on the look's heading, not the file's (lookDrive). Off: the file's path, then the turn. */
+    public static boolean LOOK_DRIVE_ENDS_AIMED = true;
+    /** ... and the turn is done by this fraction of that drive. Lower turns sooner, which swings a corner at a wall the drive starts on. */
+    // TODO(9): Run a locked Smart Auto and watch the drive from the GARDEN to the look spot. Lower it if the robot is still turning when the look starts.
+    public static double LOOK_TURN_FINISH = 1.0;
+    /** ... and the outline, swept along that drive and its turn, keeps this many inches from every wall, FLOWER and the HIVE frame. A drive that can't drives the file's path. */
+    // TODO(9): Raise it if a corner comes close to a wall or a FLOWER on a drive to a look; lower it if the "Look drive" line often says "no room to turn".
+    public static double LOOK_DRIVE_MARGIN_IN = 3.0;
 
     // TODO(9): Drive into a FLOWER with the flower intake down. Lower these until the drive-in ends within about half a second of touching, but never while it is still speeding up.
     /** For the "stalled" end condition: on a path, slower than this (in/s) counts as stopped. */
@@ -148,6 +157,8 @@ public class TeamZenithRobot implements ZenithRobot {
     /** The path the follower drove last, and where it ends: what "settle" waits to reach. */
     private Path lastPath;
     private Pose lastPathEnd;
+    /** How the last locked drive to a look was driven, for the Driver Station. */
+    private String lookDriveNote = "none yet";
 
     // TODO(9): Watch the Settle line on the Driver Station after a run. Tighten these until shots and FLOWER drive-ins are repeatable; loosen them if settle always runs out of time.
     /** "settle" is done once the robot is this close to the end of the path it just drove (in., deg) and this slow (in/s). */
@@ -333,11 +344,11 @@ public class TeamZenithRobot implements ZenithRobot {
         // Look at one cell from a stop under it: seen means up, not seen for LOOK_MS means down. Written for red.
         // A look is an aim stop (ShotStops): when it ends, the turret is preset for the next shot or look.
         NamedCommands.register("lookForFarCell", (args, ctx) -> Groups.sequential(
-                aimed(commands.lookForCell(fieldCell(Cell.FAR), NamedCommands.argDouble(args, "lookForFarCell", "timeoutMs"),
+                looking(commands.lookForCell(fieldCell(Cell.FAR), NamedCommands.argDouble(args, "lookForFarCell", "timeoutMs"),
                         NamedCommands.argDouble(args, "lookForFarCell", "watchMs"))),
                 Commands.instant(this::presetNextShot)));
         NamedCommands.register("lookForAudienceCell", (args, ctx) -> Groups.sequential(
-                aimed(commands.lookForCell(fieldCell(Cell.AUDIENCE), NamedCommands.argDouble(args, "lookForAudienceCell", "timeoutMs"),
+                looking(commands.lookForCell(fieldCell(Cell.AUDIENCE), NamedCommands.argDouble(args, "lookForAudienceCell", "timeoutMs"),
                         NamedCommands.argDouble(args, "lookForAudienceCell", "watchMs"))),
                 Commands.instant(this::presetNextShot)));
         // Waits for the far cell to be seen up, the whole timeout if it isn't (a look gives up after LOOK_MS), and
@@ -493,7 +504,7 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     private Command waitForFarCellUp(double timeoutMs, double crossSeconds, double shootSeconds, double parkSeconds) {
         return Groups.sequential(
-                aimed(commands.waitForCellUp(fieldCell(Cell.FAR), timeoutMs,
+                looking(commands.waitForCellUp(fieldCell(Cell.FAR), timeoutMs,
                         () -> timeToCross(AUTO_SECONDS - sinceStart.seconds(), crossSeconds, shootSeconds, parkSeconds))),
                 Commands.instant(this::presetNextShot));
     }
@@ -506,6 +517,58 @@ public class TeamZenithRobot implements ZenithRobot {
      */
     private Command aimed(Command command) {
         return locked != null ? locked.around(command) : command;
+    }
+
+    /** The same for a look or the wait for a cell: only the camera has to point there, so no shot in range is needed. */
+    private Command looking(Command command) {
+        return locked != null ? locked.aroundLook(command) : command;
+    }
+
+    /**
+     * Locked turret only: the drive to a look spot, ending on the heading that points the locked turret's
+     * camera at the cell (Robot.lockedLookHeadingAt) instead of the file's heading, so the look starts with
+     * the camera already on the cell and its whole time is spent looking. It replaces the file's path only
+     * when that is one straight line from wherever the robot is to the look's stop, with no end condition
+     * (every drive to a look in our files); anything else returns null and the file's path runs as written.
+     * The robot keeps its heading until there is room to turn, then turns steadily, done by LOOK_TURN_FINISH
+     * of the way (AimTurn.turnStart: the whole outline, swept along the drive, keeps LOOK_DRIVE_MARGIN_IN from
+     * the walls, the FLOWERS and the HIVE frame). With no clear way to turn on the drive it drives the file's
+     * path instead (asFile), and the turn at the look spot does it. The Driver Station's "Look drive" line says which.
+     */
+    private Command lookDrive(AutoFile.PathStep path, double speed, double timeoutS, Command asFile) {
+        if (locked == null || !LOOK_DRIVE_ENDS_AIMED || !shotStops.drivesToLook(path.id)) return null;
+        if (path.segments.size() != 1 || path.endCondition != null || !path.startsFromCurrentPose()) return null;
+        AutoFile.Segment line = path.segments.get(0);
+        Pose stop = shotStops.poseAfterPath(path.id);
+        if (!"line".equals(line.kind) || line.to == null || stop == null
+                || Math.hypot(line.to.x() - stop.x(), line.to.y() - stop.y()) > 0.01) return null;
+        return Commands.lazy(() -> {
+            Follower follower = follower();
+            Pose from = follower.pose();
+            // The stop on our field, flipped once for blue, at the heading the file's path ends on.
+            Pose to = opMode.alliance(stop);
+            double aim = robot.lockedLookHeadingAt(to);
+            if (Double.isNaN(aim) || Double.isNaN(from.x()) || Double.isNaN(from.y()) || Double.isNaN(from.heading())
+                    || Math.hypot(to.x() - from.x(), to.y() - from.y()) < 1) {
+                lookDriveNote = path.id + ": the file's path (no look heading, a bad pose, or already there)";
+                return asFile;
+            }
+            Pose end = new Pose(to.x(), to.y(), aim);
+            double finish = Math.max(0.2, Math.min(1, LOOK_TURN_FINISH));
+            double begin = AimTurn.turnStart(from, end, finish, Geofence.zones(), LOOK_DRIVE_MARGIN_IN);
+            if (Double.isNaN(begin)) {
+                lookDriveNote = path.id + ": the file's path (no room to turn on the drive)";
+                return asFile;
+            }
+            lookDriveNote = String.format(java.util.Locale.US, "%s: turns %.0f deg from %.0f %% to %.0f %% of the drive", path.id,
+                    Math.toDegrees(Angles.wrapRadians(aim - from.heading())), begin * 100, finish * 100);
+            double startHeading = from.heading();
+            Path drive = new AtomicPath(new Line(new Pose(from.x(), from.y()), new Pose(to.x(), to.y())))
+                    .heading((curve, t) -> AimTurn.headingAlong(startHeading, aim, begin, finish, curve.pathCompletion(t)));
+            return PedroCommands.follow(follower, atSpeed(drive, speed)).setEnd(endCondition -> {
+                if (endCondition == EndCondition.INTERRUPTED) follower.hold(follower.pose());
+            });
+        }).raceWith(Commands.waitMs(timeoutS * 1000)).requiring(robot.drive);
     }
 
     /**
@@ -614,6 +677,7 @@ public class TeamZenithRobot implements ZenithRobot {
             robot.addWarnings(opMode.telemetry);
             opMode.telemetry.addLine("Shot: " + robot.shotStatus());
             if (locked != null) opMode.telemetry.addLine("Aim turn: " + locked.status());
+            if (locked != null) opMode.telemetry.addLine("Look drive: " + lookDriveNote);
             if (!settleResult.isEmpty()) opMode.telemetry.addLine("Settle: " + settleResult);
             opMode.telemetry.addLine(park != null ? park.describe() : parkProblem);
             if (MainTeleOp.FULL_TELEMETRY) robot.addTelemetry(opMode.telemetry);
@@ -688,6 +752,9 @@ public class TeamZenithRobot implements ZenithRobot {
         double speed = path.speedFraction != null ? path.speedFraction : opMode.defaultSpeedFraction();
         double timeoutS = path.timeoutS != null ? path.timeoutS : PATH_TIMEOUT_SECONDS / Math.max(speed, 0.1);
         Command drive = path.timeoutS != null ? body : RobotTimeout.of(body, timeoutS, opMode);
+        // Locked turret: the drive to a look ends with the camera already on the cell.
+        Command aimedDrive = lookDrive(path, speed, timeoutS, drive);
+        if (aimedDrive != null) drive = aimedDrive;
         if (STALL_RECOVERY && id.startsWith(STALL_RECOVERY_PREFIX)) {
             drive = new StallRecovery(drive, follower(), condition(path.endCondition), timeoutS);
         }

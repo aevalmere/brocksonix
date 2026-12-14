@@ -19,6 +19,7 @@ import org.firstinspires.ftc.teamcode.util.Angles;
  * needs the robot pointed at its aim. The auto file is the same one the normal auto plays: nothing in it
  * changes, TeamZenithRobot wraps the commands that aim (shoot, shootAll, shootAllWithRetry, shootPreload,
  * lookForFarCell, lookForAudienceCell, waitForFarCellUp) with around():
+ * - The drive to a look already ends on the look's heading (TeamZenithRobot.lookDrive), so the turn there is small.
  * - turnOnto(): the robot has driven to the stop and settled. It works out the heading that points the
  *   locked turret at the shot from where it stands (Robot.lockedHeadingAt) and turns there on the spot,
  *   a hold on the same x and y with the new heading. A stop flush on a wall, or beside a FLOWER, has no
@@ -70,18 +71,28 @@ public class LockedTurret {
 
     /** The aim command preceded by the turn onto the aim, and kept on the aim while it runs. Ends when the command does. */
     Command around(Command aimCommand) {
-        return Groups.sequential(turnOnto(), Groups.deadline(aimCommand, holdAim()));
+        return Groups.sequential(turnOnto(robot::lockedHeadingAt), Groups.deadline(aimCommand, holdAim()));
+    }
+
+    /**
+     * The same around a look. A look only needs the camera on the cell, so it turns from a spot that is too
+     * close to shoot from too (Robot.lockedLookHeadingAt). With the shot's heading the look spots, 30.7 in.
+     * from their cell, got "no shot from here: not turning", and the robot only began to turn once the look's
+     * own clock was running (Dec 13 2026).
+     */
+    Command aroundLook(Command look) {
+        return Groups.sequential(turnOnto(robot::lockedLookHeadingAt), Groups.deadline(look, holdAim()));
     }
 
     /** Turns the robot (after moving it, when there is no room) so the locked turret points at the shot. Decided when it starts. */
-    Command turnOnto() {
+    Command turnOnto(AimTurn.HeadingAt headingAt) {
         return Commands.lazy(() -> {
             Pose now = robot.drive.pose();
             if (!robot.canFire()) {
                 status = "skipped: pose not trusted";
                 return Commands.instant(() -> {});
             }
-            AimTurn.Plan plan = AimTurn.plan(now, robot::lockedHeadingAt, Geofence.zones(), MARGIN_IN, MAX_SHIFT_IN);
+            AimTurn.Plan plan = AimTurn.plan(now, headingAt, Geofence.zones(), MARGIN_IN, MAX_SHIFT_IN);
             if (plan == null) {
                 status = "no shot from here: not turning";
                 return Commands.instant(() -> {});

@@ -143,7 +143,7 @@ public class TurretCooked extends LinearOpMode {
     }
 
     /**
-     * Driver 1's sticks and buttons: Main TeleOp's, except LT is the aim lock, RT is the feed with no checks and Cross is unjam.
+     * Driver 1's sticks and buttons: Main TeleOp's, except LT is the aim lock, RT is the feed with no checks, Cross is unjam and Circle is outtake (the intake backward).
      *
      * @return whether the aim lock turned the robot this loop
      */
@@ -165,6 +165,8 @@ public class TurretCooked extends LinearOpMode {
         // Set from the buttons every loop, as in Main TeleOp.
         robot.shootHeld = pad.right_bumper;
         robot.unjamHeld = pad.cross;
+        // Circle: outtake, the intake alone backward.
+        robot.outtakeHeld = pad.circle;
         // RT: feed at once, none of the shot's checks (aim, turret, heading, wheel, balls).
         robot.forceFeed = pad.right_trigger > MainTeleOp.TRIGGER_THRESHOLD;
 

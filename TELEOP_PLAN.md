@@ -65,6 +65,7 @@ A second TeleOp, `turretcooked` on the Driver Station (`opmodes/teleop/TurretCoo
 - With LT held and the sticks let go, only the heading is held: the robot is not held in place, so a defender can push it.
 - Driver 2's turret trim (left stick X) moves the heading the lock aims for, not the turret.
 - Zone fire still works: in the zone it fires once the heading is on the aim, so hold LT there.
+- Circle (driver 1, held): outtake. The intake alone runs backward (`Robot.outtakeHeld`, `Intake.REVERSE_POWER`) and the transfer holds its balls. Cross (unjam) wins over it.
 - The aim lock's gains (`TurretCooked.AIM_KP`, `AIM_KD`, `AIM_MIN_POWER`, `AIM_MAX_POWER`) are starting values, not tuned on the robot (`TUNING_GUIDE.md` step 12).
 
 ## Up goal, shoot or pass

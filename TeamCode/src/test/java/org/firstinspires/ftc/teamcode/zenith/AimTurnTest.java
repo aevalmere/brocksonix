@@ -83,4 +83,45 @@ public class AimTurnTest {
         assertFalse(plan.moves(now));
         assertTrue(plan.note, plan.note.contains("no room"));
     }
+
+    /** Every pose of a drive that turns from begin to finish of the way keeps the margin once the turn has started. */
+    private static void assertDriveClear(Pose from, Pose to, double begin, double finish, double margin) {
+        for (int i = 0; i <= 400; i++) {
+            double f = i / 400.0;
+            if (f < begin) continue;
+            Pose at = new Pose(from.x() + f * (to.x() - from.x()), from.y() + f * (to.y() - from.y()),
+                    AimTurn.headingAlong(from.heading(), to.heading(), begin, finish, f));
+            assertNull("at " + f, Geofence.checkPose(at, margin, ZONES));
+        }
+    }
+
+    @Test
+    public void aLookDriveFromTheGardenCornerTurnsOnlyOnceItIsOffTheWalls() {
+        // Smart Auto's drive to the AUDIENCE look spot: from the GARDEN corner (side on the audience wall, intake
+        // front on the red wall) to (58, 23.58), ending with the back on the cell, 270.
+        Pose from = new Pose(8.0, 5.87, Math.PI);
+        Pose to = new Pose(58, 23.58, Math.toRadians(270));
+        double begin = AimTurn.turnStart(from, to, 1.0, ZONES, 3.0);
+        assertFalse("no clear turn", Double.isNaN(begin));
+        assertTrue("it must drive off the wall before it turns, began at " + begin, begin > 0);
+        assertDriveClear(from, to, begin, 1.0, 3.0);
+        // Before the turn it keeps its heading, and it ends on the look's.
+        assertEquals(from.heading(), AimTurn.headingAlong(from.heading(), to.heading(), begin, 1.0, begin / 2), 1e-9);
+        assertEquals(0, Angles.wrapRadians(AimTurn.headingAlong(from.heading(), to.heading(), begin, 1.0, 1.0) - to.heading()), 1e-9);
+    }
+
+    @Test
+    public void aLookDriveOverOpenFloorTurnsFromTheStart() {
+        Pose from = new Pose(22, 47.3, Math.PI);
+        Pose to = new Pose(58, 23.58, Math.toRadians(270));
+        assertEquals(0, AimTurn.turnStart(from, to, 1.0, ZONES, 3.0), 1e-9);
+        assertDriveClear(from, to, 0, 1.0, 3.0);
+    }
+
+    @Test
+    public void aLookDriveWithNoRoomToTurnIsRefused() {
+        // Along the audience wall, ending flush on it but turned a quarter: the outline would be in the wall.
+        Pose from = new Pose(41.45, 5.87, Math.PI);
+        assertTrue(Double.isNaN(AimTurn.turnStart(from, new Pose(60, 5.87, Math.toRadians(270)), 1.0, ZONES, 3.0)));
+    }
 }

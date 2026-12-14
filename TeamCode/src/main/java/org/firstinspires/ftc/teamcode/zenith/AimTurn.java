@@ -93,6 +93,37 @@ final class AimTurn {
         return new Plan(stage, aim, String.format(Locale.US, "turns %.0f deg", turnDeg(stage, aim)), clear);
     }
 
+    /** A drive that turns may start its turn at these fractions of the way, earliest first. */
+    static final double[] TURN_STARTS = {0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};
+
+    /**
+     * For a straight drive from from to to that also turns (the short way round): the earliest fraction of
+     * the way at which the turn may start so that nothing is hit. Before it the robot keeps its heading, so
+     * a robot that starts flush on a wall drives clear of it first; from there to finish of the way it turns
+     * steadily. Checked with Geofence on the whole outline: the straight part may start closer than margin
+     * to something but never comes closer, and the turn starts only where everything is margin away and
+     * keeps margin to the end.
+     * NaN when no start in TURN_STARTS is clear: the caller must not drive it.
+     */
+    static double turnStart(Pose from, Pose to, double finish, List<Zone> zones, double margin) {
+        for (double begin : TURN_STARTS) {
+            if (begin >= finish - 0.05) break;
+            Pose mid = new Pose(from.x() + begin * (to.x() - from.x()), from.y() + begin * (to.y() - from.y()), from.heading());
+            // No turning at all while anything is closer than margin, even where the drive would outrun the corner.
+            if (Geofence.checkPose(mid, margin, zones) != null) continue;
+            boolean straightClear = begin == 0 || Geofence.checkMove(from, mid, 1, margin, zones) == null;
+            if (straightClear && Geofence.checkMove(mid, to, (finish - begin) / (1 - begin), margin, zones) == null) return begin;
+        }
+        return Double.NaN;
+    }
+
+    /** The heading of that drive at a fraction of the way: from's until begin, then steadily to to's, there by finish. */
+    static double headingAlong(double fromHeading, double toHeading, double begin, double finish, double fraction) {
+        double turn = Angles.wrapRadians(toHeading - fromHeading);
+        double part = (fraction - begin) / Math.max(finish - begin, 1e-6);
+        return fromHeading + turn * Math.max(0, Math.min(1, part));
+    }
+
     private static double turnDeg(Plan plan) {
         return turnDeg(plan.stage, plan.aim);
     }

@@ -136,4 +136,49 @@ public class TurretLockSimTest {
         robot.stop();
         assertFalse(robot.forceFeed);
     }
+
+    /** Stands the robot at a pose, trusted or not, and runs a few loops so the turret's estimate is settled. */
+    private static void standAt(Robot robot, Pose pose) {
+        robot.setPose(pose, false);
+        for (int i = 0; i < 3; i++) robot.update();
+    }
+
+    @Test
+    public void aLookSpotTooCloseToShootStillGetsALookHeadingWithTheBackOnTheCell() {
+        // The hive camera's look spots: (58, 23.58) under the AUDIENCE cell and (58, 117.92) under the FAR cell,
+        // 30.7 in. from the cell, under SHOT_MIN_DISTANCE. No shot from there, but the camera must still be turned onto the cell.
+        Robot robot = robot(new RobotSim());
+        robot.turretLockDeg = 180;
+        for (double y : new double[]{23.58, 117.92}) {
+            double x = Field.cellTarget(RobotState.alliance, org.firstinspires.ftc.teamcode.field.Cell.FAR).x();
+            Pose spot = new Pose(x, y, Math.toRadians(180));
+            standAt(robot, spot);
+            assertTrue("no shot from the look spot", Double.isNaN(robot.lockedHeadingAt(spot)));
+            double look = robot.lockedLookHeadingAt(spot);
+            assertFalse("no look heading at y " + y, Double.isNaN(look));
+            // The back points at the cell on that half: straight along the field's y, since the spot is head-on.
+            double backDeg = Math.toDegrees(look) + 180;
+            double wantDeg = y < Field.SIZE / 2 ? 90 : 270;
+            assertEquals("back at y " + y, 0, Angles.wrapDegrees(backDeg - wantDeg), 3);
+
+            // At the file's heading the camera is not on the cell; at the look heading it is.
+            assertFalse(robot.pointsAtAim() && Math.abs(Angles.wrapDegrees(180 - Math.toDegrees(look))) > 10);
+            standAt(robot, new Pose(x, y, look));
+            assertEquals(0, robot.aimHeadingErrorDeg(), 1.0);
+        }
+    }
+
+    @Test
+    public void aLockedLookOnlyCountsWhileTheRobotHasTurnedOntoTheCell() {
+        // turretcooked's default: the turret is locked mechanically, no servo signal.
+        Robot robot = robot(new RobotSim());
+        robot.turretLockDeg = 180;
+        robot.turretLockPowered = false;
+        double x = Field.cellTarget(RobotState.alliance, org.firstinspires.ftc.teamcode.field.Cell.AUDIENCE).x();
+        Pose spot = new Pose(x, 23.58, Math.toRadians(180));
+        standAt(robot, spot);
+        assertFalse("a quarter turn off the cell must not count as looking at it", robot.pointsAtAim());
+        standAt(robot, new Pose(x, 23.58, robot.lockedLookHeadingAt(spot)));
+        assertTrue("turned onto the cell: the camera is on it", robot.pointsAtAim());
+    }
 }

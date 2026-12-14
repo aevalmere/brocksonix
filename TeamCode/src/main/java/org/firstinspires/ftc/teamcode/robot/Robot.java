@@ -105,7 +105,9 @@ public class Robot {
     public static boolean COMPRESS_ON = true;
     /** How long the pulse lasts, ms. */
     public static double COMPRESS_MS = 150;
-    public static double COMPRESS_INTAKE_POWER = -0.2;
+    public static double COMPRESS_INTAKE_POWER = 0;
+    /** The intake's power while a shot feeds (the transfer keeps the shot's own feed power). */
+    public static double FEED_INTAKE_POWER = 1.0;
     public static double COMPRESS_TRANSFER_POWER = -0.2;
     public static double COMPRESS_TRANSFER2_POWER = -0.2;
 
@@ -142,6 +144,8 @@ public class Robot {
      * and the laptop's rail override still win. Off in every new Robot and after stop().
      */
     public boolean forceFeed = false;
+    /** The turretcooked TeleOp's Circle: the intake alone runs backward (balls out the front) and the transfer holds. Unjam wins over it. */
+    public boolean outtakeHeld = false;
     /** The intake and transfer power while forceFeed is on; transfer2 feeds at Transfer's own power (or its closed loop). */
     public static double FORCE_FEED_POWER = 0.8;
     /**
@@ -503,6 +507,7 @@ public class Robot {
         wheelOverride = WheelOverride.NONE;
         railOverride = RailOverride.NONE;
         forceFeed = false;
+        outtakeHeld = false;
         shooter.stop();
         hiveCamera.stop();
         // Written on its own thread, so the stop isn't held up. Skipped if the wheel barely ran.
@@ -615,15 +620,18 @@ public class Robot {
         } else if (unjamHeld) {
             intake.reverse();
             transfer.reverse();
+        } else if (outtakeHeld) {
+            intake.reverse();
+            transfer.stop();
         } else if (forceFeed) {
-            intake.feed(FORCE_FEED_POWER);
+            intake.feed(FEED_INTAKE_POWER);
             transfer.feed(FORCE_FEED_POWER);
         } else if (quiet) {
             // Done shooting or parking: transfer and transfer2 off, the intake still collects.
             intake.collect(storage.slot1Occupied(), storage.isFull());
             transfer.off();
         } else if (fireControl.feeding()) {
-            intake.feed(lastFeedPower);
+            intake.feed(FEED_INTAKE_POWER);
             transfer.feed(lastFeedPower);
         } else if (isFiring() || intakePaused) {
             intake.stop();
@@ -690,11 +698,34 @@ public class Robot {
      * or too far from it to shoot from.
      */
     public double lockedHeadingAt(Pose at) {
+        return lockedHeadingAt(at, true);
+    }
+
+    /**
+     * The same heading for a look with the turret's camera: the camera only has to point at the cell, so a
+     * spot too close to shoot from still gets one (the look spots are 30.7 in. from their cell, under
+     * SHOT_MIN_DISTANCE). NaN with no lock, no alliance or a bad pose.
+     */
+    public double lockedLookHeadingAt(Pose at) {
+        return lockedHeadingAt(at, false);
+    }
+
+    private double lockedHeadingAt(Pose at, boolean needsShot) {
         if (!turretLocked() || RobotState.alliance == null || isBad(at)) return Double.NaN;
         ShotSolution shot = solveFrom(at);
-        if (shot == null || !shot.valid) return Double.NaN;
+        if (shot == null || (needsShot && !shot.valid)) return Double.NaN;
         double turnDeg = Angles.wrapDegrees(shot.turretDeg + turret.trimDeg() - turretLockFacesDeg);
         return Angles.wrapRadians(at.heading() + Math.toRadians(turnDeg));
+    }
+
+    /**
+     * The turret, and so the camera on it, points at the aim from where the robot is, in range or not: the
+     * turret is on its target and, with a locked turret, the robot has turned onto the aim. The hive camera's
+     * looks count "not seen" time only while this is true, so a look that starts before the robot has turned
+     * can't call a cell down.
+     */
+    public boolean pointsAtAim() {
+        return aim != null && aimFrom == null && turretThere() && headingOnAim();
     }
 
     /** With the turret locked, the robot has turned onto the aim (within Turret.ON_TARGET_DEG). Always true with no lock. */
